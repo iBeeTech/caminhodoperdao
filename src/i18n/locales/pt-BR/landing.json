@@ -3,7 +3,7 @@
         "title": "Caminho do Perdão",
         "subtitle": "Encontre paz interior e renovação espiritual",
         "description": "Uma jornada de transformação pessoal através do perdão, autoconhecimento e crescimento espiritual. Descubra o poder libertador de perdoar e seja livre.",
-        "primaryButton": "Fazer Inscrição",
+        "primaryButton": "Criar conta",
         "secondaryButton": "Saiba Mais",
         "imageAlt": "Caminho do Perdão"
     },
@@ -12,16 +12,17 @@
         "description": "O Caminho do Perdão nasceu do desejo de ajudar pessoas a encontrarem paz interior, reconciliação e propósito. Combinamos práticas de autoconhecimento, espiritualidade e relações saudáveis para guiar cada participante em uma jornada de cura e transformação."
     },
     "schedule": {
-        "title": "CAMINHADA DO PERDÃO 2026",
+        "toggle": "Ver o cronograma do Caminho",
         "note": "\"Senhor, fazei-me instrumento da vossa paz.\" — São Francisco de Assis",
         "confession": {
             "title": "Preparação Espiritual",
             "items": [
-                "Recomenda-se a todos os participantes que procurem o sacramento da Confissão em sua paróquia de origem, como preparação espiritual para a caminhada."
+                "Recomenda-se a todos os participantes que procurem o sacramento da Confissão em sua paróquia de origem, como preparação espiritual para o Caminho."
             ]
         },
         "sleep": {
-            "title": "01 de agosto de 2026 - Chegada e Preparação no Mosteiro",
+            "title": "31 de julho de 2027 - Chegada e Preparação no Mosteiro",
+            "titleWithDate": "{{date}} - Chegada e Preparação no Mosteiro",
             "items": [
                 "17h - Chegada permitida aos participantes que irão pernoitar no Mosteiro",
                 "19h - Jantar comunitário",
@@ -29,15 +30,16 @@
             ]
         },
         "walk": {
-            "title": "02 de agosto de 2026 - Dia da Caminhada",
+            "title": "01 de agosto de 2027 - Dia do Caminho",
+            "titleWithDate": "{{date}} - Dia do Caminho",
             "items": [
                 "2h - Despertar",
                 "3h - Início do credenciamento",
                 "3h - Café da manhã",
                 "3h30 - Preparação espiritual e recolhimento em SILÊNCIO",
-                "Momento de oração e escuta das orientações da caminhada.",
+                "Momento de oração e escuta das orientações do Caminho.",
                 "Solicita-se a todos manter o silêncio a partir deste horário.",
-                "4h - Saída pontual em procissão para o primeiro trecho da caminhada"
+                "4h - Saída pontual em procissão para o primeiro trecho do Caminho"
             ]
         },
         "distance": {
@@ -45,7 +47,7 @@
             "description": "",
             "items": [
                 "Após os primeiros 12 km, será realizada parada para oração, descanso, hidratação, alimentação e convivência fraterna.",
-                "Após 1 hora de pausa, retomaremos a caminhada no trecho final, passando pela Cruz de Ferro Peregrina e seguindo até a Capela São Francisco de Assis, às margens da Represa do Rio Grande.",
+                "Após 1 hora de pausa, retomaremos o Caminho no trecho final, passando pela Cruz de Ferro Peregrina e seguindo até a Capela São Francisco de Assis, às margens da Represa do Rio Grande.",
                 "Chegada e breve jejum eucarístico.",
                 "Celebração da Santa Missa.",
                 "Alimentação dos peregrinos.",
@@ -162,7 +164,7 @@
     "cta": {
         "title": "Pronto para Começar sua Jornada?",
         "description": "Dê o primeiro passo em direção à sua transformação pessoal e espiritual. Junte-se a milhares de pessoas que já encontraram o caminho do perdão.",
-        "button": "Fazer inscrição"
+        "button": "Criar conta"
     },
     "availability": {
         "error": "Não foi possível verificar vagas agora."

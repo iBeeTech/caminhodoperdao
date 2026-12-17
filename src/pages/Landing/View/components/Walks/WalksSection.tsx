@@ -1,15 +1,19 @@
 import React from "react";
-import { WALKS, WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
+import { WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
+import { useWalks } from "../../../../../hooks/useWalks";
+import AgostoCronograma from "./AgostoCronograma";
 import {
   Badge,
   Card,
-  CardAction,
   CardTitle,
   Container,
   Facts,
   Grid,
   Intro,
   Motto,
+  PosterHint,
+  PosterImg,
+  PosterLink,
   Season,
   Tagline,
   Text,
@@ -22,9 +26,10 @@ import {
  * topo da home: é a primeira coisa que quem chega precisa saber — quando é a
  * próxima e se já dá para se inscrever.
  *
- * O estado da inscrição (em breve / aberta / encerrada) sai da data em
- * `src/data/walks.ts`. A palavra final é sempre do servidor: a tela de
- * inscrição dentro da conta lê a janela da env e recusa fora dela.
+ * Datas, linhas do cartão e inscrição vêm do `/admin/caminhadas` (via
+ * `useWalks`), com `src/data/walks.ts` como texto inicial. A palavra final é
+ * do servidor: a inscrição dentro da conta usa a janela do admin, com as envs
+ * só como padrão.
  */
 
 function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info"; label: string } | null {
@@ -40,10 +45,22 @@ function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info
 const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
   const badge = statusBadge(walk);
   const registration = walk.next?.registration;
-  const phase = registrationPhase(walk);
 
   return (
     <Card $muted={!walk.next} aria-labelledby={`walk-${walk.key}`}>
+      {walk.poster && (
+        <PosterLink href={walk.poster.src} target="_blank" rel="noopener noreferrer">
+          <PosterImg
+            src={walk.poster.src}
+            alt={walk.poster.alt}
+            width={768}
+            height={1365}
+            loading="lazy"
+            decoding="async"
+          />
+          <PosterHint aria-hidden="true">Ver o cartaz inteiro</PosterHint>
+        </PosterLink>
+      )}
       <Season>{walk.season}</Season>
       <CardTitle id={`walk-${walk.key}`}>
         {walk.next?.editionLabel && walk.key === "quaresma" ? `${walk.next.editionLabel} ` : ""}
@@ -75,35 +92,33 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
 
       {walk.motto && <Motto>“{walk.motto}”</Motto>}
 
-      {registration && phase === "open" && (
-        <CardAction to="/entrar">
-          Quero me inscrever
-        </CardAction>
-      )}
-      {registration && phase === "soon" && (
-        <CardAction to="/entrar">
-          Criar minha conta
-        </CardAction>
-      )}
+      {walk.key === "agosto" && <AgostoCronograma schedule={walk.next?.schedule} />}
+
+      {/* Sem botão de conta ou inscrição nos cartões (pedido de 17/12/2026):
+          criar conta fica nos botões "Criar conta" do topo e do fim da home,
+          e a inscrição em cada caminhada acontece dentro da conta. */}
     </Card>
   );
 };
 
-const WalksSection: React.FC = () => (
-  <WalksSectionWrapper id="caminhadas">
-    <Container>
-      <Title>As caminhadas do ano</Title>
-      <Intro>
-        Pela mesma rota do Caminho do Perdão, caminhamos em três tempos do ano, cada um com a
-        sua intenção.
-      </Intro>
-      <Grid>
-        {WALKS.map(walk => (
-          <WalkCard key={walk.key} walk={walk} />
-        ))}
-      </Grid>
-    </Container>
-  </WalksSectionWrapper>
-);
+const WalksSection: React.FC = () => {
+  const walks = useWalks();
+  return (
+    <WalksSectionWrapper id="caminhadas">
+      <Container>
+        <Title>As caminhadas do ano</Title>
+        <Intro>
+          Pela mesma rota do Caminho do Perdão, caminhamos em três tempos do ano, cada um com a
+          sua intenção.
+        </Intro>
+        <Grid>
+          {walks.map(walk => (
+            <WalkCard key={walk.key} walk={walk} />
+          ))}
+        </Grid>
+      </Container>
+    </WalksSectionWrapper>
+  );
+};
 
 export default WalksSection;

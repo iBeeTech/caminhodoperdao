@@ -427,6 +427,10 @@ export function messageForError(error: unknown): string {
     cpf_already_used: "Este CPF já está em outra conta. Fale com a organização.",
     registration_not_open: "As inscrições ainda não abriram.",
     registration_closed: "As inscrições desta caminhada já foram encerradas.",
+    enrollment_closed: "As inscrições estão encerradas no momento. Quem já está inscrito continua com a inscrição.",
+    transfer_closed: "A caminhada desta vaga já passou, então ela não pode mais ser transferida.",
+    registration_checked_in: "Esta vaga já passou pelo credenciamento e não pode mais ser transferida.",
+    transfer_registration_inactive: "Esta inscrição foi cancelada e não pode mais ser transferida.",
     monastery_not_offered: "Esta caminhada não tem pernoite no mosteiro.",
     monastery_full: "As vagas de pernoite no mosteiro acabaram.",
     price_not_configured:

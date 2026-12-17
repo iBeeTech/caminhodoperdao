@@ -26,6 +26,8 @@ import type { CapacityEnv } from "../_utils/capacity";
 import { getEventYear, getEventWalk, getCurrentEdition } from "../_utils/eventYear";
 import type { EventWalkEnv } from "../_utils/eventYear";
 import { getRegistrationWindow, RegistrationWindowEnv } from "../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../_utils/enrollmentGate";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env extends CapacityEnv, EventWalkEnv, RegistrationWindowEnv {
   DB: D1Database;
@@ -115,6 +117,13 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
     return badRequest("invalid_email");
   }
 
+  // Mesma chave de inscrições da inscrição logada (/admin/sistema). Esta rota
+  // pública saiu da tela, mas segue no ar; sem isto, chamá-la direto furava a
+  // chave quando ela está fechada.
+  if (await blockWhenEnrollmentClosed(env.DB, email.trim().toLowerCase())) {
+    return conflict("enrollment_closed");
+  }
+
   if (!phone || !isValidPhone(phone)) {
     return badRequest("invalid_phone");
   }
@@ -195,7 +204,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
     return serverError("cpf_encryption_failed");
   }
 
-  await expirePending(env.DB);
+  await expirePending(env.DB, getPaymentDeadlineHours(env));
 
   const existing = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
 
@@ -276,6 +285,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
   let correlationId;
   try {
     charge = await provider.createCharge({
+      expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
       name: name?.trim() || email.split('@')[0],
       email,
       amountCents: registrationCostCents,
@@ -296,7 +306,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
       brcode: charge.qrCodeText,
       qr_code_image: charge.qrCodeImageUrl || null,
       qr_code_url: charge.qrCodeImageUrl || null,
-      expires_at: now + 86400 * 1000,
+      expires_at: now + getPaymentDeadlineHours(env) * 3600 * 1000,
       created_at: now,
       updated_at: now,
     });
@@ -414,7 +424,7 @@ async function handleAvailability(env: Env): Promise<Response> {
       maxRegistrationsStaff,
       maxRegistrationsNonStaff,
     } = getCapacityLimits(env);
-    await expirePending(env.DB);
+    await expirePending(env.DB, getPaymentDeadlineHours(env));
     const total = await countActive(env.DB, getCurrentEdition(env));
     // monasteryFull reflete só os peregrinos (não-staff) JÁ PAGOS; o staff dorme à parte.
     const sleepers = await countPaidSleepNonStaff(env.DB, getCurrentEdition(env));

@@ -1,5 +1,4 @@
 import styled from "styled-components";
-import { Link } from "react-router-dom";
 import { SectionContainer, SectionTitle } from "../shared";
 
 export const WalksSectionWrapper = styled.section`
@@ -29,6 +28,8 @@ export const Grid = styled.ul`
   display: grid;
   gap: 24px;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* Cronograma de agosto aberto não estica os outros dois cartões. */
+  align-items: start;
 `;
 
 export const Card = styled.li<{ $muted?: boolean }>`
@@ -97,18 +98,38 @@ export const Motto = styled.p`
   color: ${({ theme }) => theme.colors.secondary};
 `;
 
-export const CardAction = styled(Link)`
-  margin-top: auto;
-  align-self: flex-start;
-  padding: 10px 20px;
-  border-radius: ${({ theme }) => theme.radius.pill};
-  font-weight: 700;
+/** Cartaz no topo do cartão: recorte do alto (logo, cruz e título) que abre o cartaz inteiro. */
+export const PosterLink = styled.a`
+  display: block;
+  margin: -28px -24px 4px;
+  border-radius: ${({ theme }) => `${theme.radius.lg} ${theme.radius.lg} 0 0`};
+  overflow: hidden;
+  position: relative;
   text-decoration: none;
-  color: ${({ theme }) => theme.colors.surface};
-  background: ${({ theme }) => theme.colors.primary};
 
-  &:hover,
   &:focus-visible {
-    background: ${({ theme }) => theme.colors.secondary};
+    outline: 3px solid ${({ theme }) => theme.colors.secondary};
+    outline-offset: -3px;
   }
+`;
+
+export const PosterImg = styled.img`
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: top center;
+`;
+
+export const PosterHint = styled.span`
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(29, 20, 60, 0.75);
 `;

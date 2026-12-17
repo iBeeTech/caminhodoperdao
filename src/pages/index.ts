@@ -12,6 +12,7 @@ export { default as AdminLeitorCredenciamento } from "./Admin/Credenciamento/Lei
 export { default as AdminListaEspera } from "./Admin/ListaEspera";
 export { default as AdminAcolhimento } from "./Admin/Acolhimento";
 export { default as AdminSistema } from "./Admin/Sistema";
+export { default as AdminCaminhadas } from "./Admin/Caminhadas";
 export { default as AdminPernoiteExtra } from "./Admin/PernoiteExtra";
 export { default as AdminConvites } from "./Admin/Convites";
 export { default as AdminConvidarGrupo } from "./Admin/ConvidarGrupo";

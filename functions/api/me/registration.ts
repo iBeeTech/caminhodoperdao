@@ -6,6 +6,7 @@ import {
   RegistrationWindowEnv,
   getRegistrationWindow,
 } from "../../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 import { CapacityEnv, getCapacityLimits } from "../../_utils/capacity";
 import { bindInviteCode, evaluateInvite, normalizeInviteCode } from "../../_utils/inviteCodes";
 import { insertRegistration } from "../../_utils/registrations";
@@ -109,6 +110,12 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     const eventYear = edition.year;
     const window = getRegistrationWindow(context.env);
     const limits = getCapacityLimits(context.env);
+    // A chave de inscrições (/admin/sistema) conta como "encerrado" para a
+    // tela: com o login aberto o ano todo, quem entra com a chave fechada não
+    // pode ver o formulário aberto e só descobrir no envio. Sem data de fim,
+    // porque o fechamento pela chave não tem data.
+    const closedByFlag =
+      (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) !== null;
     const [registration, taken, sleepTaken, hostingOffer] = await Promise.all([
       loadMyRegistration(context.env, auth.sub, edition),
       countTaken(context.env, edition),
@@ -165,10 +172,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
       walk: edition.walk,
       walkLabel: walkLabel(edition.walk),
       opensAt: window.opensAt,
-      closesAt: window.closesAt,
-      isOpen: window.isOpen,
-      isClosed: window.isClosed,
-      isForced: window.isForced,
+      closesAt: closedByFlag ? null : window.closesAt,
+      isOpen: closedByFlag ? false : window.isOpen,
+      isClosed: closedByFlag ? true : window.isClosed,
+      isForced: closedByFlag ? false : window.isForced,
       capacity: { taken, limit: limits.maxRegistrationsNonStaff },
       // Pernoite no mosteiro: teto 0 = esta caminhada não oferece (ex.: a
       // Quaresma, enquanto a organização não disser o contrário).
@@ -239,6 +246,16 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const window = getRegistrationWindow(context.env);
   if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
+
+  // A chave de inscrições (/admin/sistema) barra inscrição NOVA. Antes quem
+  // barrava era o login; com o login sempre aberto (17/12/2026), a guarda
+  // tem de estar aqui. A lista de exceção continua valendo.
+  //
+  // 409 (como registration_closed), e NÃO o 403 da guarda: a tela trata 401
+  // e 403 como sessão vencida e desloga a pessoa.
+  if (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) {
+    return conflict("enrollment_closed");
+  }
 
   // Aceite de termos é individual e por edição: o de um ano não vale para o
   // outro, e o da pessoa que cedeu a vaga não vale para quem recebe.

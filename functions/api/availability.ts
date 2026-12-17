@@ -9,6 +9,7 @@ import {
   countActiveStaff,
   expirePending,
 } from "../_utils/registrations";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
@@ -22,7 +23,7 @@ async function handleAvailability(env: Env): Promise<Response> {
       maxRegistrationsStaff,
       maxRegistrationsNonStaff,
     } = getCapacityLimits(env);
-    await expirePending(env.DB);
+    await expirePending(env.DB, getPaymentDeadlineHours(env));
     const total = await countActive(env.DB, getCurrentEdition(env));
     // monasteryFull reflete só os peregrinos (não-staff) JÁ PAGOS; o staff dorme
     // à parte e as pendentes não reservam vaga no mosteiro.
