@@ -265,30 +265,62 @@ export async function itemsOfOrders(
 }
 
 /**
- * Cancela um pedido PENDENTE e devolve o estoque.
+ * Mexe no estoque de todos os itens de um pedido E troca o status dele, numa
+ * transação só (o `batch` do D1 é atômico), condicionado ao status de origem.
  *
- * O UPDATE só pega pedido ainda PENDING: se o webhook marcou pago no meio do
- * caminho, nada muda e o estoque não é devolvido duas vezes (nem devolvido de
- * um pedido pago). Retorna true quando cancelou.
+ * Por que assim: avisos da Woovi chegam repetidos e às vezes ao mesmo tempo, e
+ * a varredura de vencidos pode correr junto com o webhook. Se o status fosse
+ * conferido numa consulta e o estoque mexido noutra, dois avisos simultâneos
+ * passariam os dois pela conferência e o estoque seria mexido duas vezes.
+ *
+ * Aqui cada UPDATE de variação só age se o pedido AINDA está no status de
+ * origem (`EXISTS`), e o último statement troca o status. Como o lote é uma
+ * transação e o D1 serializa as escritas, o segundo lote que chegar já vê o
+ * status novo e não faz nada. Retorna true só para quem fez a troca.
+ */
+async function transitionWithStock(
+  DB: D1Database,
+  orderId: string,
+  from: ShopOrderStatus,
+  to: ShopOrderStatus,
+  /** +1 devolve ao saldo (cancelar); -1 desconta (pago depois de cancelado). */
+  stockSign: 1 | -1 | 0
+): Promise<boolean> {
+  const agora = new Date().toISOString();
+  const itens = stockSign === 0 ? [] : (await itemsOfOrders(DB, [orderId])).get(orderId) ?? [];
+
+  const estoque = itens.map(item =>
+    DB.prepare(
+      `UPDATE shop_variant
+          SET stock_qty = CASE WHEN stock_qty IS NULL THEN NULL ELSE stock_qty + ?1 END
+        WHERE id = ?2
+          AND EXISTS (SELECT 1 FROM shop_order WHERE id = ?3 AND status = ?4)`
+    ).bind(stockSign * item.qty, item.variant_id, orderId, from)
+  );
+
+  const status =
+    to === "CANCELED"
+      ? DB.prepare(
+          `UPDATE shop_order SET status = 'CANCELED', canceled_at = ?1, updated_at = ?1
+            WHERE id = ?2 AND status = ?3`
+        ).bind(agora, orderId, from)
+      : DB.prepare(
+          `UPDATE shop_order SET status = ?1, paid_at = ?2, canceled_at = NULL, updated_at = ?2
+            WHERE id = ?3 AND status = ?4`
+        ).bind(to, agora, orderId, from);
+
+  const resultados = await DB.batch([...estoque, status]);
+  return Boolean(resultados[resultados.length - 1]?.meta?.changes);
+}
+
+/**
+ * Cancela um pedido PENDENTE e devolve o estoque, numa transação só. Se o
+ * webhook marcou pago no meio do caminho, ou outro cancelamento chegou antes,
+ * nada muda e o estoque não é devolvido duas vezes. Retorna true quando
+ * cancelou.
  */
 export async function cancelPendingOrder(DB: D1Database, orderId: string): Promise<boolean> {
-  const agora = new Date().toISOString();
-  const result = await DB.prepare(
-    `UPDATE shop_order
-        SET status = 'CANCELED', canceled_at = ?1, updated_at = ?1
-      WHERE id = ?2 AND status = 'PENDING'`
-  )
-    .bind(agora, orderId)
-    .run();
-
-  if (!result.meta?.changes) return false;
-
-  const itens = (await itemsOfOrders(DB, [orderId])).get(orderId) ?? [];
-  await releaseStock(
-    DB,
-    itens.map(item => ({ variantId: item.variant_id, qty: item.qty }))
-  );
-  return true;
+  return transitionWithStock(DB, orderId, "PENDING", "CANCELED", 1);
 }
 
 /**
@@ -334,39 +366,27 @@ export async function findShopOrderByPaymentRefs(
 }
 
 /**
- * PIX pago. Normalmente o pedido está PENDING e só muda de status.
+ * PIX pago. Normalmente o pedido está PENDING e só muda de status: o estoque
+ * já foi reservado quando o pedido nasceu.
  *
  * Caso raro: o pedido já tinha sido CANCELADO (a pessoa cancelou com o app do
  * banco aberto, ou a varredura de vencidos correu antes do webhook) e o
  * dinheiro entrou mesmo assim. O dinheiro é real, então o pedido volta a valer
  * e o estoque é descontado de novo SEM checar saldo: pode ficar negativo, e é
  * isso que avisa a organização de que precisa resolver (entregar ou estornar).
+ *
+ * Os dois caminhos são condicionados ao status e atômicos (ver
+ * transitionWithStock): aviso repetido ou dois avisos ao mesmo tempo marcam
+ * pago uma vez só e descontam o estoque uma vez só. Retorna true para quem
+ * de fato marcou pago.
  */
-export async function markShopOrderPaid(DB: D1Database, pedido: ShopOrderRow): Promise<void> {
-  if (pedido.status === "PAID") return;
-  const agora = new Date().toISOString();
-
-  if (pedido.status === "CANCELED") {
-    const itens = (await itemsOfOrders(DB, [pedido.id])).get(pedido.id) ?? [];
-    await DB.batch(
-      itens.map(item =>
-        DB.prepare(
-          `UPDATE shop_variant
-              SET stock_qty = CASE WHEN stock_qty IS NULL THEN NULL ELSE stock_qty - ?1 END
-            WHERE id = ?2`
-        ).bind(item.qty, item.variant_id)
-      )
-    );
+export async function markShopOrderPaid(DB: D1Database, pedido: ShopOrderRow): Promise<boolean> {
+  if (await transitionWithStock(DB, pedido.id, "PENDING", "PAID", 0)) return true;
+  if (await transitionWithStock(DB, pedido.id, "CANCELED", "PAID", -1)) {
     console.warn(`Pedido da loja ${pedido.id} foi pago depois de cancelado. Conferir estoque.`);
+    return true;
   }
-
-  await DB.prepare(
-    `UPDATE shop_order
-        SET status = 'PAID', paid_at = ?1, canceled_at = NULL, updated_at = ?1
-      WHERE id = ?2`
-  )
-    .bind(agora, pedido.id)
-    .run();
+  return false;
 }
 
 /**
