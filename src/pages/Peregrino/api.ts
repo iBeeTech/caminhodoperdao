@@ -485,6 +485,8 @@ export interface MapConsent {
   state: string;
   /** false = a cidade do cadastro não casou: entra como "outras cidades" do estado. */
   cityFound: boolean;
+  /** Também aceitou aparecer com foto, nome e medalhas (migration 044). */
+  showProfile?: boolean;
 }
 
 export function fetchMapConsent(): Promise<MapConsent> {

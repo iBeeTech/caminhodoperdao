@@ -192,7 +192,8 @@ const Peregrinos: React.FC = () => {
   const [pessoaAberta, setPessoaAberta] = React.useState<MapPerson | null>(null);
   const mapRef = React.useRef<HTMLDivElement>(null);
   const painelRef = React.useRef<HTMLDivElement>(null);
-  // O mesmo critério do cabeçalho: token vencido não conta como logado.
+  // O mesmo critério do cabeçalho: token vencido não conta como logado, senão
+  // o texto mandaria clicar numa foto que o cabeçalho não mostra.
   const { isLoggedIn } = useUserSession();
 
   const carregar = React.useCallback(
@@ -403,7 +404,10 @@ const Peregrinos: React.FC = () => {
           cada um declarou. E-mail, telefone, CPF e endereço nunca aparecem, e o ponto fica no centro da
           cidade.{" "}
           {isLoggedIn ? (
-            <>Para mudar sua escolha, use o quadro no alto desta página.</>
+            <>
+              Para entrar só na contagem ou sair do mapa, clique na sua foto, no alto da página, e use o
+              interruptor “Minha cidade no mapa”. Para aparecer com foto, use o quadro no alto desta página.
+            </>
           ) : (
             <>
               Quer entrar no mapa? <Link to="/entrar?voltar=/peregrinos">Entre na sua conta</Link>.
