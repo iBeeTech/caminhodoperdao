@@ -47,11 +47,16 @@ describe("detectPlatform", () => {
       os: "android",
       inAppBrowser: null,
       iosNotSafari: false,
+      androidNotChrome: false,
     });
   });
 
-  it("Samsung Internet também é navegador de verdade", () => {
-    expect(detectPlatform({ userAgent: UA.androidSamsung }).inAppBrowser).toBeNull();
+  it("Samsung Internet é navegador de verdade, mas não é o Chrome", () => {
+    expect(detectPlatform({ userAgent: UA.androidSamsung })).toMatchObject({
+      os: "android",
+      inAppBrowser: null,
+      androidNotChrome: true,
+    });
   });
 
   it("reconhece o navegador embutido do WhatsApp, Instagram e Facebook no Android", () => {
@@ -69,6 +74,7 @@ describe("detectPlatform", () => {
       os: "ios",
       inAppBrowser: null,
       iosNotSafari: false,
+      androidNotChrome: false,
     });
   });
 
@@ -77,6 +83,7 @@ describe("detectPlatform", () => {
       os: "ios",
       inAppBrowser: null,
       iosNotSafari: true,
+      androidNotChrome: false,
     });
   });
 
@@ -96,6 +103,7 @@ describe("detectPlatform", () => {
       os: "other",
       inAppBrowser: null,
       iosNotSafari: false,
+      androidNotChrome: false,
     });
   });
 });
@@ -130,6 +138,10 @@ describe("isRunningStandalone", () => {
       matchMedia: (q: string) => ({ matches: Boolean(matches[q]) }),
       navigator: { standalone } as unknown as Navigator,
     } as unknown as Pick<Window, "matchMedia"> & { navigator: Navigator });
+
+  it("tela cheia (F11 no computador) não conta como app instalado", () => {
+    expect(isRunningStandalone(win({ "(display-mode: fullscreen)": true }))).toBe(false);
+  });
 
   it("reconhece o app aberto pela tela inicial", () => {
     expect(isRunningStandalone(win({ "(display-mode: standalone)": true }))).toBe(true);

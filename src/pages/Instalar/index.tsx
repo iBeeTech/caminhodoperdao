@@ -14,7 +14,14 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from "../../utils/pwa/installPrompt";
-import { AddSquareIcon, CheckIcon, DotsHorizontalIcon, DotsVerticalIcon, PhoneIcon, ShareIcon } from "./Icons";
+import {
+  AddSquareIcon,
+  CheckIcon,
+  DotsHorizontalIcon,
+  DotsVerticalIcon,
+  PhoneIcon,
+  ShareIcon,
+} from "./Icons";
 
 /**
  * `/instalar` — o link que a organização manda no WhatsApp para os peregrinos
@@ -23,15 +30,26 @@ import { AddSquareIcon, CheckIcon, DotsHorizontalIcon, DotsVerticalIcon, PhoneIc
  *  - usa letra grande, alto contraste, botões grandes e frases curtas;
  *  - avisa quem abriu pelo navegador do WhatsApp (que não instala nada) e
  *    leva para o Chrome/Safari;
- *  - lembra que instalar é opcional: o QR do credenciamento aparece também
- *    no site, depois de entrar na conta.
+ *  - lembra que instalar é opcional: o app é o próprio site.
  */
 
 const c = theme.colors;
 
 const s: Record<string, React.CSSProperties> = {
-  page: { maxWidth: 640, margin: "0 auto", padding: "24px 18px 64px", color: c.text, fontSize: 20, lineHeight: 1.5 },
-  title: { margin: "8px 0 8px", fontSize: 32, lineHeight: 1.2, color: c.primary },
+  page: {
+    maxWidth: 640,
+    margin: "0 auto",
+    padding: "24px 18px 64px",
+    color: c.text,
+    fontSize: 20,
+    lineHeight: 1.5,
+  },
+  title: {
+    margin: "8px 0 8px",
+    fontSize: 32,
+    lineHeight: 1.2,
+    color: c.primary,
+  },
   lead: { margin: "0 0 24px", fontSize: 21 },
   primaryButton: {
     display: "flex",
@@ -67,8 +85,19 @@ const s: Record<string, React.CSSProperties> = {
     textDecoration: "none",
     cursor: "pointer",
   },
-  hint: { margin: "12px 0 0", fontSize: 19, color: c.muted, textAlign: "center" },
-  steps: { listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 14 },
+  hint: {
+    margin: "12px 0 0",
+    fontSize: 19,
+    color: c.muted,
+    textAlign: "center",
+  },
+  steps: {
+    listStyle: "none",
+    padding: 0,
+    margin: "8px 0 0",
+    display: "grid",
+    gap: 14,
+  },
   step: {
     display: "flex",
     alignItems: "center",
@@ -101,7 +130,12 @@ const s: Record<string, React.CSSProperties> = {
     border: `3px solid ${c.goldDark}`,
     borderRadius: theme.radius.md,
   },
-  warningTitle: { margin: "0 0 6px", fontSize: 26, lineHeight: 1.25, color: c.logoBrown },
+  warningTitle: {
+    margin: "0 0 6px",
+    fontSize: 26,
+    lineHeight: 1.25,
+    color: c.logoBrown,
+  },
   success: {
     padding: "20px 18px",
     margin: "0 0 20px",
@@ -126,7 +160,12 @@ const s: Record<string, React.CSSProperties> = {
     textAlign: "center",
   },
   details: { marginTop: 20, fontSize: 20 },
-  summary: { cursor: "pointer", fontWeight: 700, color: c.primary, padding: "8px 0" },
+  summary: {
+    cursor: "pointer",
+    fontWeight: 700,
+    color: c.primary,
+    padding: "8px 0",
+  },
   reminder: {
     marginTop: 36,
     padding: "18px 18px",
@@ -173,7 +212,9 @@ const srOnly: React.CSSProperties = {
   border: 0,
 };
 
-const Q: React.FC<{ children: React.ReactNode }> = ({ children }) => <span style={s.quote}>“{children}”</span>;
+const Q: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span style={s.quote}>“{children}”</span>
+);
 
 function pageUrl(): string {
   return `${window.location.origin}/instalar`;
@@ -199,8 +240,10 @@ const CopyAddress: React.FC = () => {
         Copiar o endereço
       </button>
       <p style={s.hint} role="status" aria-live="polite">
-        {copied === "ok" && "Copiado! Agora cole na barra de endereço do navegador."}
-        {copied === "falhou" && "Não deu para copiar. Escreva o endereço acima no navegador."}
+        {copied === "ok" &&
+          "Copiado! Agora cole na barra de endereço do navegador."}
+        {copied === "falhou" &&
+          "Não deu para copiar. Escreva o endereço acima no navegador."}
       </p>
     </>
   );
@@ -232,7 +275,13 @@ const InAppView: React.FC<{ platform: PlatformInfo }> = ({ platform }) => {
       <ol style={s.steps}>
         <Step
           n={1}
-          icon={platform.os === "ios" ? <DotsHorizontalIcon /> : <DotsVerticalIcon />}
+          icon={
+            platform.os === "ios" ? (
+              <DotsHorizontalIcon />
+            ) : (
+              <DotsVerticalIcon />
+            )
+          }
         >
           {platform.os === "ios" ? (
             <>
@@ -246,9 +295,19 @@ const InAppView: React.FC<{ platform: PlatformInfo }> = ({ platform }) => {
         </Step>
         <Step n={2}>
           Toque em <Q>Abrir no {browser}</Q>
-          {platform.os === "ios" ? "." : <> ou <Q>Abrir no navegador</Q>.</>}
+          {platform.os === "ios" ? (
+            "."
+          ) : (
+            <>
+              {" "}
+              ou <Q>Abrir no navegador</Q>.
+            </>
+          )}
         </Step>
-        <Step n={3}>Quando a página abrir no {browser}, siga as instruções que vão aparecer.</Step>
+        <Step n={3}>
+          Quando a página abrir no {browser}, siga as instruções que vão
+          aparecer.
+        </Step>
       </ol>
 
       <h2 style={s.subTitle}>Ou copie o endereço</h2>
@@ -265,7 +324,7 @@ const IosView: React.FC<{ platform: PlatformInfo }> = ({ platform }) => (
       <Step n={1} icon={<ShareIcon />}>
         Toque no botão <Q>Compartilhar</Q>.{" "}
         {platform.iosNotSafari
-          ? "No Chrome, ele fica em cima, ao lado do endereço."
+          ? "Neste navegador, ele pode ficar em cima, ao lado do endereço, ou no menu."
           : "Não achou? Toque antes nos três pontinhos, embaixo."}
       </Step>
       <Step n={2} icon={<AddSquareIcon />}>
@@ -275,9 +334,13 @@ const IosView: React.FC<{ platform: PlatformInfo }> = ({ platform }) => (
         Toque em <Q>Adicionar</Q>, no canto de cima.
       </Step>
     </ol>
-    <p style={s.hint}>Pronto: vai aparecer o ícone <Q>Caminho</Q> na tela do iPhone.</p>
+    <p style={s.hint}>
+      Pronto: vai aparecer o ícone <Q>Caminho</Q> na tela do iPhone.
+    </p>
     {platform.iosNotSafari && (
-      <p style={s.hint}>Se não aparecer a opção, abra este link no Safari e tente de novo.</p>
+      <p style={s.hint}>
+        Se não aparecer a opção, abra este link no Safari e tente de novo.
+      </p>
     )}
   </>
 );
@@ -296,43 +359,75 @@ const MenuSteps: React.FC = () => (
       </Step>
     </ol>
     <p style={s.hint}>
-      Se aparecer <Q>Abrir app</Q>, ele já está instalado.
+      Se aparecer <Q>Abrir app</Q>, ele já está instalado. Se não achar{" "}
+      <Q>Instalar app</Q>, toque antes em <Q>Abrir no Chrome</Q>, no mesmo menu.
     </p>
   </>
 );
 
-const InstallButton: React.FC<{ label: string }> = ({ label }) => {
-  const [declined, setDeclined] = React.useState(false);
+const InstallButton: React.FC<{ label: string; onDeclined?: () => void }> = ({
+  label,
+  onDeclined,
+}) => {
   const [busy, setBusy] = React.useState(false);
 
   const install = async () => {
     setBusy(true);
     const outcome = await promptInstall();
     setBusy(false);
-    if (outcome !== "accepted") setDeclined(true);
+    // Recusado ou sem convite: o botão some (o convite só vale uma vez) e a
+    // tela de quem chamou mostra os passos pelo menu.
+    if (outcome !== "accepted") onDeclined?.();
   };
-
-  if (declined) {
-    return (
-      <p style={s.hint} role="status">
-        Tudo bem. Se mudar de ideia, siga os passos abaixo.
-      </p>
-    );
-  }
 
   return (
     <>
-      <button type="button" style={s.primaryButton} onClick={install} disabled={busy}>
+      <button
+        type="button"
+        style={s.primaryButton}
+        onClick={install}
+        disabled={busy}
+      >
         <PhoneIcon size={34} />
         {label}
       </button>
-      <p style={s.hint}>Depois, toque em <Q>Instalar</Q> na janela que aparecer.</p>
+      <p style={s.hint}>
+        Depois, toque em <Q>Instalar</Q> na janela que aparecer.
+      </p>
     </>
   );
 };
 
-const AndroidView: React.FC<{ canPrompt: boolean }> = ({ canPrompt }) => {
+/** Android em Samsung Internet, Firefox etc.: cada um tem um menu diferente. */
+const OtherAndroidBrowserView: React.FC = () => {
+  const intent = chromeIntentUrl(pageUrl());
+  return (
+    <>
+      <div style={s.warning}>
+        <h2 style={s.warningTitle}>Instale pelo Chrome</h2>
+        <p style={{ margin: 0 }}>
+          O jeito mais fácil é abrir esta página no Chrome.
+        </p>
+      </div>
+      {intent && (
+        <a href={intent} style={s.primaryButton}>
+          Abrir no Chrome
+        </a>
+      )}
+      <p style={s.hint}>
+        Ou, no menu deste navegador, procure <Q>Instalar</Q> ou{" "}
+        <Q>Adicionar à tela inicial</Q>.
+      </p>
+    </>
+  );
+};
+
+const AndroidView: React.FC<{ canPrompt: boolean; notChrome: boolean }> = ({
+  canPrompt,
+  notChrome,
+}) => {
   const [waited, setWaited] = React.useState(false);
+  const [declined, setDeclined] = React.useState(false);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => setWaited(true), ESPERA_CONVITE_MS);
@@ -342,16 +437,21 @@ const AndroidView: React.FC<{ canPrompt: boolean }> = ({ canPrompt }) => {
   if (canPrompt) {
     return (
       <>
-        <InstallButton label="Instalar o app" />
+        <InstallButton
+          label="Instalar o app"
+          onDeclined={() => setDeclined(true)}
+        />
         <details style={s.details}>
-          <summary style={s.summary}>Não apareceu nada? Instale pelo menu</summary>
+          <summary style={s.summary}>
+            Não apareceu nada? Instale pelo menu
+          </summary>
           <MenuSteps />
         </details>
       </>
     );
   }
 
-  if (!waited) {
+  if (!waited && !declined) {
     return (
       <p style={s.hint} role="status" aria-live="polite">
         Um momento...
@@ -359,8 +459,18 @@ const AndroidView: React.FC<{ canPrompt: boolean }> = ({ canPrompt }) => {
     );
   }
 
+  if (notChrome) return <OtherAndroidBrowserView />;
+
   return (
     <>
+      {declined && (
+        <p
+          style={{ ...s.hint, textAlign: "left", marginBottom: 8 }}
+          role="status"
+        >
+          Tudo bem. Se mudar de ideia, siga os passos abaixo.
+        </p>
+      )}
       <h2 style={s.subTitle}>Siga estes passos no Chrome</h2>
       <MenuSteps />
     </>
@@ -371,7 +481,9 @@ const DesktopView: React.FC<{ canPrompt: boolean }> = ({ canPrompt }) => (
   <>
     <div style={s.warning}>
       <h2 style={s.warningTitle}>Abra esta página no celular</h2>
-      <p style={{ margin: 0 }}>O app é para usar no celular. Abra este endereço lá:</p>
+      <p style={{ margin: 0 }}>
+        O app é para usar no celular. Abra este endereço lá:
+      </p>
     </div>
     <CopyAddress />
     {canPrompt && (
@@ -383,7 +495,9 @@ const DesktopView: React.FC<{ canPrompt: boolean }> = ({ canPrompt }) => (
   </>
 );
 
-const InstalledView: React.FC<{ alreadyInApp: boolean }> = ({ alreadyInApp }) => (
+const InstalledView: React.FC<{ alreadyInApp: boolean }> = ({
+  alreadyInApp,
+}) => (
   <>
     <div style={s.success} role="status">
       <span style={{ color: "#065f46", display: "flex" }}>
@@ -391,7 +505,9 @@ const InstalledView: React.FC<{ alreadyInApp: boolean }> = ({ alreadyInApp }) =>
       </span>
       <div>
         <h2 style={{ ...s.warningTitle, color: "#065f46" }}>
-          {alreadyInApp ? "O app já está instalado" : "Pronto! O app foi instalado"}
+          {alreadyInApp
+            ? "O app já está instalado"
+            : "Pronto! O app foi instalado"}
         </h2>
         <p style={{ margin: 0 }}>
           {alreadyInApp ? (
@@ -412,11 +528,20 @@ const InstalledView: React.FC<{ alreadyInApp: boolean }> = ({ alreadyInApp }) =>
 
 const Instalar: React.FC = () => {
   const platform = React.useMemo(
-    () => (typeof navigator === "undefined" ? detectPlatform({ userAgent: "" }) : detectPlatform(navigator)),
-    []
+    () =>
+      typeof navigator === "undefined"
+        ? detectPlatform({ userAgent: "" })
+        : detectPlatform(navigator),
+    [],
   );
-  const prompt = React.useSyncExternalStore(subscribeInstallPrompt, getInstallPromptState, getInstallPromptState);
-  const [standalone] = React.useState(() => (typeof window === "undefined" ? false : isRunningStandalone(window)));
+  const prompt = React.useSyncExternalStore(
+    subscribeInstallPrompt,
+    getInstallPromptState,
+    getInstallPromptState,
+  );
+  const [standalone] = React.useState(() =>
+    typeof window === "undefined" ? false : isRunningStandalone(window),
+  );
 
   let content: React.ReactNode;
   if (standalone || prompt.installed) {
@@ -426,7 +551,12 @@ const Instalar: React.FC = () => {
   } else if (platform.os === "ios") {
     content = <IosView platform={platform} />;
   } else if (platform.os === "android") {
-    content = <AndroidView canPrompt={prompt.canPrompt} />;
+    content = (
+      <AndroidView
+        canPrompt={prompt.canPrompt}
+        notChrome={platform.androidNotChrome}
+      />
+    );
   } else {
     content = <DesktopView canPrompt={prompt.canPrompt} />;
   }
@@ -437,22 +567,27 @@ const Instalar: React.FC = () => {
       <main style={s.page}>
         <h1 style={s.title}>Instale o app do Caminho do Perdão</h1>
         {!standalone && !prompt.installed && (
-          <p style={s.lead}>Assim o Caminho fica na tela do seu celular, como um aplicativo.</p>
+          <p style={s.lead}>
+            Assim o Caminho fica na tela do seu celular, como um aplicativo.
+          </p>
         )}
 
         {content}
 
-        <section style={s.reminder} aria-labelledby="instalar-opcional">
-          <h2 id="instalar-opcional" style={{ ...s.subTitle, marginTop: 0 }}>
-            Instalar não é obrigatório
-          </h2>
-          <p style={s.reminderText}>
-            Basta abrir o site e entrar com a sua conta para ver o QR do credenciamento.
-          </p>
-          <Link to="/entrar?voltar=/dashboard" style={s.secondaryButton}>
-            Entrar na minha conta
-          </Link>
-        </section>
+        {!standalone && !prompt.installed && (
+          <section style={s.reminder} aria-labelledby="instalar-opcional">
+            <h2 id="instalar-opcional" style={{ ...s.subTitle, marginTop: 0 }}>
+              Instalar não é obrigatório
+            </h2>
+            <p style={s.reminderText}>
+              O app é o próprio site. Tudo o que aparece nele aparece também no
+              site, aberto pelo navegador do celular.
+            </p>
+            <Link to="/" style={s.secondaryButton}>
+              Abrir o site
+            </Link>
+          </section>
+        )}
       </main>
     </>
   );

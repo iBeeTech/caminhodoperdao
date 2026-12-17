@@ -21,6 +21,12 @@ export interface PlatformInfo {
   inAppBrowser: InAppBrowser;
   /** iPhone/iPad em outro navegador que não o Safari (Chrome, Firefox, Edge). */
   iosNotSafari: boolean;
+  /**
+   * Android em outro navegador que não o Chrome (Samsung Internet, Firefox,
+   * Mi Browser...). Os menus mudam de um para outro; a página manda abrir no
+   * Chrome em vez de descrever cada um.
+   */
+  androidNotChrome: boolean;
 }
 
 export interface NavigatorLike {
@@ -56,7 +62,13 @@ export function detectPlatform(nav: NavigatorLike): PlatformInfo {
   const os = detectOs(nav);
   const inAppBrowser = detectInApp(nav.userAgent, os);
   const iosNotSafari = os === "ios" && inAppBrowser === null && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(nav.userAgent);
-  return { os, inAppBrowser, iosNotSafari };
+  const androidNotChrome =
+    os === "android" &&
+    inAppBrowser === null &&
+    /SamsungBrowser|Firefox\/|MiuiBrowser|XiaoMi|EdgA\/|OPR\/|UCBrowser|YaBrowser|HuaweiBrowser|HeyTapBrowser|DuckDuckGo|Brave/i.test(
+      nav.userAgent
+    );
+  return { os, inAppBrowser, iosNotSafari, androidNotChrome };
 }
 
 /** Nome do app embutido, para a frase "Você abriu pelo WhatsApp". */
@@ -96,9 +108,10 @@ export function isRunningStandalone(win: Pick<Window, "matchMedia"> & { navigato
   const iosStandalone = (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
   let displayStandalone = false;
   try {
+    // Só "standalone", que é o display do manifest. "fullscreen" casaria
+    // também com o F11 do computador, sem app instalado nenhum.
     displayStandalone =
-      typeof win.matchMedia === "function" &&
-      (win.matchMedia("(display-mode: standalone)").matches || win.matchMedia("(display-mode: fullscreen)").matches);
+      typeof win.matchMedia === "function" && win.matchMedia("(display-mode: standalone)").matches;
   } catch {
     displayStandalone = false;
   }
