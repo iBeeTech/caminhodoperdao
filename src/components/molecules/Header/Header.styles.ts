@@ -29,11 +29,26 @@ export const HeaderContainer = styled.div`
     padding: 0 15px;
     height: 60px;
   }
+
+  /* No celular cabem logo + Entrar/Cadastrar-se + hambúrguer, mas só com
+     folga pequena: o gap de 1.5rem do desktop já empurrava o hambúrguer para
+     fora da tela (página mais larga que o celular, faixa branca à direita). */
+  @media (max-width: 480px) {
+    padding: 0 12px;
+    gap: 0.5rem;
+  }
 `;
 
 export const HeaderLogo = styled.div`
   flex-shrink: 0;
   justify-self: start;
+  /* Se ainda assim faltar espaço, quem encolhe é o título (com reticências),
+     nunca a página. */
+  min-width: 0;
+
+  @media (max-width: 480px) {
+    flex-shrink: 1;
+  }
 
   @media (max-width: 1200px) {
     margin-right: auto;
@@ -62,7 +77,9 @@ export const HeaderTitle = styled.p`
   }
 
   @media (max-width: 480px) {
-    font-size: 1.2rem;
+    font-size: 1.05rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 `;
 
@@ -133,6 +150,11 @@ export const HeaderActions = styled.div`
   @media (max-width: 1200px) {
     margin-left: auto;
     margin-right: 0.6rem;
+  }
+
+  @media (max-width: 480px) {
+    flex-shrink: 0;
+    margin-right: 0;
   }
 `;
 
@@ -241,5 +263,12 @@ export const MenuToggle = styled.button<{ $open: boolean }>`
 
   @media (max-width: 1200px) {
     display: inline-flex;
+  }
+
+  @media (max-width: 480px) {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    padding: 7px;
   }
 `;
