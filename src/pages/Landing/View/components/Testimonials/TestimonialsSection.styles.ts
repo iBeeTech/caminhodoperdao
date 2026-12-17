@@ -13,7 +13,9 @@ export const Title = styled(SectionTitle)``;
 
 export const TestimonialsGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  /* min(): em tela menor que 350px a coluna não pode exigir 350px, senão o
+     card passa da tela e a página inteira ganha rolagem lateral. */
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
   gap: 2rem;
 `;
 
