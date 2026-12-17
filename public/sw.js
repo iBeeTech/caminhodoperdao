@@ -35,7 +35,12 @@ const LIMITE_IMAGENS = 60;
 const LIMITE_ESTATICO = 150;
 
 /** Telas que abrem offline com a casca do app (ver cabeçalho). */
-const ROTAS_COM_CASCA_OFFLINE = ["/admin/credenciamento/qr"];
+const ROTAS_COM_CASCA_OFFLINE = [
+  "/admin/credenciamento/qr",
+  // O QR do peregrino: precisa abrir na fila do mosteiro. Os dados vêm da cópia
+  // que a página guarda no celular (src/utils/checkin/myQrCache.ts).
+  "/meu-qr",
+];
 const CHAVE_CASCA = "/__casca-do-app";
 
 const PRE_CACHE = [

@@ -205,6 +205,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             usedInviteCode: registration.invite_code !== null,
             createdAt: registration.created_at,
             paidAt: registration.paid_at,
+            registrationNumber: registration.registration_number,
             payment: chargeView(pendingCharge),
             checkinToken,
           }

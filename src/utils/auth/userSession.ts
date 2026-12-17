@@ -4,6 +4,8 @@
 // sessões distintas, com papéis distintos no token, e o servidor recusa um no
 // lugar do outro. Guardar os dois na mesma chave faria o login de um derrubar a
 // sessão do outro em quem usa as duas coisas — o caso do próprio organizador.
+import { clearMyQr } from "../checkin/myQrCache";
+
 const STORAGE_KEY = "peregrino_jwt";
 const SESSION_EVENT = "peregrino-session-change";
 
@@ -23,6 +25,9 @@ export function setUserToken(token: string): void {
 
 export function clearUserToken(): void {
   localStorage.removeItem(STORAGE_KEY);
+  // O QR guardado para abrir sem sinal é desta conta: quem usar o celular
+  // depois não pode vê-lo.
+  clearMyQr();
   notify();
 }
 

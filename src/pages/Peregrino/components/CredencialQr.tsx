@@ -47,6 +47,17 @@ const styles: Record<string, React.CSSProperties> = {
     color: c.muted,
     fontSize: 13,
   },
+  fullPage: {
+    display: "inline-block",
+    marginTop: 12,
+    padding: "0.7rem 1.1rem",
+    borderRadius: theme.radius.sm,
+    background: c.primary,
+    color: c.surface,
+    fontWeight: 800,
+    fontSize: 14,
+    textDecoration: "none",
+  },
   download: {
     display: "inline-block",
     marginTop: 12,
@@ -66,7 +77,11 @@ interface Props {
   editionLabel: string;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
+/**
+ * Desenha o QR do token e devolve a imagem (data URL). Usado aqui e na página
+ * /meu-qr, para o código ser igual nos dois lugares.
+ */
+export function useCheckinQrImage(token: string | null): { dataUrl: string | null; failed: boolean } {
   const [dataUrl, setDataUrl] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState(false);
 
@@ -74,6 +89,7 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
     let alive = true;
     setDataUrl(null);
     setFailed(false);
+    if (!token) return;
     import("qrcode")
       .then((mod) => {
         const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
@@ -82,7 +98,7 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
         return lib.toDataURL(checkinQrUrl(token), {
           errorCorrectionLevel: "M",
           margin: 2,
-          width: 480,
+          width: 640,
           color: { dark: "#000000", light: "#ffffff" },
         });
       })
@@ -97,7 +113,18 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
     };
   }, [token]);
 
-  const fileName = `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
+  return { dataUrl, failed };
+}
+
+/** Nome do arquivo baixado: "credenciamento-caminhada-quaresmal-2027.png". */
+export function qrFileName(editionLabel: string): string {
+  return `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
+}
+
+const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
+  const { dataUrl, failed } = useCheckinQrImage(token);
+
+  const fileName = qrFileName(editionLabel);
 
   return (
     <section style={styles.box} aria-label="QR code de credenciamento">
@@ -128,6 +155,12 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
           </a>
         </div>
       )}
+
+      <div>
+        <a href="/meu-qr" style={styles.fullPage}>
+          Abrir meu QR Code em tela cheia
+        </a>
+      </div>
 
       <p style={styles.help}>
         Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um

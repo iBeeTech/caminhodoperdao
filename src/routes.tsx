@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja, Instalar } from "./pages";
+import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoMeuQr, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja, Instalar } from "./pages";
 import AdminLayout from "./pages/Admin/AdminLayout";
 
 const AppRoutes: React.FC = () => {
@@ -37,6 +37,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/entrar" element={<PeregrinoEntrar />} />
       <Route path="/dashboard" element={<PeregrinoDashboard />} />
       <Route path="/perfil" element={<PeregrinoPerfil />} />
+      <Route path="/meu-qr" element={<PeregrinoMeuQr />} />
       <Route path="/medalhas" element={<PeregrinoMedalhas />} />
       <Route path="/loja" element={<Loja />} />
       <Route path="/peregrinos" element={<Peregrinos />} />

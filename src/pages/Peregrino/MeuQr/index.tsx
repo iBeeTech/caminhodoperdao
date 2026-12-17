@@ -1,0 +1,378 @@
+import React from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Header } from "../../../components";
+import { theme } from "../../../styles/theme";
+import { WalkKey, getWalk } from "../../../data/walks";
+import { qrFileName, useCheckinQrImage } from "../components/CredencialQr";
+import {
+  Me,
+  MyRegistration,
+  SessionExpiredError,
+  fetchMe,
+  fetchMyRegistration,
+} from "../api";
+import { SavedQr, clearMyQr, readMyQr, saveMyQr } from "../../../utils/checkin/myQrCache";
+import { getUserToken } from "../../../utils/auth/userSession";
+
+/**
+ * /meu-qr — o QR code de credenciamento em tela cheia.
+ *
+ * Pedido do organizador (17/12/2026): o QR precisa ser fácil de achar. Esta é a
+ * página única do QR, e todos os caminhos levam a ela: "Ver meu QR Code" no
+ * menu da foto, o botão no Meu Caminho e o botão no Perfil.
+ *
+ * Feita para a fila do Mosteiro de Claraval, às 23h, com sinal fraco:
+ *
+ * - **QR grande e com fundo branco**, para a câmera da equipe ler de primeira;
+ *   nome, número da inscrição e caminhada logo abaixo, para conferir de olho.
+ * - **Abre sem sinal** se a pessoa já abriu com internet antes: o service
+ *   worker devolve a casca do app (ver ROTAS_COM_CASCA_OFFLINE em public/sw.js)
+ *   e a página usa a cópia guardada no celular (`myQrCache`). Sair da conta
+ *   apaga essa cópia.
+ * - **Sem inscrição paga, diz por quê e o que fazer**, em vez de uma tela vazia.
+ */
+
+const c = theme.colors;
+
+const s: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: "100vh",
+    background: `linear-gradient(165deg, ${c.gradientStart} 0%, #0f1836 100%)`,
+    padding: "24px 16px 64px",
+    boxSizing: "border-box",
+  },
+  shell: { maxWidth: 480, margin: "0 auto" },
+  eyebrow: {
+    color: c.goldSoft,
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    margin: "0 0 6px",
+  },
+  title: {
+    color: c.surface,
+    fontSize: "clamp(1.5rem, 1.2rem + 1.4vw, 2rem)",
+    margin: "0 0 18px",
+  },
+  card: {
+    background: c.surface,
+    borderRadius: theme.radius.lg,
+    padding: "18px 16px 20px",
+    boxShadow: theme.shadows.sm,
+    textAlign: "center",
+  },
+  qrBox: {
+    background: "#fff",
+    borderRadius: theme.radius.md,
+    border: `1px solid ${c.border}`,
+    padding: 8,
+    width: "100%",
+    maxWidth: 360,
+    margin: "0 auto",
+    boxSizing: "border-box",
+  },
+  qrImage: { display: "block", width: "100%", height: "auto", aspectRatio: "1 / 1" },
+  qrPlaceholder: {
+    aspectRatio: "1 / 1",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: c.muted,
+    fontSize: 14,
+  },
+  name: {
+    color: c.text,
+    fontSize: "1.35rem",
+    fontWeight: 900,
+    margin: "16px 0 4px",
+    overflowWrap: "anywhere",
+  },
+  number: { color: c.primary, fontSize: "1.05rem", fontWeight: 800, margin: "0 0 4px" },
+  walk: { color: c.muted, fontSize: 14, margin: 0 },
+  details: {
+    textAlign: "left",
+    margin: "16px 0 0",
+    padding: "12px 14px 12px 30px",
+    background: c.background,
+    borderRadius: theme.radius.md,
+    color: c.text,
+    fontSize: 14,
+    lineHeight: 1.6,
+  },
+  tip: { color: c.muted, fontSize: 13, lineHeight: 1.6, margin: "14px 0 0" },
+  offline: {
+    margin: "0 0 14px",
+    padding: "10px 12px",
+    borderRadius: theme.radius.sm,
+    background: "#fffbeb",
+    border: "1px solid #fde68a",
+    color: "#92400e",
+    fontSize: 13,
+    lineHeight: 1.5,
+    textAlign: "left",
+  },
+  button: {
+    display: "inline-block",
+    marginTop: 14,
+    padding: "0.75rem 1.2rem",
+    borderRadius: theme.radius.sm,
+    background: c.primary,
+    color: c.surface,
+    fontWeight: 800,
+    fontSize: "0.95rem",
+    textDecoration: "none",
+  },
+  link: { color: c.secondary, fontWeight: 700 },
+  messageTitle: { color: c.primary, fontSize: 18, fontWeight: 800, margin: "0 0 8px" },
+  messageText: { color: c.text, fontSize: 15, lineHeight: 1.6, margin: 0 },
+  poster: {
+    marginTop: 22,
+    textAlign: "center",
+  },
+  posterImage: {
+    display: "block",
+    width: "100%",
+    maxWidth: 320,
+    height: "auto",
+    margin: "0 auto",
+    borderRadius: theme.radius.md,
+    boxShadow: theme.shadows.sm,
+  },
+  posterCaption: { color: c.goldSoft, fontSize: 13, margin: "8px 0 0" },
+  back: { display: "block", textAlign: "center", marginTop: 22, color: c.goldSoft, fontWeight: 700 },
+};
+
+/** Cartaz da caminhada, quando houver um. */
+const POSTERS: Partial<Record<WalkKey, { small: string; full: string; alt: string }>> = {
+  quaresma: {
+    small: "/caminhadas/quaresma-2027-cartaz-384.jpg",
+    full: "/caminhadas/quaresma-2027-cartaz.jpg",
+    alt: "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: 6 de março de 2027, chegada ao Mosteiro de Claraval às 23 horas para credenciamento",
+  },
+};
+
+function isWalkKey(value: string): value is WalkKey {
+  return value === "quaresma" || value === "agosto" || value === "advento";
+}
+
+type View =
+  | { kind: "loading" }
+  | { kind: "qr"; qr: SavedQr; offline: boolean }
+  | { kind: "message"; title: string; text: React.ReactNode; action?: { to: string; label: string } }
+  | { kind: "error" };
+
+/** O que mostrar a partir da inscrição da caminhada em andamento. */
+function viewFor(me: Me, data: MyRegistration): View {
+  const reg = data.registration;
+  const edition = `${data.walkLabel} ${data.eventYear}`;
+  if (reg?.status === "PAID" && reg.checkinToken) {
+    return {
+      kind: "qr",
+      offline: false,
+      qr: {
+        token: reg.checkinToken,
+        name: me.profile.name || me.email,
+        registrationNumber: reg.registrationNumber,
+        walk: data.walk,
+        walkLabel: data.walkLabel,
+        eventYear: data.eventYear,
+        savedAt: Date.now(),
+      },
+    };
+  }
+  if (reg?.status === "PENDING") {
+    return {
+      kind: "message",
+      title: "Seu QR aparece quando o pagamento for confirmado",
+      text: `Sua inscrição na ${edition} está aguardando o pagamento. Assim que o PIX for confirmado, o QR code de credenciamento aparece aqui.`,
+      action: { to: "/dashboard", label: "Ver o pagamento no Meu Caminho" },
+    };
+  }
+  if (reg?.status === "CANCELED") {
+    return {
+      kind: "message",
+      title: "Sua inscrição foi cancelada",
+      text: `A inscrição na ${edition} está cancelada, então não há QR code de credenciamento. Se foi engano, fale com a organização.`,
+      action: { to: "/dashboard", label: "Ir para o Meu Caminho" },
+    };
+  }
+  return {
+    kind: "message",
+    title: "Você ainda não tem inscrição",
+    text: `O QR code de credenciamento é de quem tem inscrição paga na ${edition}. Faça a sua inscrição no Meu Caminho e, depois do pagamento, o QR aparece aqui.`,
+    action: { to: "/dashboard", label: "Ir para o Meu Caminho" },
+  };
+}
+
+/** Sinal fraco: depois disto sem resposta, avisa que o QR na tela é o guardado. */
+const SLOW_NETWORK_MS = 6_000;
+
+const MeuQr: React.FC = () => {
+  const navigate = useNavigate();
+  // Com cópia guardada, o QR aparece NA HORA, sem esperar a internet: na fila
+  // do mosteiro, uma requisição pendurada no sinal fraco não pode segurar a
+  // tela. Quando a resposta chega, ela substitui a cópia.
+  const [view, setView] = React.useState<View>(() => {
+    const saved = getUserToken() ? readMyQr() : null;
+    return saved ? { kind: "qr", qr: saved, offline: false } : { kind: "loading" };
+  });
+
+  React.useEffect(() => {
+    let alive = true;
+    if (!getUserToken()) {
+      navigate("/entrar?voltar=/meu-qr", { replace: true });
+      return;
+    }
+    const slow = setTimeout(() => {
+      if (!alive) return;
+      setView((current) => (current.kind === "qr" ? { ...current, offline: true } : current));
+    }, SLOW_NETWORK_MS);
+    (async () => {
+      try {
+        const [me, data] = await Promise.all([fetchMe(), fetchMyRegistration()]);
+        clearTimeout(slow);
+        if (!alive) return;
+        const next = viewFor(me, data);
+        // Sem QR válido agora (vaga transferida, cancelada): a cópia velha
+        // não pode continuar aparecendo sem sinal.
+        if (next.kind === "qr") saveMyQr(next.qr);
+        else clearMyQr();
+        setView(next);
+      } catch (error) {
+        clearTimeout(slow);
+        if (!alive) return;
+        if (error instanceof SessionExpiredError) {
+          navigate("/entrar?voltar=/meu-qr", { replace: true });
+          return;
+        }
+        // Sem sinal (ou servidor fora): mostra o QR guardado da última vez.
+        const saved = readMyQr();
+        setView(saved ? { kind: "qr", qr: saved, offline: true } : { kind: "error" });
+      }
+    })();
+    return () => {
+      alive = false;
+      clearTimeout(slow);
+    };
+  }, [navigate]);
+
+  const qr = view.kind === "qr" ? view.qr : null;
+  const { dataUrl, failed } = useCheckinQrImage(qr?.token ?? null);
+  const walkKey = qr && isWalkKey(qr.walk) ? qr.walk : null;
+  const walkInfo = walkKey ? getWalk(walkKey) : null;
+  const sameEdition = walkInfo?.next?.year === qr?.eventYear;
+  const poster = walkKey ? POSTERS[walkKey] : undefined;
+  const editionLabel = qr ? `${qr.walkLabel} ${qr.eventYear}` : "";
+
+  return (
+    <>
+      <Header />
+      <div style={s.page}>
+        <div style={s.shell}>
+          <p style={s.eyebrow}>Credenciamento</p>
+          <h1 style={s.title}>Meu QR Code</h1>
+
+          {view.kind === "loading" && (
+            <div style={s.card}>
+              <p style={s.messageText} role="status">
+                Carregando seu QR code…
+              </p>
+            </div>
+          )}
+
+          {view.kind === "error" && (
+            <div style={s.card}>
+              <p style={s.messageTitle}>Não foi possível abrir seu QR code</p>
+              <p style={s.messageText}>
+                Parece que você está sem internet, e este celular ainda não tem uma cópia do seu QR.
+                Abra esta página uma vez com sinal: depois ela funciona até sem internet.
+              </p>
+            </div>
+          )}
+
+          {view.kind === "message" && (
+            <div style={s.card}>
+              <p style={s.messageTitle}>{view.title}</p>
+              <p style={s.messageText}>{view.text}</p>
+              {view.action && (
+                <Link to={view.action.to} style={s.button}>
+                  {view.action.label}
+                </Link>
+              )}
+            </div>
+          )}
+
+          {view.kind === "qr" && qr && (
+            <div style={s.card}>
+              {view.offline && (
+                <p style={s.offline} role="status">
+                  Sem resposta da internet: este é o QR guardado neste celular em{" "}
+                  {new Date(qr.savedAt).toLocaleDateString("pt-BR")}. Ele continua valendo, a não ser
+                  que a vaga tenha sido transferida depois disso.
+                </p>
+              )}
+
+              <div style={s.qrBox}>
+                {dataUrl ? (
+                  <img src={dataUrl} alt="QR code de credenciamento da sua inscrição" style={s.qrImage} />
+                ) : (
+                  <div style={s.qrPlaceholder} role="status">
+                    {failed ? "Não foi possível desenhar o QR code. Recarregue a página." : "Gerando QR code…"}
+                  </div>
+                )}
+              </div>
+
+              <p style={s.name}>{qr.name}</p>
+              {qr.registrationNumber && <p style={s.number}>Inscrição nº {qr.registrationNumber}</p>}
+              <p style={s.walk}>
+                {editionLabel}
+                {sameEdition && walkInfo?.next?.dateLabel ? ` · ${walkInfo.next.dateLabel}` : ""}
+              </p>
+
+              {sameEdition && walkInfo?.next?.details?.length ? (
+                <ul style={s.details}>
+                  {walkInfo.next.details.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <p style={s.tip}>
+                Na chegada, mostre esta tela para a equipe, com o brilho no máximo. Vale tirar um print
+                ou baixar a imagem: no local o sinal de celular pode ser fraco.
+              </p>
+              {dataUrl && (
+                <a href={dataUrl} download={qrFileName(editionLabel)} style={s.button}>
+                  Baixar imagem do QR code
+                </a>
+              )}
+            </div>
+          )}
+
+          {view.kind === "qr" && poster && sameEdition && (
+            <figure style={s.poster}>
+              <a href={poster.full} target="_blank" rel="noreferrer">
+                <img
+                  src={poster.small}
+                  alt={poster.alt}
+                  style={s.posterImage}
+                  width={384}
+                  height={683}
+                  loading="lazy"
+                />
+              </a>
+              <figcaption style={s.posterCaption}>Toque no cartaz para ver em tamanho maior.</figcaption>
+            </figure>
+          )}
+
+          <Link to="/dashboard" style={s.back}>
+            Voltar para o Meu Caminho
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default MeuQr;

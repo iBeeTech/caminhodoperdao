@@ -326,6 +326,12 @@ const AccountMenu: React.FC = () => {
             Perfil
             <span style={styles.itemHint}>Seus dados, sua foto e seus anos</span>
           </a>
+          {/* Logo abaixo de Perfil (pedido do organizador, 17/12/2026): é o que
+              a pessoa vai procurar na fila do credenciamento. */}
+          <a href="/meu-qr" role="menuitem" style={styles.item}>
+            Ver meu QR Code
+            <span style={styles.itemHint}>Para o credenciamento na chegada</span>
+          </a>
           <MapaSwitch
             onBusyChange={busy => {
               isBusyRef.current = busy;

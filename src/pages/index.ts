@@ -28,6 +28,7 @@ export { default as AdminInscricaoManual } from "./Admin/InscricaoManual";
 export { default as AdminContas } from "./Admin/Contas";
 export { default as AdminPedidosFotos } from "./Admin/PedidosFotos";
 export { default as PeregrinoEntrar } from "./Peregrino/Entrar";
+export { default as PeregrinoMeuQr } from "./Peregrino/MeuQr";
 export { default as PeregrinoPerfil } from "./Peregrino/Perfil";
 export { default as PeregrinoDashboard } from "./Peregrino/Dashboard";
 export { default as PeregrinoMedalhas } from "./Peregrino/Medalhas";
