@@ -10,7 +10,6 @@ import {
   FooterSection,
   HeroSection,
   HistorySection,
-  ScheduleSection,
   TestimonialsSection,
   WalksSection,
 } from "./components";
@@ -133,15 +132,6 @@ const LandingView: React.FC<LandingViewProps> = ({
           position={LANDING_SECTIONS.WALKS.position}
         >
           <WalksSection />
-        </TrackSection>
-
-        <TrackSection
-          pageName="landing"
-          sectionId={LANDING_SECTIONS.SCHEDULE.id}
-          sectionName={LANDING_SECTIONS.SCHEDULE.name}
-          position={LANDING_SECTIONS.SCHEDULE.position}
-        >
-          <ScheduleSection />
         </TrackSection>
 
         <TrackSection

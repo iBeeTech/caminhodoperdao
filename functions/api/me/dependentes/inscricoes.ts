@@ -3,6 +3,7 @@ import { badRequest, conflict, json, serverError } from "../../../_utils/respons
 import { authorizeUserRequest } from "../../../_utils/userAuth";
 import { getCurrentEdition } from "../../../_utils/eventYear";
 import { getRegistrationWindow } from "../../../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
 import { getCapacityLimits } from "../../../_utils/capacity";
 import { chargeRegistration, chargeView } from "../../../_utils/myRegistration";
 import { getDependent, reserveDependentRegistration } from "../../../_utils/dependents";
@@ -60,6 +61,11 @@ export const onRequestPost: PagesFunction<DependentsEnv> = async context => {
   const window = getRegistrationWindow(env);
   if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
+  // A chave de inscrições (/admin/sistema) vale para quem inscreve outras
+  // pessoas do mesmo jeito que para a inscrição do titular — inclusive a lista
+  // de exceção, que olha o e-mail da conta. 409, e não 403: a tela trata 403
+  // como sessão vencida.
+  if (await blockWhenEnrollmentClosed(env.DB, auth.email)) return conflict("enrollment_closed");
 
   // O titular aceita os termos EM NOME de cada pessoa e declara de novo que tem
   // a autorização dela para esta inscrição (o cadastro pode ser antigo).

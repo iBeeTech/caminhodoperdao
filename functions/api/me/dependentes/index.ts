@@ -3,6 +3,7 @@ import { badRequest, conflict, json, serverError } from "../../../_utils/respons
 import { authorizeUserRequest } from "../../../_utils/userAuth";
 import { getCurrentEdition, walkLabel } from "../../../_utils/eventYear";
 import { getRegistrationWindow } from "../../../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
 import { getCapacityLimits } from "../../../_utils/capacity";
 import { registrationPriceCents } from "../../../_utils/checkout";
 import { canonicalizeCpf, isValidCpf } from "../../../_utils/cpfValidation";
@@ -37,6 +38,10 @@ export const onRequestGet: PagesFunction<DependentsEnv> = async context => {
     const window = getRegistrationWindow(env);
     const limits = getCapacityLimits(env);
 
+    // Mesma regra do cartão da inscrição do titular: com a chave de inscrições
+    // fechada, a tela mostra "encerradas" em vez de um formulário que falharia
+    // no envio.
+    const closedByFlag = (await blockWhenEnrollmentClosed(env.DB, auth.email)) !== null;
     const [dependents, registrations, owner, taken] = await Promise.all([
       listDependents(env.DB, auth.sub),
       listDependentRegistrations(env.DB, auth.sub, edition),
@@ -54,9 +59,9 @@ export const onRequestGet: PagesFunction<DependentsEnv> = async context => {
       walk: edition.walk,
       walkLabel: walkLabel(edition.walk),
       opensAt: window.opensAt,
-      closesAt: window.closesAt,
-      isOpen: window.isOpen,
-      isClosed: window.isClosed,
+      closesAt: closedByFlag ? null : window.closesAt,
+      isOpen: closedByFlag ? false : window.isOpen,
+      isClosed: closedByFlag ? true : window.isClosed,
       spotsLeft: Math.max(0, limits.maxRegistrationsNonStaff - (taken?.total ?? 0)),
       monasteryOffered: limits.maxRegistrationsSleep > 0,
       priceCents: registrationPriceCents(env, false),

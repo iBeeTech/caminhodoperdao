@@ -5,6 +5,7 @@ import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_util
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 import { newCheckinToken } from "../../../_utils/checkin";
 import { generateTransferCode } from "../../../_utils/transferCode";
+import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -205,6 +206,13 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     if (action === "accept") {
+      // Receber uma vaga é ganhar uma inscrição nova: com a chave de
+      // inscrições fechada, só passa quem está na lista de exceção. Antes de
+      // o login ficar aberto o ano todo, a porta fechada já impedia isso.
+      // 409 e não 403: a tela trata 403 como sessão vencida.
+      if (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) {
+        return conflict("enrollment_closed");
+      }
       if (body.acceptsTerms !== true) return badRequest("terms_not_accepted");
       const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
       if (!code) return badRequest("missing_code");
