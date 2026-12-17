@@ -52,6 +52,13 @@ pages_build_output_dir = "build"
 ##
 ## REGISTRATION_CLOSE_AT: fim das inscrições (novo). Sem ela, não há data de fim.
 ##
+## ⚙️ DESDE A MIGRATION 045 (17/12/2026): datas, valor, vagas e a caminhada em
+## andamento se editam em /admin/caminhadas e ficam no banco (walk_settings,
+## app_settings). O que está gravado lá passa por cima de EVENT_YEAR,
+## EVENT_WALK, REGISTRATION_OPEN_AT/CLOSE_AT, MAX_REGISTRATIONS(_SLEEP) e
+## REGISTRATION_COST(_MONASTERY) — ver functions/_utils/registrationSettings.ts.
+## As envs abaixo ficam como PADRÃO, para quando o banco não tiver o campo.
+##
 ## ⚠️ VIRADA PARA AGOSTO (depois de 06/03/2027): trocar EVENT_WALK = "agosto",
 ## REGISTRATION_OPEN_AT / REGISTRATION_CLOSE_AT, MAX_REGISTRATIONS = "500" e
 ## MAX_REGISTRATIONS_SLEEP = "80" (os números de 2026). E o valor da inscrição
