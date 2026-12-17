@@ -7,8 +7,9 @@ import {
   cancelRegistrationById,
 } from "./registrations";
 import { deleteWooviCharge } from "./woovi";
+import { EventWalkEnv, getCurrentEdition } from "./eventYear";
 
-export interface EnforceCapacityEnv extends CapacityEnv {
+export interface EnforceCapacityEnv extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
 }
@@ -32,8 +33,11 @@ export async function enforceCapacity(env: EnforceCapacityEnv): Promise<void> {
   try {
     const { maxRegistrationsNonStaff, maxRegistrationsSleep } = getCapacityLimits(env);
 
-    const paidNonStaff = await countPaidNonStaff(env.DB);
-    const paidSleepers = await countPaidSleepNonStaff(env.DB);
+    // Só a edição em andamento (ano + caminhada). Sem isto, as vagas pagas da
+    // Quaresma contariam contra o teto de agosto do mesmo ano.
+    const edition = getCurrentEdition(env);
+    const paidNonStaff = await countPaidNonStaff(env.DB, edition);
+    const paidSleepers = await countPaidSleepNonStaff(env.DB, edition);
 
     const generalFull = paidNonStaff >= maxRegistrationsNonStaff;
     const monasteryFull = paidSleepers >= maxRegistrationsSleep;
@@ -47,7 +51,7 @@ export async function enforceCapacity(env: EnforceCapacityEnv): Promise<void> {
     const onlySleep = generalFull ? false : true;
     const reason = generalFull ? "geral lotado (PAID >= teto)" : "mosteiro lotado (PAID >= teto)";
 
-    const pendentes = await listPendingNonStaff(env.DB, onlySleep);
+    const pendentes = await listPendingNonStaff(env.DB, onlySleep, edition);
     if (pendentes.length === 0) {
       return;
     }
@@ -67,6 +71,14 @@ export async function enforceCapacity(env: EnforceCapacityEnv): Promise<void> {
 
       if (!pendente.payment_ref) {
         await cancelRegistrationById(env.DB, pendente.id);
+        continue;
+      }
+
+      // Cobrança que não é PIX da Woovi (ex.: o checkout de cartão que vem
+      // depois): não há QR para invalidar aqui; cancela a vaga e registra.
+      if (pendente.payment_provider && pendente.payment_provider !== "woovi") {
+        await cancelRegistrationById(env.DB, pendente.id);
+        console.log(`[CAPACITY] inscrição ${pendente.id} (${pendente.payment_provider}) cancelada (${reason}).`);
         continue;
       }
 

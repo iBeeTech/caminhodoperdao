@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, json, serverError } from "../../_utils/responses";
 import { AdminAuthEnv, authorizeAdminRequest } from "../../_utils/adminAuth";
-import { getEventYear, EventYearEnv } from "../../_utils/eventYear";
+import { getEventYear, getEventWalk, getCurrentEdition, EventWalkEnv, Walk } from "../../_utils/eventYear";
 import { getCapacityLimits, CapacityEnv } from "../../_utils/capacity";
 import {
   countActive,
@@ -9,7 +9,7 @@ import {
   countActiveStaff,
 } from "../../_utils/registrations";
 
-type Env = AdminAuthEnv & EventYearEnv & CapacityEnv;
+type Env = AdminAuthEnv & EventWalkEnv & CapacityEnv;
 
 const MIN_NAME_LENGTH = 3;
 const MIN_PHONE_DIGITS = 10;
@@ -62,7 +62,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     const eventYear = getEventYear(context.env);
     const registrationNumber = await generateManualRegistrationNumber(
       context.env.DB,
-      eventYear
+      eventYear,
+      getEventWalk(context.env)
     );
     const nowIso = new Date().toISOString();
     const id = crypto.randomUUID();
@@ -71,10 +72,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       `INSERT INTO registrations (
          id, email, name, status, payment_provider, payment_ref,
          sleep_at_monastery, phone, cep, address, number, city, state,
-         is_staff, manual_entry, registration_number, event_year,
+         is_staff, manual_entry, registration_number, event_year, walk,
          created_at, paid_at
        ) VALUES (?1, '', ?2, ?3, 'manual', NULL, ?4, ?5, '', '', '', '', '',
-         0, 1, ?6, ?7, datetime('now'), ?8)`
+         0, 1, ?6, ?7, ?9, datetime('now'), ?8)`
     )
       .bind(
         id,
@@ -84,7 +85,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         phoneDigits,
         registrationNumber,
         eventYear,
-        paid ? nowIso : null
+        paid ? nowIso : null,
+        getEventWalk(context.env)
       )
       .run();
 
@@ -116,24 +118,27 @@ export const onRequestPost: PagesFunction<Env> = async context => {
  */
 async function generateManualRegistrationNumber(
   DB: D1Database,
-  eventYear: number
+  eventYear: number,
+  walk: Walk
 ): Promise<string> {
+  // Sequência por edição (migration 040): Quaresma e Advento ganham sufixo.
+  const suffix = walk === "quaresma" ? "-Q" : walk === "advento" ? "-A" : "";
   const result = await DB.prepare(
     `SELECT COUNT(*) AS count FROM registrations
       WHERE registration_number LIKE ?1 AND status IN ('PENDING','PAID')`
   )
-    .bind(`M-%-${eventYear}`)
+    .bind(`M-%-${eventYear}${suffix}`)
     .first<{ count: number }>();
   const next = (result?.count ?? 0) + 1;
-  return `M-${String(next).padStart(3, "0")}-${eventYear}`;
+  return `M-${String(next).padStart(3, "0")}-${eventYear}${suffix}`;
 }
 
 async function readCapacity(env: Env) {
   const limits = getCapacityLimits(env);
   const [total, sleepers, staff] = await Promise.all([
-    countActive(env.DB),
-    countActiveSleep(env.DB),
-    countActiveStaff(env.DB),
+    countActive(env.DB, getCurrentEdition(env)),
+    countActiveSleep(env.DB, getCurrentEdition(env)),
+    countActiveStaff(env.DB, getCurrentEdition(env)),
   ]);
   return {
     total,

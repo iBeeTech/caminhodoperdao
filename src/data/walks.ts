@@ -1,0 +1,138 @@
+/**
+ * As três caminhadas do ano pela rota do Caminho do Perdão.
+ *
+ * Decidido em 17/12/2026 com o Padre: além da caminhada de agosto, passam a
+ * existir a Caminhada Quaresmal e a do Advento — mesma rota, intenções
+ * diferentes. O servidor guarda a caminhada de cada inscrição em
+ * `registrations.walk` (migration 040) com estas MESMAS chaves; a lista do
+ * servidor está em `functions/_utils/eventYear.ts` (WALKS).
+ *
+ * ⚠️ Os textos da Quaresma saíram do CARTAZ da 1ª Caminhada Quaresmal. O Padre
+ * mandou áudios explicando a intenção dela, que ainda não foram transcritos:
+ * `draft: true` marca o que precisa ser revisado com esse conteúdo. Texto de
+ * evento religioso não se chuta — na dúvida, fica o que o cartaz diz.
+ *
+ * ⚠️ Advento: sem data nem detalhes por enquanto. A tela diz exatamente isso,
+ * sem inventar mês ou programação.
+ */
+
+export type WalkKey = "quaresma" | "agosto" | "advento";
+
+export interface WalkInfo {
+  key: WalkKey;
+  /** Nome completo, como no cartaz. */
+  name: string;
+  /** Rótulo curto, para selo e menu. */
+  shortName: string;
+  /** Tempo litúrgico / época do ano. */
+  season: string;
+  /** Frase que diz a intenção da caminhada. */
+  tagline: string;
+  /** Parágrafo de apresentação. */
+  description: string;
+  /** Próxima edição. `null` = ainda sem data anunciada. */
+  next: {
+    /** "1ª", "20ª"... `null` quando não se aplica. */
+    editionLabel: string | null;
+    year: number;
+    /** Data por extenso para a tela. */
+    dateLabel: string | null;
+    isoDate: string | null;
+    /** Detalhe prático (local, horário de chegada). */
+    details: string[];
+    /** Janela de inscrição, se já anunciada. ISO com fuso de Brasília. */
+    registration: { opensAt: string; closesAt: string; spots: number | null } | null;
+  } | null;
+  /** Lema, quando houver. */
+  motto: string | null;
+  /** true = texto provisório, a revisar com a organização. */
+  draft: boolean;
+}
+
+export const WALKS: WalkInfo[] = [
+  {
+    key: "quaresma",
+    name: "Caminhada Quaresmal",
+    shortName: "Quaresma",
+    season: "Tempo da Quaresma",
+    tagline: "Rota de Espiritualidade, Oração e Evangelização contemplando a Via Sacra.",
+    description:
+      "Uma caminhada noturna pela rota do Caminho do Perdão no tempo da Quaresma, rezando a Via Sacra ao longo do percurso.",
+    next: {
+      editionLabel: "1ª",
+      year: 2027,
+      dateLabel: "6 de março de 2027",
+      isoDate: "2027-03-06",
+      // Confirmado pelo organizador em 17/12/2026: caminhada noturna, sem
+      // pernoite no mosteiro, com saída à meia-noite.
+      details: [
+        "Credenciamento no Mosteiro de Claraval às 23h.",
+        "Saída à meia-noite: a caminhada é feita durante a noite.",
+        "Não há pernoite no mosteiro nesta caminhada.",
+      ],
+      registration: {
+        opensAt: "2027-01-05T00:00:00-03:00",
+        closesAt: "2027-02-05T23:59:59-03:00",
+        spots: 130,
+      },
+    },
+    motto: "Caminhar na fé é renovar o nosso encontro com Deus!",
+    draft: true,
+  },
+  {
+    key: "agosto",
+    name: "Caminho do Perdão",
+    shortName: "Agosto",
+    season: "Festa do Perdão de Assis",
+    tagline: "A caminhada de sempre, perto de 2 de agosto, dia do Perdão de Assis.",
+    description:
+      "A caminhada que deu origem ao Caminho do Perdão, feita todos os anos desde 2008.",
+    next: {
+      editionLabel: "20ª",
+      year: 2027,
+      // Confirmada pelo organizador em 04/08/2026 (ver src/data/editions.ts).
+      dateLabel: "1º de agosto de 2027",
+      isoDate: "2027-08-01",
+      details: [],
+      registration: null,
+    },
+    motto: null,
+    draft: false,
+  },
+  {
+    key: "advento",
+    name: "Caminhada do Advento",
+    shortName: "Advento",
+    season: "Tempo do Advento",
+    tagline: "Uma caminhada para preparar o coração para o Natal.",
+    description:
+      "Estamos preparando uma caminhada no tempo do Advento. Data, percurso e inscrições serão anunciados ao longo de 2027.",
+    next: null,
+    motto: null,
+    draft: false,
+  },
+];
+
+export function getWalk(key: WalkKey): WalkInfo {
+  return WALKS.find(walk => walk.key === key) ?? WALKS[1];
+}
+
+export type RegistrationPhase = "soon" | "open" | "closed" | "unannounced";
+
+/** Em que pé está a inscrição da próxima edição, pelo relógio do navegador. */
+export function registrationPhase(walk: WalkInfo, now: number = Date.now()): RegistrationPhase {
+  const registration = walk.next?.registration;
+  if (!registration) return "unannounced";
+  if (now < Date.parse(registration.opensAt)) return "soon";
+  if (now > Date.parse(registration.closesAt)) return "closed";
+  return "open";
+}
+
+/** "05/01" a partir do ISO, no fuso de Brasília. */
+export function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}

@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import type { Edition } from "./eventYear";
 import { isValidPhone, normalizePhone } from "./validation";
 
 /**
@@ -180,15 +181,19 @@ const OFFER_COLUMNS = `
   notes, status, created_at, updated_at
 `;
 
+/**
+ * A oferta é por EDIÇÃO (ano + caminhada, migration 040): quem abre a casa em
+ * agosto não necessariamente abre na Quaresma.
+ */
 export async function getHostingOffer(
   DB: D1Database,
   userId: string,
-  eventYear: number
+  edition: Edition
 ): Promise<HostingOfferRow | null> {
   const row = await DB.prepare(
-    `SELECT ${OFFER_COLUMNS} FROM hosting_offers WHERE user_id = ?1 AND event_year = ?2`
+    `SELECT ${OFFER_COLUMNS} FROM hosting_offers WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3`
   )
-    .bind(userId, eventYear)
+    .bind(userId, edition.year, edition.walk)
     .first<HostingOfferRow>();
   return row ?? null;
 }
@@ -203,20 +208,20 @@ export async function saveHostingOffer(
   params: {
     id: string;
     userId: string;
-    eventYear: number;
+    edition: Edition;
     city: HostingCity;
     input: HostingOfferInput;
     now: number;
   }
 ): Promise<void> {
-  const { id, userId, eventYear, city, input, now } = params;
+  const { id, userId, edition, city, input, now } = params;
   await DB.prepare(
     `INSERT INTO hosting_offers (
-       id, user_id, event_year, city, spots, gender_preference,
+       id, user_id, event_year, walk, city, spots, gender_preference,
        offers_meal, offers_shower, offers_transport, address, contact_phone,
        notes, status, created_at, updated_at
-     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'ATIVO', ?13, ?13)
-     ON CONFLICT (user_id, event_year) DO UPDATE SET
+     ) VALUES (?1, ?2, ?3, ?14, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'ATIVO', ?13, ?13)
+     ON CONFLICT (user_id, event_year, walk) DO UPDATE SET
        city = excluded.city,
        spots = excluded.spots,
        gender_preference = excluded.gender_preference,
@@ -232,7 +237,7 @@ export async function saveHostingOffer(
     .bind(
       id,
       userId,
-      eventYear,
+      edition.year,
       city,
       input.spots,
       input.genderPreference,
@@ -242,7 +247,8 @@ export async function saveHostingOffer(
       input.address,
       input.contactPhone,
       input.notes || null,
-      now
+      now,
+      edition.walk
     )
     .run();
 }
@@ -250,14 +256,14 @@ export async function saveHostingOffer(
 export async function cancelHostingOffer(
   DB: D1Database,
   userId: string,
-  eventYear: number,
+  edition: Edition,
   now: number
 ): Promise<void> {
   await DB.prepare(
     `UPDATE hosting_offers SET status = 'CANCELADO', updated_at = ?3
-      WHERE user_id = ?1 AND event_year = ?2`
+      WHERE user_id = ?1 AND event_year = ?2 AND walk = ?4`
   )
-    .bind(userId, eventYear, now)
+    .bind(userId, edition.year, now, edition.walk)
     .run();
 }
 
@@ -270,7 +276,7 @@ export interface HostingOfferWithHost extends HostingOfferRow {
 /** A lista da organização: a oferta com o nome e o contato de quem recebe. */
 export async function listHostingOffers(
   DB: D1Database,
-  eventYear: number
+  edition: Edition
 ): Promise<HostingOfferWithHost[]> {
   const result = await DB.prepare(
     `SELECT ${OFFER_COLUMNS.split(",")
@@ -279,10 +285,10 @@ export async function listHostingOffers(
             u.name AS host_name, u.email AS host_email, u.phone AS host_phone
        FROM hosting_offers o
        LEFT JOIN users u ON u.id = o.user_id
-      WHERE o.event_year = ?1
+      WHERE o.event_year = ?1 AND o.walk = ?2
       ORDER BY o.status ASC, o.created_at ASC`
   )
-    .bind(eventYear)
+    .bind(edition.year, edition.walk)
     .all<HostingOfferWithHost>();
   return result.results ?? [];
 }

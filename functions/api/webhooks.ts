@@ -1,4 +1,5 @@
 import { WooviWebhookPayload } from '../../types/woovi';
+import { nextRegistrationNumber } from "../_utils/registrationNumber";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
   confirmarPedidoDeFotos,
@@ -110,23 +111,6 @@ async function findTshirtPurchaseByPaymentRefs(
   return null;
 }
 
-/**
- * Função para gerar número de inscrição sequencial
- */
-async function generateRegistrationNumber(db: any): Promise<string> {
-  const year = new Date().getFullYear();
-  
-  // Contar registros pagos deste ano
-  const result = await db
-    .prepare(
-      "SELECT COUNT(*) as count FROM registrations WHERE registration_number LIKE ? AND status = 'PAID'"
-    )
-    .bind(`%-${year}`)
-    .first() as any;
-  
-  const nextNumber = (result?.count || 0) + 1;
-  return `${String(nextNumber).padStart(3, '0')}-${year}`;
-}
 
 /**
  * Webhook para receber confirmações de pagamento PIX da Woovi
@@ -182,7 +166,7 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
           matchedAny = true;
 
           // Gerar número de inscrição
-          const registrationNumber = await generateRegistrationNumber(context.env.DB);
+          const registrationNumber = await nextRegistrationNumber(context.env.DB, registration.id);
 
           // Atualizar o registro como PAID com número de inscrição
           const updateResult = await context.env.DB

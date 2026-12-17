@@ -1,11 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, json, serverError } from "../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../_utils/eventYear";
+import { EventWalkEnv, getHistoryYear } from "../../_utils/eventYear";
 import { buildBadges, nextMilestone } from "../../_utils/badges";
 import { FIRST_EDITION_YEAR, listEditionYears } from "../../_utils/editions";
 
-type Env = UserAuthEnv & EventYearEnv;
+type Env = UserAuthEnv & EventWalkEnv;
 
 /** Teto de anos declarados de uma vez. Evita payload absurdo. */
 const MAX_YEARS = 30;
@@ -33,7 +33,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   if (!Array.isArray(body.years)) return badRequest("invalid_years");
   if (body.years.length > MAX_YEARS) return badRequest("too_many_years");
 
-  const currentYear = getEventYear(context.env);
+  // Última edição de AGOSTO (ver getHistoryYear): o histórico é de agosto.
+  const currentYear = getHistoryYear(context.env);
   const years = Array.from(
     new Set(
       body.years
@@ -108,5 +109,5 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   const auth = await authorizeUserRequest(context.request, context.env);
   if (auth instanceof Response) return auth;
 
-  return json(200, { available: listEditionYears(getEventYear(context.env)) });
+  return json(200, { available: listEditionYears(getHistoryYear(context.env)) });
 };

@@ -25,6 +25,8 @@ interface Row {
   checked_in_at: string | null;
   checked_in_by: string | null;
   event_year: number | null;
+  /** Caminhada (migration 040). Arquivo de 2026 é todo de agosto. */
+  walk: string | null;
   /** 1 = veio de registrations_old (edição arquivada, somente leitura). */
   archived: number;
 }
@@ -77,12 +79,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ).first()
     );
 
+  // `walk` (migration 040) existe só na tabela viva: o arquivo de 2026 é
+  // inteiro da caminhada de agosto, então ele recebe o valor fixo.
   const sql = hasArchive
-    ? `SELECT ${COLUMNS}, 0 AS archived FROM registrations
+    ? `SELECT ${COLUMNS}, walk, 0 AS archived FROM registrations
        UNION ALL
-       SELECT ${COLUMNS}, 1 AS archived FROM registrations_old
+       SELECT ${COLUMNS}, 'agosto' AS walk, 1 AS archived FROM registrations_old
        ORDER BY name COLLATE NOCASE`
-    : `SELECT ${COLUMNS}, 0 AS archived FROM registrations
+    : `SELECT ${COLUMNS}, walk, 0 AS archived FROM registrations
        ORDER BY name COLLATE NOCASE`;
 
   const result = await context.env.DB.prepare(sql).all<Row>();

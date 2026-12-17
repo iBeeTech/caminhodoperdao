@@ -12,6 +12,7 @@ import {
   HistorySection,
   ScheduleSection,
   TestimonialsSection,
+  WalksSection,
 } from "./components";
 import { LandingPage, MainContent } from "./LandingView.styles";
 
@@ -123,6 +124,15 @@ const LandingView: React.FC<LandingViewProps> = ({
             onPrimaryAction={onPrimaryAction}
             onSecondaryAction={onSecondaryAction}
           />
+        </TrackSection>
+
+        <TrackSection
+          pageName="landing"
+          sectionId={LANDING_SECTIONS.WALKS.id}
+          sectionName={LANDING_SECTIONS.WALKS.name}
+          position={LANDING_SECTIONS.WALKS.position}
+        >
+          <WalksSection />
         </TrackSection>
 
         <TrackSection

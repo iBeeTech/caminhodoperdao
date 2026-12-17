@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, conflict, json, serverError } from "../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../_utils/eventYear";
+import { EventWalkEnv, getEventWalk, getEventYear, getHistoryYear } from "../../_utils/eventYear";
 import { buildBadges, nextMilestone } from "../../_utils/badges";
 import { FIRST_EDITION_YEAR } from "../../_utils/editions";
 import { canonicalizeCpf, isValidCpf } from "../../_utils/cpfValidation";
@@ -19,7 +19,7 @@ interface CpfEnv {
   CPF_ENCRYPTION_IV?: string;
 }
 
-type Env = UserAuthEnv & EventYearEnv & CpfEnv;
+type Env = UserAuthEnv & EventWalkEnv & CpfEnv;
 
 /** Só os 3 primeiros e os 2 últimos, como banco e cartório fazem. */
 function maskCpf(digits: string): string {
@@ -76,7 +76,11 @@ export const onRequestGet: PagesFunction<Env> = async context => {
 
     return json(200, {
       email: auth.email,
-      currentYear: getEventYear(context.env),
+      // A estrada e as medalhas contam edições de AGOSTO (ver getHistoryYear).
+      currentYear: getHistoryYear(context.env),
+      // A edição em andamento para inscrição: ano + caminhada.
+      registrationYear: getEventYear(context.env),
+      currentWalk: getEventWalk(context.env),
       firstEditionYear: FIRST_EDITION_YEAR,
       years,
       badges: buildBadges(years, { isStaff: row.is_staff === 1 }),

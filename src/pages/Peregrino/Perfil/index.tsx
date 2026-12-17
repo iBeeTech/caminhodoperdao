@@ -6,6 +6,7 @@ import ProfileForm from "../components/ProfileForm";
 import { AcolhimentoFields, emptyHostingInput, hostingInputFrom } from "../components/Acolhimento";
 import { formatPhoneBR } from "../../../utils/formatters/phone";
 import PhotoUploader from "../components/PhotoUploader";
+import TrocarSenha from "../components/TrocarSenha";
 import { perfilStyles as s } from "./perfil.styles";
 import {
   EMPTY_PROFILE,
@@ -360,6 +361,8 @@ const PeregrinoPerfil: React.FC = () => {
               </div>
             )}
           </section>
+
+          <TrocarSenha onSessionExpired={() => navigate("/entrar", { replace: true })} />
         </div>
       </div>
     </>

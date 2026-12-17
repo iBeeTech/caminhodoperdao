@@ -1,10 +1,10 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, conflict, json, notFound, serverError } from "../../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../../_utils/eventYear";
+import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_utils/eventYear";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 
-type Env = UserAuthEnv & EventYearEnv;
+type Env = UserAuthEnv & EventWalkEnv;
 
 /**
  * Transferência de inscrição entre peregrinos (migration 034).
@@ -48,18 +48,21 @@ interface TransferRow {
   status: string;
   created_at: number;
   released_at: number | null;
+  /** Edição da vaga (migrations 034 e 040). */
+  event_year?: number | null;
+  walk?: string | null;
 }
 
 /** A transferência viva da inscrição de quem está logado, se houver. */
-async function loadMyTransfer(env: Env, userId: string, eventYear: number) {
+async function loadMyTransfer(env: Env, userId: string, edition: Edition) {
   return (
     (await env.DB.prepare(
       `SELECT t.* FROM registration_transfers t
-        WHERE t.from_user_id = ?1 AND t.event_year = ?2
+        WHERE t.from_user_id = ?1 AND t.event_year = ?2 AND t.walk = ?3
           AND t.status IN ('PENDENTE','LIBERADA')
         ORDER BY t.created_at DESC LIMIT 1`
     )
-      .bind(userId, eventYear)
+      .bind(userId, edition.year, edition.walk)
       .first<TransferRow>()) ?? null
   );
 }
@@ -69,7 +72,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
-    const transfer = await loadMyTransfer(context.env, auth.sub, getEventYear(context.env));
+    const transfer = await loadMyTransfer(context.env, auth.sub, getCurrentEdition(context.env));
     return json(200, {
       transfer: transfer
         ? {
@@ -105,7 +108,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     return badRequest("invalid_json");
   }
 
-  const eventYear = getEventYear(context.env);
+  const edition = getCurrentEdition(context.env);
+  const eventYear = edition.year;
   const action = typeof body.action === "string" ? body.action : "";
 
   try {
@@ -115,13 +119,13 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
       const registration = await context.env.DB.prepare(
         `SELECT id, name FROM registrations
-          WHERE user_id = ?1 AND event_year = ?2 AND status IN ('PAID','PENDING')`
+          WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3 AND status IN ('PAID','PENDING')`
       )
-        .bind(auth.sub, eventYear)
+        .bind(auth.sub, eventYear, edition.walk)
         .first<{ id: string; name: string }>();
       if (!registration) return notFound("no_active_registration");
 
-      const existing = await loadMyTransfer(context.env, auth.sub, eventYear);
+      const existing = await loadMyTransfer(context.env, auth.sub, edition);
       if (existing) return conflict("transfer_already_open");
 
       const isDonation = body.isDonation === true;
@@ -130,9 +134,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
       await context.env.DB.prepare(
         `INSERT INTO registration_transfers
-           (id, registration_id, event_year, from_user_id, from_name, to_name,
+           (id, registration_id, event_year, walk, from_user_id, from_name, to_name,
             transfer_code, is_donation, status, created_at, released_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`
+         VALUES (?1, ?2, ?3, ?12, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`
       )
         .bind(
           id,
@@ -146,11 +150,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
           isDonation ? 1 : 0,
           isDonation ? "LIBERADA" : "PENDENTE",
           now,
-          isDonation ? now : null
+          isDonation ? now : null,
+          edition.walk
         )
         .run();
 
-      const saved = await loadMyTransfer(context.env, auth.sub, eventYear);
+      const saved = await loadMyTransfer(context.env, auth.sub, edition);
       return json(201, {
         id,
         status: saved?.status ?? "PENDENTE",
@@ -159,7 +164,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     if (action === "release") {
-      const transfer = await loadMyTransfer(context.env, auth.sub, eventYear);
+      const transfer = await loadMyTransfer(context.env, auth.sub, edition);
       if (!transfer) return notFound("no_open_transfer");
       if (transfer.status === "LIBERADA") {
         return json(200, { status: "LIBERADA", code: transfer.transfer_code });
@@ -178,7 +183,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     if (action === "cancel") {
-      const transfer = await loadMyTransfer(context.env, auth.sub, eventYear);
+      const transfer = await loadMyTransfer(context.env, auth.sub, edition);
       if (!transfer) return notFound("no_open_transfer");
 
       // Some o código junto: um código já enviado no WhatsApp não pode
@@ -238,10 +243,19 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       // reescrita estourar no banco com erro incompreensível.
       const alreadyRegistered = await context.env.DB.prepare(
         `SELECT id, status FROM registrations
-          WHERE event_year = ?1 AND id != ?4
+          WHERE event_year = ?1 AND walk = ?5 AND id != ?4
             AND (user_id = ?2 OR cpf_encrypted = ?3)`
       )
-        .bind(eventYear, auth.sub, profile.cpf_encrypted, transfer.registration_id)
+        // A edição é a DA VAGA transferida, não a em andamento: um código de
+        // agosto aceito depois de a env já apontar para outra caminhada
+        // continua conferindo a edição certa.
+        .bind(
+          transfer.event_year ?? eventYear,
+          auth.sub,
+          profile.cpf_encrypted,
+          transfer.registration_id,
+          isWalk(transfer.walk) ? transfer.walk : edition.walk
+        )
         .first<{ id: string; status: string }>();
 
       if (alreadyRegistered) {

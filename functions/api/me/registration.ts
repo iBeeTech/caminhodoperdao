@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, conflict, json, serverError } from "../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../_utils/eventYear";
+import { Edition, EventWalkEnv, getCurrentEdition, walkLabel } from "../../_utils/eventYear";
 import {
   RegistrationWindowEnv,
   getRegistrationWindow,
@@ -20,23 +20,38 @@ import {
   toHostingView,
   validateHostingInput,
 } from "../../_utils/hosting";
+import {
+  CheckoutEnv,
+  loadRegistrationCharge,
+  registrationPriceCents,
+} from "../../_utils/checkout";
+import { chargeRegistration, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
 
 interface CpfEnv {
   CPF_ENCRYPTION_KEY?: string;
   CPF_ENCRYPTION_IV?: string;
 }
 
-type Env = UserAuthEnv & EventYearEnv & RegistrationWindowEnv & CapacityEnv & CpfEnv;
+type Env = UserAuthEnv & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & CpfEnv & CheckoutEnv;
 
 /**
  * A inscrição do peregrino logado, dentro da conta.
  *
- * ⚠️ **A cobrança ainda NÃO acontece aqui.** O organizador decidiu trocar de
- * adquirente e ainda não escolheu qual. Enquanto isso, a inscrição nasce
- * `PENDING` com `payment_provider = 'A_DEFINIR'` e nenhuma cobrança é criada —
- * a tela diz isso com todas as letras. Amarrar ao Woovi agora significaria
- * refazer o fluxo inteiro na troca, e criar cobrança de verdade num fluxo que
- * ainda está sendo testado é pior ainda.
+ * ## Cobrança (desde 17/12/2026)
+ *
+ * A inscrição nasce `PENDING` e a cobrança é gerada logo em seguida, pelo
+ * PIX da Woovi (ver `_utils/checkout.ts`). O webhook da Woovi marca
+ * `PAID`. Se gerar a cobrança falhar, a inscrição continua de pé (a vaga já
+ * foi reservada) e a pessoa tenta de novo em `POST /api/me/registration/payment`.
+ *
+ * Antes desta data a inscrição nascia com `payment_provider = 'A_DEFINIR'` e
+ * nenhuma cobrança — o organizador ainda não tinha decidido a adquirente.
+ *
+ * ## Edição = ano + caminhada
+ *
+ * Desde a migration 040 a edição é o par (EVENT_YEAR, EVENT_WALK): em 2027 há a
+ * Caminhada Quaresmal em março e a de agosto. Toda consulta daqui filtra pelos
+ * dois.
  *
  * ## Um CPF, uma inscrição por edição
  *
@@ -58,63 +73,58 @@ type Env = UserAuthEnv & EventYearEnv & RegistrationWindowEnv & CapacityEnv & Cp
  * (`evaluateInvite`), para não haver duas regras de convite convivendo.
  */
 
-const PROVIDER_TO_BE_DEFINED = "A_DEFINIR";
-
-interface RegistrationRow {
-  id: string;
-  status: string;
-  sleep_at_monastery: number;
-  companion_name: string | null;
-  invite_code: string | null;
-  event_year: number;
-  created_at: string;
-  paid_at: string | null;
-}
-
-async function loadMyRegistration(
-  env: Env,
-  userId: string,
-  eventYear: number
-): Promise<RegistrationRow | null> {
-  return (
-    (await env.DB.prepare(
-      `SELECT id, status, sleep_at_monastery, companion_name, invite_code,
-              event_year, created_at, paid_at
-         FROM registrations
-        WHERE user_id = ?1 AND event_year = ?2
-        ORDER BY created_at DESC
-        LIMIT 1`
-    )
-      .bind(userId, eventYear)
-      .first<RegistrationRow>()) ?? null
-  );
-}
-
 /** Quantas vagas de peregrino já foram tomadas nesta edição. */
-async function countTaken(env: Env, eventYear: number): Promise<number> {
+async function countTaken(env: Env, edition: Edition): Promise<number> {
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS total
        FROM registrations
-      WHERE event_year = ?1 AND is_staff = 0 AND status IN ('PAID','PENDING')`
+      WHERE event_year = ?1 AND walk = ?2 AND is_staff = 0 AND status IN ('PAID','PENDING')`
   )
-    .bind(eventYear)
+    .bind(edition.year, edition.walk)
     .first<{ total: number }>();
   return row?.total ?? 0;
 }
+
+/** Quantas vagas de pernoite (peregrino) já foram tomadas nesta edição. */
+async function countSleepTaken(env: Env, edition: Edition): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS total
+       FROM registrations
+      WHERE event_year = ?1 AND walk = ?2 AND is_staff = 0 AND sleep_at_monastery = 1
+        AND status IN ('PAID','PENDING')`
+  )
+    .bind(edition.year, edition.walk)
+    .first<{ total: number }>();
+  return row?.total ?? 0;
+}
+
 
 export const onRequestGet: PagesFunction<Env> = async context => {
   const auth = await authorizeUserRequest(context.request, context.env);
   if (auth instanceof Response) return auth;
 
   try {
-    const eventYear = getEventYear(context.env);
+    const edition = getCurrentEdition(context.env);
+    const eventYear = edition.year;
     const window = getRegistrationWindow(context.env);
     const limits = getCapacityLimits(context.env);
-    const [registration, taken, hostingOffer] = await Promise.all([
-      loadMyRegistration(context.env, auth.sub, eventYear),
-      countTaken(context.env, eventYear),
-      getHostingOffer(context.env.DB, auth.sub, eventYear),
+    const [registration, taken, sleepTaken, hostingOffer] = await Promise.all([
+      loadMyRegistration(context.env, auth.sub, edition),
+      countTaken(context.env, edition),
+      countSleepTaken(context.env, edition),
+      getHostingOffer(context.env.DB, auth.sub, edition),
     ]);
+
+    // A cobrança em aberto volta para a tela: quem fechou a aba antes de pagar
+    // encontra o mesmo PIX quando volta.
+    const pendingCharge =
+      registration?.status === "PENDING"
+        ? await loadRegistrationCharge(
+            context.env.DB,
+            registration.payment_provider,
+            registration.payment_ref
+          )
+        : null;
 
     const profile = await context.env.DB.prepare(
       `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`
@@ -144,10 +154,25 @@ export const onRequestGet: PagesFunction<Env> = async context => {
 
     return json(200, {
       eventYear,
+      walk: edition.walk,
+      walkLabel: walkLabel(edition.walk),
       opensAt: window.opensAt,
+      closesAt: window.closesAt,
       isOpen: window.isOpen,
+      isClosed: window.isClosed,
       isForced: window.isForced,
       capacity: { taken, limit: limits.maxRegistrationsNonStaff },
+      // Pernoite no mosteiro: teto 0 = esta caminhada não oferece (ex.: a
+      // Quaresma, enquanto a organização não disser o contrário).
+      monastery: {
+        offered: limits.maxRegistrationsSleep > 0,
+        taken: sleepTaken,
+        limit: limits.maxRegistrationsSleep,
+      },
+      checkout: {
+        priceCents: registrationPriceCents(context.env, false),
+        monasteryPriceCents: registrationPriceCents(context.env, true),
+      },
       // Passando do teto, só entra com convite — mesma regra de 2026.
       needsInviteCode: taken >= limits.maxRegistrationsNonStaff,
       missingProfileFields: missing,
@@ -172,6 +197,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             usedInviteCode: registration.invite_code !== null,
             createdAt: registration.created_at,
             paidAt: registration.paid_at,
+            payment: chargeView(pendingCharge),
           }
         : null,
     });
@@ -198,8 +224,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     return badRequest("invalid_json");
   }
 
-  const eventYear = getEventYear(context.env);
+  const edition = getCurrentEdition(context.env);
+  const eventYear = edition.year;
   const window = getRegistrationWindow(context.env);
+  if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
 
   // Aceite de termos é individual e por edição: o de um ano não vale para o
@@ -207,7 +235,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   if (body.acceptsTerms !== true) return badRequest("terms_not_accepted");
 
   try {
-    const existing = await loadMyRegistration(context.env, auth.sub, eventYear);
+    const existing = await loadMyRegistration(context.env, auth.sub, edition);
     if (existing && existing.status !== "CANCELED") {
       return conflict("already_registered");
     }
@@ -236,9 +264,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     // o que o índice único enxerga.
     const sameCpf = await context.env.DB.prepare(
       `SELECT id, status, user_id FROM registrations
-        WHERE cpf_encrypted = ?1 AND event_year = ?2`
+        WHERE cpf_encrypted = ?1 AND event_year = ?2 AND walk = ?3`
     )
-      .bind(profile.cpf_encrypted, eventYear)
+      .bind(profile.cpf_encrypted, eventYear, edition.walk)
       .first<{ id: string; status: string; user_id: string | null }>();
 
     if (sameCpf && sameCpf.status !== "CANCELED") {
@@ -274,11 +302,11 @@ export const onRequestPost: PagesFunction<Env> = async context => {
      */
     const applyHosting = async (): Promise<void> => {
       if (hostingInput && hostingCity) {
-        const current = await getHostingOffer(context.env.DB, auth.sub, eventYear);
+        const current = await getHostingOffer(context.env.DB, auth.sub, edition);
         await saveHostingOffer(context.env.DB, {
           id: current?.id ?? crypto.randomUUID(),
           userId: auth.sub,
-          eventYear,
+          edition,
           city: hostingCity,
           input: hostingInput,
           now: Date.now(),
@@ -286,7 +314,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         return;
       }
       if (body.hosting === null) {
-        await cancelHostingOffer(context.env.DB, auth.sub, eventYear, Date.now());
+        await cancelHostingOffer(context.env.DB, auth.sub, edition, Date.now());
       }
     };
 
@@ -298,7 +326,16 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     const limits = getCapacityLimits(context.env);
-    const taken = await countTaken(context.env, eventYear);
+    const taken = await countTaken(context.env, edition);
+
+    // Pernoite: caminhada sem pernoite (teto 0) recusa o pedido em vez de
+    // aceitá-lo em silêncio; com teto, respeita as camas da edição.
+    const wantsSleep = body.sleepAtMonastery === true;
+    if (wantsSleep) {
+      if (limits.maxRegistrationsSleep <= 0) return conflict("monastery_not_offered");
+      const sleepTaken = await countSleepTaken(context.env, edition);
+      if (sleepTaken >= limits.maxRegistrationsSleep) return conflict("monastery_full");
+    }
     const code = normalizeInviteCode(
       typeof body.inviteCode === "string" ? body.inviteCode : ""
     );
@@ -330,7 +367,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
           auth.sub,
           auth.email,
           profile.name,
-          body.sleepAtMonastery === true ? 1 : 0,
+          wantsSleep ? 1 : 0,
           typeof body.companionName === "string" && body.companionName.trim()
             ? body.companionName.trim().slice(0, 120)
             : null,
@@ -341,7 +378,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
       if (code) await bindInviteCode(context.env.DB, code, sameCpf.id);
       await applyHosting();
-      return json(200, { id: sameCpf.id, status: "PENDING", paymentPending: true, reactivated: true });
+      const reactivatedCharge = await chargeRegistration(context.env, {
+        registrationId: sameCpf.id,
+        name: profile.name,
+        email: auth.email,
+        sleepAtMonastery: wantsSleep,
+        edition,
+      });
+      return json(200, {
+        id: sameCpf.id,
+        status: "PENDING",
+        paymentPending: true,
+        reactivated: true,
+        payment: chargeView(reactivatedCharge.charge),
+        paymentError: reactivatedCharge.paymentError,
+      });
     }
 
     const id = crypto.randomUUID();
@@ -350,10 +401,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       email: auth.email,
       name: profile.name,
       status: "PENDING",
-      // ⚠️ Sem adquirente definida ainda. Ver o cabeçalho deste arquivo.
-      payment_provider: PROVIDER_TO_BE_DEFINED,
+      // Preenchidos logo abaixo, quando a cobrança é gerada.
+      payment_provider: "",
       payment_ref: "",
-      sleep_at_monastery: body.sleepAtMonastery === true ? 1 : 0,
+      sleep_at_monastery: wantsSleep ? 1 : 0,
       companion_name:
         typeof body.companionName === "string" && body.companionName.trim()
           ? body.companionName.trim().slice(0, 120)
@@ -376,6 +427,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       dietary_restriction_details: profile.dietary_restriction_details,
       gender: profile.gender ? profile.gender.toUpperCase() : null,
       event_year: eventYear,
+      walk: edition.walk,
     });
 
     // `insertRegistration` é compartilhada com o fluxo antigo e não conhece
@@ -397,12 +449,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
     await applyHosting();
 
+    const created = await chargeRegistration(context.env, {
+      registrationId: id,
+      name: profile.name,
+      email: auth.email,
+      sleepAtMonastery: wantsSleep,
+      edition,
+    });
+
     return json(201, {
       id,
       status: "PENDING",
-      // A tela precisa dizer o que vem depois, e hoje a resposta honesta é
-      // "ainda não dá para pagar".
       paymentPending: true,
+      payment: chargeView(created.charge),
+      // Inscrição feita, cobrança não: a tela oferece "gerar pagamento" de novo.
+      paymentError: created.paymentError,
     });
   } catch (error) {
     // Última barreira: duas requisições simultâneas passam pelas checagens

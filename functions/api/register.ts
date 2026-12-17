@@ -23,10 +23,11 @@ import {
   normalizeInviteCode,
 } from "../_utils/inviteCodes";
 import type { CapacityEnv } from "../_utils/capacity";
-import { getEventYear } from "../_utils/eventYear";
-import type { EventYearEnv } from "../_utils/eventYear";
+import { getEventYear, getEventWalk, getCurrentEdition } from "../_utils/eventYear";
+import type { EventWalkEnv } from "../_utils/eventYear";
+import { getRegistrationWindow, RegistrationWindowEnv } from "../_utils/registrationWindow";
 
-interface Env extends CapacityEnv, EventYearEnv {
+interface Env extends CapacityEnv, EventWalkEnv, RegistrationWindowEnv {
   DB: D1Database;
   GATEWAY_API_KEY?: string;
   // Custos da inscrição em reais (ex: "100" para R$100,00). Configuráveis na Cloudflare.
@@ -40,6 +41,14 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
   if (!body || typeof body !== "object") {
     return badRequest("invalid_body");
   }
+
+  // A janela de inscrição vale também aqui (code review de 17/12/2026). Este
+  // fluxo público saiu da tela em 2026, mas a rota continua no ar: sem esta
+  // checagem, chamá-la direto inscrevia (e gerava PIX) antes de 05/01 ou
+  // depois de 05/02, furando a janela que a inscrição logada respeita.
+  const window = getRegistrationWindow(env);
+  if (window.isClosed) return conflict("registration_closed");
+  if (!window.isOpen) return conflict("registration_not_open");
 
   const { maxRegistrationsNonStaff, maxRegistrationsSleep } = getCapacityLimits(env);
 
@@ -188,7 +197,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
 
   await expirePending(env.DB);
 
-  const existing = await getByCpfEncrypted(env.DB, cpfEncrypted);
+  const existing = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
 
   if (existing) {
     const isActive = existing.status === "PAID" || existing.status === "PENDING";
@@ -214,10 +223,10 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
   }
 
   // Pool do mosteiro: conta só PAGAS (pendentes não reservam vaga).
-  const sleepers = await countPaidSleepNonStaff(env.DB);
+  const sleepers = await countPaidSleepNonStaff(env.DB, getCurrentEdition(env));
   // Peregrinos (não-staff) têm teto próprio (MAX_REGISTRATIONS), independente do staff.
   // Conta só PAGAS — pendentes não reservam vaga (alinhado ao mosteiro e ao enforceCapacity).
-  const nonStaff = await countPaidNonStaff(env.DB);
+  const nonStaff = await countPaidNonStaff(env.DB, getCurrentEdition(env));
 
   // Convite: valida o código antes de liberar a vaga extra. Uso único — bloqueia se
   // o código não existe, foi revogado, ou já foi consumido por OUTRA inscrição (a
@@ -358,6 +367,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
         // Explícito de propósito: o DEFAULT 2026 da coluna (migration 025) é só
         // rede para não existir NULL, e marcaria 2027 como 2026 em silêncio.
         event_year: getEventYear(env),
+        walk: getEventWalk(env),
       });
     }
   } catch (error) {
@@ -405,12 +415,12 @@ async function handleAvailability(env: Env): Promise<Response> {
       maxRegistrationsNonStaff,
     } = getCapacityLimits(env);
     await expirePending(env.DB);
-    const total = await countActive(env.DB);
+    const total = await countActive(env.DB, getCurrentEdition(env));
     // monasteryFull reflete só os peregrinos (não-staff) JÁ PAGOS; o staff dorme à parte.
-    const sleepers = await countPaidSleepNonStaff(env.DB);
-    const staff = await countActiveStaff(env.DB);
+    const sleepers = await countPaidSleepNonStaff(env.DB, getCurrentEdition(env));
+    const staff = await countActiveStaff(env.DB, getCurrentEdition(env));
     // Lotação geral conta só PAGAS — pendentes não reservam vaga. `total` segue informando o ativo.
-    const nonStaff = await countPaidNonStaff(env.DB);
+    const nonStaff = await countPaidNonStaff(env.DB, getCurrentEdition(env));
     // Ótica do peregrino: vagas de não-staff esgotadas trancam a inscrição.
     const nonStaffFull = nonStaff >= maxRegistrationsNonStaff;
     const monasteryFull = sleepers >= maxRegistrationsSleep;

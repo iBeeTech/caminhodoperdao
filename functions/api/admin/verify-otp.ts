@@ -6,6 +6,7 @@ import {
   RESET_TTL_MS,
   constantTimeEquals,
   generateResetToken,
+  challengeBelongsTo,
   getChallenge,
   hmacHex,
   markVerified,
@@ -48,7 +49,14 @@ export const onRequestPost: PagesFunction<AdminAuthEnv> = async context => {
   const now = Date.now();
   const challenge = await getChallenge(context.env.DB, challengeId);
 
-  if (!challenge || challenge.used_at || challenge.expires_at <= now) {
+  // Código pedido na tela do PEREGRINO não troca senha do painel, mesmo
+  // quando o e-mail é o mesmo nas duas contas (migration 040).
+  if (
+    !challenge ||
+    !challengeBelongsTo(challenge, "admin") ||
+    challenge.used_at ||
+    challenge.expires_at <= now
+  ) {
     return badRequest("invalid_or_expired_code");
   }
 
