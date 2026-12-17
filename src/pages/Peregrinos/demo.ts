@@ -9,17 +9,16 @@ import { MapPerson, MapPoint, PilgrimMap, PublicBadge, pointKey } from "./api";
  */
 
 /**
- * Só no preview de um PR (`<algo>.caminhodoperdao.pages.dev`) ou na máquina de
- * quem desenvolve. O endereço `caminhodoperdao.pages.dev`, sem nada antes,
- * também serve a produção, e `main.` é o apelido da produção; os dois ficam de
- * fora.
+ * Só no preview de um PR (`<apelido>.<projeto>.pages.dev`) ou na máquina de
+ * quem desenvolve. O endereço `<projeto>.pages.dev`, sem nada antes, também
+ * serve a produção, e `main.` é o apelido da produção; os dois ficam de fora.
  */
 export function isDemoRequested(search: string, hostname: string): boolean {
   if (new URLSearchParams(search).get("demo") !== "1") return false;
   return (
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
-    (/^[a-z0-9-]+\.caminhodoperdao\.pages\.dev$/.test(hostname) && !hostname.startsWith("main."))
+    (/^[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev$/.test(hostname) && !hostname.startsWith("main."))
   );
 }
 
