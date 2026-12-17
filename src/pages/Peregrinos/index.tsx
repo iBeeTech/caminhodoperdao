@@ -3,15 +3,21 @@ import { Link } from "react-router-dom";
 import { Header } from "../../components";
 import { theme } from "../../styles/theme";
 import { useUserSession } from "../../utils/auth/useUserSession";
+import { MapPerson, MapPoint, PilgrimMap, fetchPilgrimMap, pointKey } from "./api";
+import { demoPilgrimMap, isDemoRequested } from "./demo";
+import MapProfileConsent from "./MapProfileConsent";
+import PersonCard, { Avatar, initials } from "./PersonCard";
 
 /**
  * `/peregrinos` — de onde vêm os peregrinos (bloco 6 do Planning.md).
  *
- * Privacidade, decidida assim na falta de resposta às perguntas do bloco 6:
- * - só aparece quem marcou no /perfil (opt-in, padrão desligado);
- * - o mapa mostra CIDADE AGREGADA ("12 peregrinos de Franca/SP"), sem nome,
- *   foto ou endereço, com o ponto no centro da cidade;
- * - a página é pública, porque não há dado pessoal nela.
+ * Duas camadas, com consentimentos diferentes:
+ * - quem marcou o mapa conta no ponto da cidade, sem nome nem foto (042);
+ * - quem aceitou o texto novo (044) aparece com foto, nome curto e medalhas.
+ *   Ao tocar na foto, abre o cartão com o nome e as medalhas.
+ *
+ * O ponto é sempre o centro da cidade, nunca o endereço. Com `?demo=1`,
+ * no preview do Cloudflare, a página usa dados simulados (ver demo.ts).
  *
  * O Leaflet vem de CDN, sob demanda, só nesta rota (com SRI): a landing não
  * paga pelo peso do mapa, e o projeto não ganha dependência nova. Se o CDN
@@ -19,22 +25,6 @@ import { useUserSession } from "../../utils/auth/useUserSession";
  */
 
 const c = theme.colors;
-
-interface MapPoint {
-  city: string;
-  state: string;
-  lat: number;
-  lng: number;
-  count: number;
-  approximate: boolean;
-}
-
-interface PilgrimMap {
-  total: number;
-  cities: number;
-  states: number;
-  points: MapPoint[];
-}
 
 const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
 const LEAFLET_CSS_SRI = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
@@ -106,6 +96,48 @@ const s: Record<string, React.CSSProperties> = {
   list: { marginTop: 24, columns: "260px 3", columnGap: 24, padding: 0, listStyle: "none" },
   item: { breakInside: "avoid", padding: "6px 0", borderBottom: `1px solid ${c.border}`, fontSize: 14 },
   error: { color: c.error },
+  demo: {
+    margin: "0 0 16px",
+    padding: "10px 14px",
+    borderRadius: theme.radius.md,
+    background: c.warning,
+    color: c.warningText,
+    fontWeight: 700,
+    fontSize: 14,
+  },
+  panel: {
+    marginTop: 16,
+    padding: "14px 16px",
+    borderRadius: theme.radius.lg,
+    border: `1px solid ${c.border}`,
+    background: c.surface,
+  },
+  panelTitle: { margin: "0 0 10px", fontSize: 18, color: c.primary },
+  faces: { display: "flex", flexWrap: "wrap", gap: 12, margin: 0, padding: 0, listStyle: "none" },
+  face: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 4,
+    width: 76,
+    background: "transparent",
+    border: "none",
+    cursor: "pointer",
+    padding: 0,
+    fontSize: 12,
+    color: c.text,
+    textAlign: "center",
+  },
+  more: { margin: "10px 0 0", fontSize: 13, color: c.muted },
+  linkButton: {
+    background: "transparent",
+    border: "none",
+    padding: 0,
+    color: c.secondary,
+    textDecoration: "underline",
+    cursor: "pointer",
+    fontSize: 14,
+  },
 };
 
 function plural(n: number, um: string, varios: string): string {
@@ -117,27 +149,92 @@ function describe(p: MapPoint): string {
   return `${plural(p.count, "peregrino", "peregrinos")} de ${onde}`;
 }
 
+function placeName(p: MapPoint): string {
+  return p.approximate ? `Outras cidades (${p.state})` : `${p.city}/${p.state}`;
+}
+
+function esc(texto: string): string {
+  return texto.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+}
+
+const FACE = 38;
+
+/** O ícone de uma cidade com fotos: até 3 rostos sobrepostos e o total. */
+function facesIconHtml(people: MapPerson[], total: number): string {
+  const mostrar = people.slice(0, 3);
+  const rostos = mostrar
+    .map((p, i) => {
+      const estilo =
+        `width:${FACE}px;height:${FACE}px;border-radius:50%;border:3px solid ${c.gold};` +
+        `box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.35);margin-left:${i ? -14 : 0}px;` +
+        `background:${c.secondary};flex-shrink:0;`;
+      return p.photoUrl
+        ? `<img src="${esc(p.photoUrl)}" alt="" style="${estilo}object-fit:cover;" />`
+        : `<span style="${estilo}display:inline-flex;align-items:center;justify-content:center;` +
+            `color:#fff;font:700 14px/1 sans-serif;">${esc(initials(p.name))}</span>`;
+    })
+    .join("");
+  const extra = total - mostrar.length;
+  const selo =
+    extra > 0
+      ? `<span style="margin-left:-8px;align-self:flex-end;background:${c.primary};color:#fff;` +
+        `border-radius:999px;padding:2px 7px;font:700 12px/1.4 sans-serif;border:2px solid #fff;">+${extra}</span>`
+      : "";
+  return `<div style="display:flex;align-items:center;cursor:pointer;">${rostos}${selo}</div>`;
+}
+
 const Peregrinos: React.FC = () => {
+  const demo = React.useMemo(() => isDemoRequested(window.location.search, window.location.hostname), []);
   const [data, setData] = React.useState<PilgrimMap | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [mapFailed, setMapFailed] = React.useState(false);
+  const [cidadeAberta, setCidadeAberta] = React.useState<string | null>(null);
+  const [pessoaAberta, setPessoaAberta] = React.useState<MapPerson | null>(null);
   const mapRef = React.useRef<HTMLDivElement>(null);
+  const painelRef = React.useRef<HTMLDivElement>(null);
   // O mesmo critério do cabeçalho: token vencido não conta como logado, senão
   // o texto mandaria clicar numa foto que o cabeçalho não mostra.
   const { isLoggedIn } = useUserSession();
 
-  React.useEffect(() => {
-    let active = true;
-    fetch("/api/peregrinos")
-      .then(r => (r.ok ? (r.json() as Promise<PilgrimMap>) : Promise.reject(new Error("map_unavailable"))))
-      .then(json => {
-        if (active) setData(json);
-      })
-      .catch(() => active && setError("Não foi possível carregar o mapa agora."));
-    return () => {
-      active = false;
-    };
-  }, []);
+  const carregar = React.useCallback(
+    (fresh = false) => {
+      if (demo) {
+        setData(demoPilgrimMap());
+        return () => undefined;
+      }
+      let active = true;
+      fetchPilgrimMap(fresh)
+        .then(json => active && setData(json))
+        .catch(() => active && setError("Não foi possível carregar o mapa agora."));
+      return () => {
+        active = false;
+      };
+    },
+    [demo]
+  );
+
+  React.useEffect(() => carregar(), [carregar]);
+
+  const pessoasPorCidade = React.useMemo(() => {
+    const mapa = new Map<string, MapPerson[]>();
+    for (const p of data?.people ?? []) {
+      const lista = mapa.get(p.pointKey) ?? [];
+      lista.push(p);
+      mapa.set(p.pointKey, lista);
+    }
+    return mapa;
+  }, [data]);
+
+  const abrirCidade = React.useCallback(
+    (chave: string) => {
+      const pessoas = pessoasPorCidade.get(chave) ?? [];
+      setCidadeAberta(chave);
+      // Uma pessoa só na cidade: tocar no rosto já abre o cartão dela.
+      setPessoaAberta(pessoas.length === 1 ? pessoas[0] : null);
+      window.setTimeout(() => painelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    },
+    [pessoasPorCidade]
+  );
 
   React.useEffect(() => {
     if (!data || !data.points.length || !mapRef.current) return;
@@ -156,20 +253,39 @@ const Peregrinos: React.FC = () => {
         const maior = Math.max(...data.points.map(p => p.count));
         const bounds: [number, number][] = [];
         for (const p of data.points) {
-          // Raio pela raiz da contagem: a área do círculo cresce com o número.
-          const radius = 6 + 18 * Math.sqrt(p.count / maior);
-          L.circleMarker([p.lat, p.lng], {
-            radius,
-            color: c.primary,
-            weight: 1,
-            fillColor: p.approximate ? c.secondary : c.gold,
-            fillOpacity: 0.75,
-          })
-            .bindTooltip(describe(p))
-            .addTo(map);
+          const chave = pointKey(p);
+          const pessoas = pessoasPorCidade.get(chave) ?? [];
+          if (pessoas.length > 0) {
+            const mostrados = Math.min(3, pessoas.length);
+            const largura = FACE + (mostrados - 1) * (FACE - 14) + (p.count > mostrados ? 34 : 0);
+            L.marker([p.lat, p.lng], {
+              icon: L.divIcon({
+                className: "",
+                html: facesIconHtml(pessoas, p.count),
+                iconSize: [largura, FACE],
+                iconAnchor: [largura / 2, FACE / 2],
+              }),
+              title: describe(p),
+              keyboard: true,
+            })
+              .on("click", () => abrirCidade(chave))
+              .addTo(map);
+          } else {
+            // Raio pela raiz da contagem: a área do círculo cresce com o número.
+            const radius = 6 + 18 * Math.sqrt(p.count / maior);
+            L.circleMarker([p.lat, p.lng], {
+              radius,
+              color: c.primary,
+              weight: 1,
+              fillColor: p.approximate ? c.secondary : c.gold,
+              fillOpacity: 0.75,
+            })
+              .bindTooltip(describe(p))
+              .addTo(map);
+          }
           bounds.push([p.lat, p.lng]);
         }
-        if (bounds.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 7 });
+        if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 7 });
         else map.setView(bounds[0], 7);
       })
       .catch(() => !cancelled && setMapFailed(true));
@@ -178,7 +294,10 @@ const Peregrinos: React.FC = () => {
       cancelled = true;
       if (map) map.remove();
     };
-  }, [data]);
+  }, [data, pessoasPorCidade, abrirCidade]);
+
+  const pontoAberto = data?.points.find(p => pointKey(p) === cidadeAberta) ?? null;
+  const pessoasAbertas = cidadeAberta ? pessoasPorCidade.get(cidadeAberta) ?? [] : [];
 
   return (
     <>
@@ -186,9 +305,12 @@ const Peregrinos: React.FC = () => {
       <main style={s.page}>
         <h1 style={s.title}>De onde vêm os peregrinos</h1>
         <p style={s.lead}>
-          O Caminho do Perdão reúne gente de muitas cidades. Cada ponto é uma cidade; quanto maior, mais
-          peregrinos vêm de lá.
+          O Caminho do Perdão reúne gente de muitas cidades. Cada ponto é uma cidade. Toque numa foto para
+          ver o nome e as medalhas do peregrino.
         </p>
+
+        {demo && <p style={s.demo}>Dados simulados: estas pessoas não existem. É só para ver como fica.</p>}
+        {isLoggedIn && !demo && <MapProfileConsent onChanged={() => carregar(true)} />}
 
         {error && <p style={s.error}>{error}</p>}
         {!data && !error && <p>Carregando...</p>}
@@ -215,16 +337,60 @@ const Peregrinos: React.FC = () => {
             ) : (
               <>
                 {!mapFailed && (
-                  <div ref={mapRef} style={s.map} role="img" aria-label="Mapa das cidades dos peregrinos" />
+                  <div ref={mapRef} style={s.map} role="region" aria-label="Mapa das cidades dos peregrinos" />
                 )}
                 {mapFailed && <p style={s.error}>O mapa não carregou, mas a lista abaixo mostra todas as cidades.</p>}
+
+                <div ref={painelRef}>
+                  {pontoAberto && pessoasAbertas.length > 0 && (
+                    <section style={s.panel} aria-label={`Peregrinos de ${placeName(pontoAberto)}`}>
+                      <h2 style={s.panelTitle}>
+                        {placeName(pontoAberto)}: {plural(pontoAberto.count, "peregrino", "peregrinos")}
+                      </h2>
+                      <ul style={s.faces}>
+                        {pessoasAbertas.map(p => (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              style={s.face}
+                              onClick={() => setPessoaAberta(p)}
+                              aria-label={`Ver ${p.name}`}
+                            >
+                              <Avatar person={p} size={56} />
+                              <span>{p.name}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {pontoAberto.count > pessoasAbertas.length && (
+                        <p style={s.more}>
+                          E mais {plural(pontoAberto.count - pessoasAbertas.length, "peregrino", "peregrinos")} nesta
+                          cidade, sem foto no mapa.
+                        </p>
+                      )}
+                      {pessoaAberta && <PersonCard person={pessoaAberta} onClose={() => setPessoaAberta(null)} />}
+                    </section>
+                  )}
+                </div>
+
                 <ul style={s.list} aria-label="Peregrinos por cidade">
-                  {data.points.map(p => (
-                    <li key={`${p.state}-${p.city}`} style={s.item}>
-                      <strong>{p.approximate ? `Outras cidades (${p.state})` : `${p.city}/${p.state}`}</strong>:{" "}
-                      {plural(p.count, "peregrino", "peregrinos")}
-                    </li>
-                  ))}
+                  {data.points.map(p => {
+                    const chave = pointKey(p);
+                    const comFoto = pessoasPorCidade.get(chave)?.length ?? 0;
+                    return (
+                      <li key={chave} style={s.item}>
+                        <strong>{placeName(p)}</strong>: {plural(p.count, "peregrino", "peregrinos")}
+                        {comFoto > 0 && (
+                          <>
+                            {" "}
+                            <button type="button" style={s.linkButton} onClick={() => abrirCidade(chave)}>
+                              ver quem
+                            </button>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             )}
@@ -232,18 +398,21 @@ const Peregrinos: React.FC = () => {
         )}
 
         <div style={s.privacy}>
-          <strong>Sua privacidade.</strong> Só aparece aqui quem escolheu aparecer. O mapa mostra apenas
-          quantas pessoas são de cada cidade: nenhum nome, foto ou endereço. Quer entrar no mapa (ou sair
-          dele)?{" "}
+          <strong>Sua privacidade.</strong> Só aparece aqui quem escolheu aparecer. Quem escolheu só a
+          contagem entra no número da cidade, sem nome nem foto. Quem aceitou aparecer com foto mostra a foto
+          do perfil, o primeiro nome e o último sobrenome e as medalhas, que vêm dos anos de caminhada que
+          cada um declarou. E-mail, telefone, CPF e endereço nunca aparecem, e o ponto fica no centro da
+          cidade.{" "}
           {isLoggedIn ? (
-            <>Clique na sua foto, no alto da página, e use o interruptor “Minha cidade no mapa”</>
+            <>
+              Para entrar só na contagem ou sair do mapa, clique na sua foto, no alto da página, e use o
+              interruptor “Minha cidade no mapa”. Para aparecer com foto, use o quadro no alto desta página.
+            </>
           ) : (
             <>
-              <Link to="/entrar?voltar=/peregrinos">Entre na sua conta</Link> e use o interruptor “Minha
-              cidade no mapa”, no menu da sua foto
+              Quer entrar no mapa? <Link to="/entrar?voltar=/peregrinos">Entre na sua conta</Link>.
             </>
           )}
-          .
         </div>
       </main>
     </>

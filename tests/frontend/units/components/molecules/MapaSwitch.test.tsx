@@ -49,6 +49,14 @@ describe("MapaSwitch", () => {
     expect(sw.textContent).toContain("Franca/SP");
   });
 
+  it("avisa quem também aparece com foto, nome e medalhas", async () => {
+    fetchMock.mockResolvedValue({ ...consent(true), showProfile: true });
+    render(<MapaSwitch onSessionExpired={jest.fn()} />);
+    const sw = await screen.findByRole("menuitemcheckbox", { name: /minha cidade no mapa/i });
+    await waitFor(() => expect(sw.textContent).toContain("com sua foto, nome e medalhas"));
+    expect(sw.textContent).not.toContain("sem seu nome");
+  });
+
   it("não grava enquanto ainda está carregando", async () => {
     let resolve: (v: unknown) => void = () => undefined;
     fetchMock.mockReturnValue(new Promise(r => (resolve = r)));

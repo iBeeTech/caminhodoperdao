@@ -16,8 +16,9 @@ import {
  * conta é onde ela procura isso. Mesma API (`/api/me/mapa`) e mesmo
  * consentimento de antes: nasce desligado e grava na hora.
  *
- * O texto de baixo continua dizendo o que vai a público (só a cidade, sem
- * nome), porque é isso que torna o "ligar" um consentimento informado.
+ * O texto de baixo diz o que vai a público (só a cidade, sem nome; ou, para
+ * quem aceitou em /peregrinos, foto, nome e medalhas), porque é isso que torna
+ * o "ligar" um consentimento informado. Desligar aqui tira as duas coisas.
  *
  * `role="menuitemcheckbox"` (e não `switch`): o interruptor mora dentro de um
  * `role="menu"`, e menu só aceita itens de menu. Leitores de tela anunciam
@@ -201,7 +202,9 @@ const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
       <span style={s.label}>
         Minha cidade no mapa
         <span id="mapa-switch-dica" style={s.hint}>
-          Mapa público de peregrinos: só a cidade, sem seu nome.
+          {isOn && consent?.showProfile
+            ? "Mapa público de peregrinos: com sua foto, nome e medalhas."
+            : "Mapa público de peregrinos: só a cidade, sem seu nome."}
           {ondeAparece && <> {ondeAparece}</>}
         </span>
         {error && (
