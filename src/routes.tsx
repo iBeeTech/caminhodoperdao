@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja } from "./pages";
+import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja, Instalar } from "./pages";
 import AdminLayout from "./pages/Admin/AdminLayout";
 
 const AppRoutes: React.FC = () => {
@@ -40,6 +40,8 @@ const AppRoutes: React.FC = () => {
       <Route path="/medalhas" element={<PeregrinoMedalhas />} />
       <Route path="/loja" element={<Loja />} />
       <Route path="/peregrinos" element={<Peregrinos />} />
+      {/* Link que a organização manda no WhatsApp para instalar o site como app. */}
+      <Route path="/instalar" element={<Instalar />} />
       {/* Link com segredo e prazo, entregue ao fotógrafo. Fora do /admin de
           propósito: quem envia as fotos não tem conta no painel. */}
       <Route path="/upload-fotos" element={<UploadFotos />} />

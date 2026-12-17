@@ -22,6 +22,7 @@
         "email": "Email: contato@caminhodoperdao.com",
         "phone": "Telefone: (11) 99999-9999",
         "socialHeading": "Redes sociais",
+        "installApp": "Instalar o app no celular",
         "copyright": "© {{year}} Caminho do Perdão. Todos os direitos reservados."
     },
     "social": {

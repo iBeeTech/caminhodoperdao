@@ -107,6 +107,20 @@ const ROUTE_SEO: SeoRouteConfig[] = [
     ],
   },
   {
+    path: "/instalar",
+    title: "Instale o app | Caminho do Perdao",
+    description:
+      "Instale o Caminho do Perdao no celular, como um aplicativo. Passo a passo para Android e iPhone.",
+    keywords: "instalar app caminho do perdao, aplicativo caminho do perdao",
+    getSchemas: (canonicalUrl) => [
+      buildWebPageSchema(
+        "Instale o app | Caminho do Perdao",
+        "Instale o Caminho do Perdao no celular, como um aplicativo.",
+        canonicalUrl
+      ),
+    ],
+  },
+  {
     path: "/admin",
     title: "Area Administrativa | Caminho do Perdao",
     description: "Area administrativa do Caminho do Perdao.",
