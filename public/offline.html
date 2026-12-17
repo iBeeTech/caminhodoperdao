@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1d2c5e" />
+  <meta name="robots" content="noindex" />
+  <title>Sem conexão · Caminho do Perdão</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: #1d2c5e; color: #ffffff; padding: 24px; text-align: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 420px; }
+    img { width: 112px; height: 112px; border-radius: 24px; }
+    h1 { font-size: 1.5rem; margin: 24px 0 8px; color: #f2b824; }
+    p { line-height: 1.5; color: #e5e7eb; margin: 0 0 24px; }
+    button {
+      background: #f2b824; color: #1d2c5e; border: 0; border-radius: 50px;
+      padding: 14px 28px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    }
+    button:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/icons/icon-192.png" alt="" />
+    <h1>Você está sem conexão</h1>
+    <p>Não conseguimos falar com o Caminho do Perdão agora. Assim que o sinal voltar, toque em tentar de novo.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </main>
+  <script>
+    // Volta sozinho quando a conexão retornar.
+    window.addEventListener("online", function () { location.reload(); });
+  </script>
+</body>
+</html>

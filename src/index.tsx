@@ -10,6 +10,7 @@ import { theme } from './styles/theme';
 import './i18n';
 import { canTrackAnalytics, CONSENT_CHANGE_EVENT } from './utils/consent';
 import { installAdminSessionGuard } from './utils/auth/adminSessionGuard';
+import { registerServiceWorker } from './serviceWorkerRegistration';
 
 // Antes de qualquer render: uma tela de admin busca dados já ao montar, e é
 // justamente essa primeira chamada que descobre a sessão vencida.
@@ -61,3 +62,6 @@ root.render(
 // to log results (for example: reportWebVitals(console.log))
 // or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
 reportWebVitals();
+
+// Deixa o site instalável (PWA e app Android) e mostra /offline.html sem rede.
+registerServiceWorker();

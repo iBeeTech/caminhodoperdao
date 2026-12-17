@@ -1,0 +1,17 @@
+# Cabeçalhos do Cloudflare Pages (arquivo lido no deploy, não é config do painel).
+
+# O service worker precisa ser revalidado a cada visita, senão uma versão
+# nova demora até 24h para chegar.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+
+/manifest.json
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+# Verificação do app Android (TWA). O Google lê este arquivo para provar que
+# o app e o site são do mesmo dono.
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
