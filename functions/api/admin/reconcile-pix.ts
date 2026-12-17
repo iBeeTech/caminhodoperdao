@@ -1,6 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 import { confirmRegistrationPayment, PaymentOutcome } from "../../_utils/registrationPayment";
-import { RegistrationEmailEnv, enviarEmailDeInscricaoConfirmada } from "../../_utils/registrationEmail";
+import {
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../../_utils/registrationEmail";
 import {
   AdminAuthEnv,
   authorizeAdminRequest,
@@ -128,7 +131,7 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
         const outcome = await confirmRegistrationPayment(db, reg.id, ref);
         if (outcome.kind === "paid") {
           paidCount += 1;
-          await enviarEmailDeInscricaoConfirmada(context.env, reg.id);
+          await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, reg.id);
         }
         results.push({
           type: "registration",
@@ -227,7 +230,7 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
           const outcome = await confirmRegistrationPayment(db, reg.id, ref);
           if (outcome.kind === "paid") {
             paidCount += 1;
-            await enviarEmailDeInscricaoConfirmada(context.env, reg.id);
+            await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, reg.id);
           }
           results[idx].action = outcome.kind === "late_payment" ? "canceled" : "paid";
           results[idx].wooviStatus = "COMPLETED (via busca por cliente)";

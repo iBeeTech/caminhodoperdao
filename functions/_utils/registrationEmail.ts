@@ -47,6 +47,7 @@ interface RegistrationRow {
 
 interface WalkRow {
   edition_label: string | null;
+  details: string | null;
   event_date: string | null;
   arrival_date: string | null;
   schedule_arrival: string | null;
@@ -91,6 +92,17 @@ export function dataPorExtenso(isoDay: string): string {
   return label.replace(/^1 de /, "1º de ");
 }
 
+/**
+ * "Caminhada Quaresmal 2027 (1ª edição)". O admin guarda só o ordinal em
+ * edition_label ("1ª", "20ª"), não o nome; e montar o nome sem artigo evita
+ * "na Caminho do Perdão".
+ */
+export function nomeDaCaminhada(walk: Walk, year: number | null, editionLabel: string | null): string {
+  const base = `${walkLabel(walk)}${year ? ` ${year}` : ""}`;
+  const ordinal = editionLabel?.trim();
+  return ordinal ? `${base} (${ordinal} edição)` : base;
+}
+
 /** Linhas do cronograma que citam o credenciamento (ex.: "3h - Início do credenciamento"). */
 export function linhasDoCredenciamento(...textos: Array<string | null>): string[] {
   return textos
@@ -108,10 +120,10 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
   const dependente = data.ownerName !== null;
   const titular = data.ownerName?.trim() ?? "";
   const saudacao = dependente ? (titular ? `Olá, ${titular}!` : "Olá!") : `Olá, ${nome}!`;
-  const quando = data.eventDate ? `, em ${dataPorExtenso(data.eventDate)}` : "";
+  const quando = data.eventDate ? `, ${dataPorExtenso(data.eventDate)}` : "";
   const abertura = dependente
-    ? `Recebemos o PIX. A inscrição de ${nome}, que você fez pela sua conta, está confirmada na ${data.walkName}${quando}.`
-    : `Recebemos o seu PIX. Sua inscrição na ${data.walkName}${quando} está confirmada.`;
+    ? `Recebemos o PIX, e a inscrição de ${nome}, que você fez pela sua conta, está confirmada.`
+    : "Recebemos o seu PIX, e a sua inscrição está confirmada.";
   const pernoite = data.arrivalDate
     ? `Pernoite no mosteiro: chegada em ${dataPorExtenso(data.arrivalDate)}.`
     : null;
@@ -121,8 +133,9 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
   const fatos = [
     `Nome: ${nome}`,
     `Número da inscrição: ${data.registrationNumber}`,
+    `Caminhada: ${data.walkName}${quando}`,
     ...(pernoite ? [pernoite] : []),
-    ...data.checkinLines.map((linha) => `Credenciamento: ${linha}`),
+    ...data.checkinLines,
   ];
 
   const subject = dependente
@@ -142,7 +155,8 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
       <p>Tire um print ou guarde este e-mail: no local o sinal de celular pode ser fraco.
       ${escaparHtml(cap(deQuem))} também fica no site, em Meu Caminho: toque na sua foto (ou inicial),
       no alto da tela, e em "Ver meu QR Code".</p>
-      <p>O QR é pessoal. Não repasse: quem tiver a imagem faz o credenciamento no lugar de ${escaparHtml(nome)}.</p>
+      <p>O QR é pessoal. Não repasse: quem tiver a imagem faz o credenciamento no lugar de ${escaparHtml(nome)}.
+      Se a vaga for transferida, este QR deixa de valer e quem recebe ganha um novo.</p>
       <p><a href="${meuQr}">Abrir meu QR Code no site</a></p>
     `;
 
@@ -156,7 +170,7 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
     "Mostre o QR code (imagem anexa a este e-mail) no credenciamento, no dia da caminhada.",
     `Tire um print ou guarde este e-mail: no local o sinal de celular pode ser fraco. ${cap(deQuem)} também fica no site, em Meu Caminho: toque na sua foto (ou inicial), no alto da tela, e em "Ver meu QR Code".`,
     "",
-    `O QR é pessoal. Não repasse: quem tiver a imagem faz o credenciamento no lugar de ${nome}.`,
+    `O QR é pessoal. Não repasse: quem tiver a imagem faz o credenciamento no lugar de ${nome}. Se a vaga for transferida, este QR deixa de valer e quem recebe ganha um novo.`,
     "",
     meuQr,
   ].join("\n");
@@ -205,10 +219,16 @@ export async function enviarEmailDeInscricaoConfirmada(
       personName: reg.name,
       ownerName: reg.dependent_id ? ownerName ?? "" : null,
       registrationNumber: reg.registration_number,
-      walkName: walkRow?.edition_label?.trim() || `${walkLabel(walk)} ${reg.event_year ?? ""}`.trim(),
+      walkName: nomeDaCaminhada(walk, reg.event_year, walkRow?.edition_label ?? null),
       eventDate: walkRow?.event_date ?? null,
       arrivalDate: reg.sleep_at_monastery ? walkRow?.arrival_date ?? null : null,
-      checkinLines: linhasDoCredenciamento(walkRow?.schedule_arrival ?? null, walkRow?.schedule_walk ?? null),
+      // A Quaresma 2027 guarda o credenciamento em "details" (migration 045);
+      // agosto, no cronograma do dia.
+      checkinLines: linhasDoCredenciamento(
+        walkRow?.details ?? null,
+        walkRow?.schedule_arrival ?? null,
+        walkRow?.schedule_walk ?? null
+      ),
       siteUrl: site,
     });
 
@@ -230,10 +250,33 @@ export async function enviarEmailDeInscricaoConfirmada(
   }
 }
 
+/** O `context` das Pages Functions, só no que importa aqui. */
+export interface BackgroundContext {
+  waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+/**
+ * Manda sem segurar a resposta: o e-mail (QR, compressão, Resend) não deve
+ * atrasar o retorno à Woovi nem a tela de quem consulta o status. Sem
+ * `waitUntil` (testes, chamadas internas), espera normalmente.
+ */
+export async function enviarEmailDeInscricaoConfirmadaEmSegundoPlano(
+  ctx: BackgroundContext | undefined,
+  env: RegistrationEmailEnv,
+  registrationId: string
+): Promise<void> {
+  const envio = enviarEmailDeInscricaoConfirmada(env, registrationId);
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(envio);
+    return;
+  }
+  await envio;
+}
+
 async function readWalk(DB: D1Database, year: number, walk: Walk): Promise<WalkRow | null> {
   try {
     return await DB.prepare(
-      `SELECT edition_label, event_date, arrival_date, schedule_arrival, schedule_walk
+      `SELECT edition_label, details, event_date, arrival_date, schedule_arrival, schedule_walk
          FROM walk_settings WHERE event_year = ?1 AND walk = ?2`
     )
       .bind(year, walk)

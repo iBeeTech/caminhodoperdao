@@ -8,8 +8,10 @@ import {
   ConfirmationData,
   checkinQrText,
   enviarEmailDeInscricaoConfirmada,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
   linhasDoCredenciamento,
   montarEmailDeConfirmacao,
+  nomeDaCaminhada,
 } from "../../functions/_utils/registrationEmail";
 
 /**
@@ -77,7 +79,7 @@ const BASE: ConfirmationData = {
   personName: "João da Silva",
   ownerName: null,
   registrationNumber: "007-2027-Q",
-  walkName: "1ª Caminhada Quaresmal",
+  walkName: "Caminhada Quaresmal 2027 (1ª edição)",
   eventDate: "2027-03-06",
   arrivalDate: null,
   checkinLines: ["23h - Início do credenciamento"],
@@ -91,8 +93,8 @@ describe("montarEmailDeConfirmacao", () => {
     for (const corpo of [email.bodyHtml, email.bodyText]) {
       expect(corpo).toContain("Olá, João da Silva!");
       expect(corpo).toContain("007-2027-Q");
-      expect(corpo).toContain("1ª Caminhada Quaresmal, em 6 de março de 2027");
-      expect(corpo).toContain("Credenciamento: 23h - Início do credenciamento");
+      expect(corpo).toContain("Caminhada: Caminhada Quaresmal 2027 (1ª edição), 6 de março de 2027");
+      expect(corpo).toContain("23h - Início do credenciamento");
       expect(corpo).toContain("Ver meu QR Code");
       expect(corpo).toContain("https://caminhodoperdao.com.br/meu-qr");
     }
@@ -103,7 +105,7 @@ describe("montarEmailDeConfirmacao", () => {
     const email = montarEmailDeConfirmacao({ ...BASE, personName: "Dona Rosa", ownerName: "Maria Titular" });
     expect(email.subject).toBe("Inscrição de Dona Rosa confirmada — nº 007-2027-Q");
     expect(email.bodyText).toContain("Olá, Maria Titular!");
-    expect(email.bodyText).toContain("A inscrição de Dona Rosa, que você fez pela sua conta, está confirmada");
+    expect(email.bodyText).toContain("a inscrição de Dona Rosa, que você fez pela sua conta, está confirmada");
     expect(email.bodyText).toContain("O QR de Dona Rosa também fica no site");
     expect(email.bodyText).not.toContain("Olá, Dona Rosa");
   });
@@ -116,8 +118,8 @@ describe("montarEmailDeConfirmacao", () => {
 
   it("sem data no admin e sem horário de credenciamento, o e-mail sai sem esses trechos", () => {
     const email = montarEmailDeConfirmacao({ ...BASE, eventDate: null, checkinLines: [] });
-    expect(email.bodyText).toContain("Sua inscrição na 1ª Caminhada Quaresmal está confirmada.");
-    expect(email.bodyText).not.toContain("Credenciamento:");
+    expect(email.bodyText).toContain("- Caminhada: Caminhada Quaresmal 2027 (1ª edição)\n");
+    expect(email.bodyText).not.toContain("credenciamento\n- ");
   });
 
   it("pernoite mostra a data de chegada", () => {
@@ -129,6 +131,12 @@ describe("montarEmailDeConfirmacao", () => {
     const email = montarEmailDeConfirmacao({ ...BASE, personName: '<img src=x onerror="y">' });
     expect(email.bodyHtml).not.toContain("<img src=x");
     expect(email.bodyHtml).toContain("&lt;img src=x");
+  });
+
+  it("monta o nome da caminhada a partir do ordinal que o admin guarda", () => {
+    expect(nomeDaCaminhada("quaresma", 2027, "1ª")).toBe("Caminhada Quaresmal 2027 (1ª edição)");
+    expect(nomeDaCaminhada("agosto", 2027, "20ª")).toBe("Caminho do Perdão 2027 (20ª edição)");
+    expect(nomeDaCaminhada("advento", 2027, null)).toBe("Caminhada do Advento 2027");
   });
 
   it("acha as linhas do cronograma que falam do credenciamento", () => {
@@ -148,7 +156,7 @@ CREATE TABLE registrations (
 );
 CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT);
 CREATE TABLE walk_settings (
-  event_year INTEGER, walk TEXT, edition_label TEXT, event_date TEXT, arrival_date TEXT,
+  event_year INTEGER, walk TEXT, edition_label TEXT, details TEXT, event_date TEXT, arrival_date TEXT,
   schedule_arrival TEXT, schedule_walk TEXT
 );
 `;
@@ -163,8 +171,9 @@ beforeEach(() => {
   sqlite.exec(SCHEMA);
   sqlite.exec(`
     INSERT INTO users VALUES ('u1', 'maria@exemplo.com', 'Maria Titular');
-    INSERT INTO walk_settings VALUES (2027, 'quaresma', '1ª Caminhada Quaresmal', '2027-03-06', NULL,
-      NULL, '23h - Início do credenciamento');
+    INSERT INTO walk_settings VALUES (2027, 'quaresma', '1ª',
+      'Credenciamento no Mosteiro de Claraval às 23h.' || char(10) || 'Saída à meia-noite.',
+      '2027-03-06', NULL, NULL, NULL);
     INSERT INTO registrations VALUES ('r1', 'joao@exemplo.com', 'João', 'PAID', '001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL);
     INSERT INTO registrations VALUES ('r2', 'maria@exemplo.com', 'Dona Rosa', 'PAID', '002-2027-Q', 2027, 'quaresma', 0, 'd1', 'u1', NULL);
     INSERT INTO registrations VALUES ('r3', 'ana@exemplo.com', 'Ana', 'PENDING', NULL, 2027, 'quaresma', 0, NULL, NULL, NULL);
@@ -196,7 +205,10 @@ describe("enviarEmailDeInscricaoConfirmada", () => {
     expect(body.to).toEqual(["joao@exemplo.com"]);
     expect(body.subject).toBe("Inscrição confirmada — nº 001-2027-Q");
     expect(body.html).toContain('src="cid:qr-credenciamento"');
-    expect(body.text).toContain("Credenciamento: 23h - Início do credenciamento");
+    // Como a migration 045 grava a Quaresma: só o ordinal, e o horário em "details".
+    expect(body.text).toContain("Caminhada: Caminhada Quaresmal 2027 (1ª edição), 6 de março de 2027");
+    expect(body.text).toContain("- Credenciamento no Mosteiro de Claraval às 23h.");
+    expect(body.text).not.toContain("Saída à meia-noite");
     expect(body.attachments).toHaveLength(1);
     expect(body.attachments[0].content_id).toBe("qr-credenciamento");
     expect(body.attachments[0].filename).toBe("qr-inscricao-001-2027-Q.png");
@@ -238,6 +250,15 @@ describe("enviarEmailDeInscricaoConfirmada", () => {
   it("sem a tabela walk_settings, manda mesmo assim, sem data", async () => {
     sqlite.exec("DROP TABLE walk_settings");
     expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe(true);
-    expect(sentBody().text).toContain("Sua inscrição na Caminhada Quaresmal 2027 está confirmada.");
+    const text = sentBody().text;
+    expect(text).toContain("- Caminhada: Caminhada Quaresmal 2027\n");
+  });
+
+  it("em segundo plano: entrega o envio ao waitUntil e não espera por ele", async () => {
+    const pendentes: Promise<unknown>[] = [];
+    await enviarEmailDeInscricaoConfirmadaEmSegundoPlano({ waitUntil: (p) => pendentes.push(p) }, env, "r1");
+    expect(pendentes).toHaveLength(1);
+    await expect(pendentes[0]).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

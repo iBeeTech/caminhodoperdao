@@ -10,13 +10,13 @@ vi.mock("../../functions/_utils/enforceCapacity", () => ({
   enforceCapacity: vi.fn(async () => undefined),
 }));
 vi.mock("../../functions/_utils/registrationEmail", () => ({
-  enviarEmailDeInscricaoConfirmada: vi.fn(async () => true),
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano: vi.fn(async () => undefined),
 }));
 
 import { onRequestPost as webhookPost, expectedAmountCents } from "../../functions/api/webhooks";
 import { getWooviCharge } from "../../functions/_utils/woovi";
 import { enforceCapacity } from "../../functions/_utils/enforceCapacity";
-import { enviarEmailDeInscricaoConfirmada } from "../../functions/_utils/registrationEmail";
+import { enviarEmailDeInscricaoConfirmadaEmSegundoPlano } from "../../functions/_utils/registrationEmail";
 import {
   getWooviPublicKeys,
   publicKeyToDer,
@@ -27,7 +27,7 @@ import {
 
 const getCharge = getWooviCharge as unknown as ReturnType<typeof vi.fn>;
 const capacity = enforceCapacity as unknown as ReturnType<typeof vi.fn>;
-const confirmationEmail = enviarEmailDeInscricaoConfirmada as unknown as ReturnType<typeof vi.fn>;
+const confirmationEmail = enviarEmailDeInscricaoConfirmadaEmSegundoPlano as unknown as ReturnType<typeof vi.fn>;
 
 // ---------- chaves ----------
 
@@ -251,7 +251,7 @@ beforeEach(() => {
   getCharge.mockReset();
   capacity.mockClear();
   confirmationEmail.mockReset();
-  confirmationEmail.mockResolvedValue(true);
+  confirmationEmail.mockResolvedValue(undefined);
   resetWooviKeyCache();
 });
 
@@ -555,7 +555,7 @@ describe("webhook da Woovi: e-mail de inscrição confirmada", () => {
     await send(env, body("COMPLETED", "REF-A"));
 
     expect(confirmationEmail).toHaveBeenCalledTimes(1);
-    expect(confirmationEmail).toHaveBeenCalledWith(env, "ana");
+    expect(confirmationEmail).toHaveBeenCalledWith(expect.anything(), env, "ana");
   });
 
   it("pagamento de inscrição cancelada não manda e-mail (vai para conferência)", async () => {
@@ -567,15 +567,17 @@ describe("webhook da Woovi: e-mail de inscrição confirmada", () => {
     expect(confirmationEmail).not.toHaveBeenCalled();
   });
 
-  it("e-mail que falha não muda a resposta nem desfaz o pagamento", async () => {
+  it("manda o e-mail sem segurar a resposta quando o runtime oferece waitUntil", async () => {
     const env = makeEnv();
     env.DB.registrations.push(reg("ana", "REF-A"));
     wooviSays("COMPLETED", "REF-A");
-    confirmationEmail.mockResolvedValue(false);
+    const raw = body("COMPLETED", "REF-A");
+    const waitUntil = vi.fn();
 
-    const res = await send(env, body("COMPLETED", "REF-A"));
-    expect(res.status).toBe(200);
-    expect(env.DB.registrations[0].status).toBe("PAID");
+    await webhookPost({ request: request(raw, await sign(woovi.privateKey, raw)), env, waitUntil });
+
+    const [ctx] = confirmationEmail.mock.calls[0];
+    expect(ctx.waitUntil).toBe(waitUntil);
   });
 });
 

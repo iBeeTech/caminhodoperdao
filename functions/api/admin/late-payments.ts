@@ -6,7 +6,7 @@ import {
 } from "../../_utils/adminAuth";
 import { enforceCapacity } from "../../_utils/enforceCapacity";
 import { listLatePayments, resolveLatePayment } from "../../_utils/latePayments";
-import { enviarEmailDeInscricaoConfirmada } from "../../_utils/registrationEmail";
+import { enviarEmailDeInscricaoConfirmadaEmSegundoPlano } from "../../_utils/registrationEmail";
 
 type Env = AdminAuthEnv & { DB: D1Database; [key: string]: any };
 
@@ -67,7 +67,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (action === "reativar") {
     await enforceCapacity(context.env as any);
     // Reativada = paga agora, com número: a pessoa recebe o mesmo e-mail com QR.
-    if (result.registrationNumber) await enviarEmailDeInscricaoConfirmada(context.env, id);
+    if (result.registrationNumber) {
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, id);
+    }
   }
 
   return json({ ok: true, registrationNumber: result.registrationNumber ?? null });
