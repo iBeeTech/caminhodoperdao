@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Header } from "../../components";
 import { theme } from "../../styles/theme";
-import { getUserToken } from "../../utils/auth/userSession";
+import { useUserSession } from "../../utils/auth/useUserSession";
 import { MapPerson, MapPoint, PilgrimMap, fetchPilgrimMap, pointKey } from "./api";
 import { demoPilgrimMap, isDemoRequested } from "./demo";
 import MapProfileConsent from "./MapProfileConsent";
@@ -192,7 +192,8 @@ const Peregrinos: React.FC = () => {
   const [pessoaAberta, setPessoaAberta] = React.useState<MapPerson | null>(null);
   const mapRef = React.useRef<HTMLDivElement>(null);
   const painelRef = React.useRef<HTMLDivElement>(null);
-  const isLoggedIn = Boolean(getUserToken());
+  // O mesmo critério do cabeçalho: token vencido não conta como logado.
+  const { isLoggedIn } = useUserSession();
 
   const carregar = React.useCallback(
     (fresh = false) => {
