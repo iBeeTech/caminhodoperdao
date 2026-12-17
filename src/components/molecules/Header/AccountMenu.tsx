@@ -122,6 +122,11 @@ const AuthEnter = styled.a`
     padding: 0.4rem 0.65rem;
     font-size: 0.82rem;
   }
+
+  @media (max-width: 420px) {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8rem;
+  }
 `;
 
 const AuthDivider = styled.span`
@@ -145,6 +150,11 @@ const AuthSignup = styled.a`
   @media (max-width: 480px) {
     padding: 0.4rem 0.65rem;
     font-size: 0.82rem;
+  }
+
+  @media (max-width: 420px) {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8rem;
   }
 
   @media (max-width: 379px) {

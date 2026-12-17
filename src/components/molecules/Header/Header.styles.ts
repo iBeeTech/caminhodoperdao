@@ -59,6 +59,10 @@ export const HeaderHomeLink = styled.a`
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  /* Repassa ao título a largura menor do HeaderLogo; sem isto o link fica do
+     tamanho do texto e as reticências do título nunca entram. */
+  max-width: 100%;
+  min-width: 0;
 `;
 
 export const HeaderTitle = styled.p`
@@ -78,8 +82,15 @@ export const HeaderTitle = styled.p`
 
   @media (max-width: 480px) {
     font-size: 1.05rem;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Faixa de 380–420px (iPhone 12–15, Pixel): os dois botões ainda
+     aparecem, então o título encolhe mais um pouco para caber inteiro. */
+  @media (max-width: 420px) {
+    font-size: 1rem;
   }
 `;
 
