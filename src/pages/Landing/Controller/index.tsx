@@ -779,7 +779,7 @@ const LandingController: React.FC = () => {
 
       // fallback (se HttpError funcionar)
       if (error instanceof HttpError && error.status === 409) {
-        const errorData = error.response?.body as any;
+        const errorData = error.body as any;
         if (errorData?.error === "phone_used_by_other_name") {
           setStatusMessage(null);
           setStatusTone(null);
@@ -838,7 +838,7 @@ const LandingController: React.FC = () => {
 
       // Erro específico de criação de PIX
       if (error instanceof HttpError && error.status === 500) {
-        const errorData = error.response?.body as any;
+        const errorData = error.body as any;
         if (errorData?.error === "payment_provider_not_configured") {
           setStatusMessage(
             t("signup.status.paymentConfigError") ||

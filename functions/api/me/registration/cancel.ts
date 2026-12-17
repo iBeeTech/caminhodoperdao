@@ -4,8 +4,15 @@ import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { EventWalkEnv, getCurrentEdition } from "../../../_utils/eventYear";
 import { createRefundRequest } from "../../../_utils/refunds";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
+import { deleteWooviCharge } from "../../../_utils/woovi";
+import { registrationPriceCents } from "../../../_utils/checkout";
 
-type Env = UserAuthEnv & EventWalkEnv & { REGISTRATION_COST?: string };
+type Env = UserAuthEnv &
+  EventWalkEnv & {
+    REGISTRATION_COST?: string;
+    REGISTRATION_COST_MONASTERY?: string;
+    WOOVI_APP_ID?: string;
+  };
 
 /**
  * Cancelamento da própria inscrição, de dentro da conta.
@@ -45,12 +52,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     const edition = getCurrentEdition(context.env);
 
     const registration = await context.env.DB.prepare(
-      `SELECT id, status, name, phone, email
+      `SELECT id, status, name, phone, email, payment_provider, payment_ref, sleep_at_monastery
          FROM registrations
         WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3 AND status IN ('PAID','PENDING')`
     )
       .bind(auth.sub, edition.year, edition.walk)
-      .first<{ id: string; status: string; name: string; phone: string | null; email: string | null }>();
+      .first<{
+        id: string;
+        status: string;
+        name: string;
+        phone: string | null;
+        email: string | null;
+        payment_provider: string | null;
+        payment_ref: string | null;
+        sleep_at_monastery: number;
+      }>();
 
     if (!registration) return notFound("no_active_registration");
 
@@ -63,6 +79,28 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       .bind(registration.id)
       .first<{ id: string }>();
     if (openTransfer) return conflict("transfer_in_progress");
+
+    /**
+     * Inscrição PENDENTE com PIX aberto: invalida o PIX ANTES de cancelar
+     * (code review de 17/12/2026). Desde que a inscrição logada passou a gerar
+     * cobrança, cancelar sem isso deixava o QR pagável — a pessoa pagaria uma
+     * vaga já devolvida. Mesma regra da lotação (`enforceCapacity`): se a
+     * Woovi recusar o delete, a cobrança provavelmente acabou de ser paga, e
+     * a inscrição NÃO é cancelada.
+     */
+    if (
+      registration.status === "PENDING" &&
+      registration.payment_provider === "woovi" &&
+      registration.payment_ref
+    ) {
+      const appId = context.env.WOOVI_APP_ID;
+      if (appId) {
+        const { deleted } = await deleteWooviCharge(appId, registration.payment_ref);
+        if (!deleted) return conflict("payment_already_made");
+      } else {
+        console.warn(`cancelamento de ${registration.id} sem WOOVI_APP_ID: PIX não invalidado.`);
+      }
+    }
 
     await context.env.DB.prepare(
       "UPDATE registrations SET status = 'CANCELED' WHERE id = ?1"
@@ -77,7 +115,22 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         .bind(auth.sub)
         .first<UserProfileRow>();
 
-      const amountCents = Number(context.env.REGISTRATION_COST) || 0;
+      // O valor PAGO de verdade, da cobrança da inscrição. Antes vinha de
+      // `Number(REGISTRATION_COST)`, que está em REAIS: "100" virava 100
+      // centavos (R$ 1,00) no pedido de estorno, e ignorava o pernoite.
+      const paid = registration.payment_ref
+        ? await context.env.DB.prepare(
+            `SELECT amount_cents FROM payments
+              WHERE correlation_id = ?1 OR provider_charge_id = ?1
+              ORDER BY created_at DESC LIMIT 1`
+          )
+            .bind(registration.payment_ref)
+            .first<{ amount_cents: number }>()
+        : null;
+      const amountCents =
+        paid?.amount_cents ??
+        registrationPriceCents(context.env, registration.sleep_at_monastery === 1) ??
+        0;
       await createRefundRequest(context.env.DB, {
         type: "inscricao",
         sourceId: registration.id,

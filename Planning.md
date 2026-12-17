@@ -230,6 +230,33 @@ os webhooks de pagamento. Fazer cedo, com calma e fora de temporada.
 
 ## 4. QR Code de credenciamento (dentro da inscrição do ano)
 
+> **Implementado em 17/12/2026** para a 1ª Caminhada Quaresmal (06/03/2027,
+> credenciamento às 23h no Mosteiro de Claraval). Migration 041. Resumo do que
+> foi decidido ao implementar:
+>
+> - **Token:** 32 hex aleatórios em `registrations.checkin_token`, único. O QR
+>   leva a URL `/admin/credenciamento/qr?t=<token>` — se a câmera comum do
+>   celular abrir o código, cai na tela da equipe (que só MOSTRA a pessoa; a
+>   baixa fica num botão). Nunca CPF.
+> - **Onde aparece:** no Meu Caminho, na inscrição PAGA (pendente não tem QR).
+>   Não há e-mail de confirmação de pagamento hoje, então o QR não vai por
+>   e-mail; a tela pede para tirar print.
+> - **Leitor:** `/admin/credenciamento/qr`, com login de admin. Ler = credenciar
+>   (verde/amarelo/vermelho + vibração). BarcodeDetector no Android; `jsqr` no
+>   iPhone. `checked_in_by` = e-mail do admin (JWT), como na lista.
+> - **Reentrada:** idempotente. Segunda leitura não muda nada e diz quem
+>   credenciou e quando (mesmo UPDATE condicional da migration 023).
+> - **Offline:** a tela guarda no celular a lista da caminhada (nome, situação,
+>   token — sem CPF nem saúde) e uma fila de baixas lidas sem sinal, enviada
+>   sozinha quando a internet volta, com a hora real da leitura. Conflitos
+>   (outro celular credenciou antes) aparecem na tela. Limite: a página precisa
+>   estar ABERTA antes de perder o sinal (não há service worker).
+> - **Outra caminhada:** QR de agosto lido na Quaresma é recusado.
+> - **Transferência e reinscrição** trocam o token: o código antigo deixa de valer.
+> - **Plano B:** busca por nome (funciona sem sinal) e por CPF (precisa de sinal).
+>
+> O texto abaixo é o planejamento original, mantido como registro.
+
 ### O que é
 
 Cada inscrição de um ano exibe, no `/perfil`, um QR code individual. Na

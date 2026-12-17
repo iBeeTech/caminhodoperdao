@@ -250,9 +250,10 @@ describe('CA002 - Gallery Page - Happy Path', () => {
         const hasTabIndex = $item.attr('tabindex') !== undefined;
         const isButton = $item.is('button');
         const isLink = $item.is('a');
-        // @ts-expect-error - Cypress assertion chain
         expect(hasTabIndex || isButton || isLink).to.be.true;
       });
     });
   });
 });
+
+export {};

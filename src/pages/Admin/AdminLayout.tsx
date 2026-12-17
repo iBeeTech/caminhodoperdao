@@ -38,6 +38,7 @@ export const GROUPS: readonly NavEntry[] = [
     items: [
       { to: "/admin/acolhimento", label: "Acolhimento" },
       { to: "/admin/credenciamento", label: "Credenciamento" },
+      { to: "/admin/credenciamento/qr", label: "Credenciamento — leitor de QR" },
       { to: "/admin/estorno", label: "Estornos" },
       { to: "/admin/inscricao-manual", label: "Inscrição manual" },
       { to: "/admin/inscritos", label: "Inscritos" },

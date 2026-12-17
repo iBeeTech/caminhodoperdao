@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { json, badRequest, conflict, serverError } from "../_utils/responses";
+import { EventWalkEnv, getCurrentEdition } from "../_utils/eventYear";
 import { isValidPhone, normalizePhone } from "../_utils/validation";
 import { encryptCpf } from "../_utils/cpfCrypto";
 import { canonicalizeCpf, isValidCpf } from "../_utils/cpfValidation";
@@ -10,7 +11,7 @@ import {
   updateWaitlistContact,
 } from "../_utils/waitlist";
 
-interface Env {
+interface Env extends EventWalkEnv {
   DB: D1Database;
   CPF_ENCRYPTION_KEY?: string;
   CPF_ENCRYPTION_IV?: string;
@@ -55,7 +56,7 @@ export async function handleJoinWaitlist(env: Env, body: unknown): Promise<Respo
   }
 
   try {
-    const registration = await getByCpfEncrypted(env.DB, cpfEncrypted);
+    const registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
     const hasActiveRegistration =
       registration?.status === "PAID" || registration?.status === "PENDING";
     if (hasActiveRegistration) {

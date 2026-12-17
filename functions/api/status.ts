@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, json } from "../_utils/responses";
+import { EventWalkEnv, getCurrentEdition } from "../_utils/eventYear";
 import { isValidPhone } from "../_utils/validation";
 import { expirePending, getByPhone, getByCpfEncrypted } from "../_utils/registrations";
 import { getPaymentByRef } from "../_utils/payments";
@@ -10,7 +11,7 @@ import { canonicalizeCpf, isValidCpf } from "../_utils/cpfValidation";
 import { enforceCapacity } from "../_utils/enforceCapacity";
 import type { CapacityEnv } from "../_utils/capacity";
 
-interface Env extends CapacityEnv {
+interface Env extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
   CPF_ENCRYPTION_KEY?: string;
@@ -37,7 +38,7 @@ export async function handleStatus(
       return badRequest("cpf_lookup_failed");
     }
     await expirePending(env.DB);
-    registration = await getByCpfEncrypted(env.DB, cpfEncrypted);
+    registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   } else if (phone && phone.trim()) {
     if (!isValidPhone(phone)) return badRequest("invalid_phone");
     await expirePending(env.DB);
@@ -176,7 +177,7 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     return badRequest("cpf_lookup_failed");
   }
 
-  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted);
+  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (!registration) {
     return json(404, { error: "registration_not_found" });
   }
