@@ -311,6 +311,15 @@ Não existe **nenhum storage de imagem** no projeto: os bindings são D1, KV
 
 ## 6. `/peregrinos` — mapa dos inscritos
 
+> **Implementado em 17/12/2026** (migration 042, PR da Loja e do mapa), com estas
+> escolhas: opt-in no `/perfil` (padrão desligado, grava `map_consent_at`);
+> página **pública** mostrando só a **cidade agregada**, sem nome, foto ou
+> endereço; ponto no centro da cidade (coordenadas do IBGE embutidas em
+> `functions/_data/municipios.ts`, sem geocoding externo); cidade digitada que
+> não casa com o IBGE entra como "outras cidades" do estado. Conta quem tem
+> e-mail confirmado e declarou ano de caminhada ou tem inscrição paga. Leaflet
+> carregado de CDN só nesta rota.
+
 ### O pedido
 
 Página com um mapa dos inscritos. Clicando em um inscrito, vê-se **Nome e
@@ -635,7 +644,14 @@ CREATE UNIQUE INDEX idx_photo_order_download_token
 
 ## 10. Loja do Caminho do Perdão
 
-*(Frente adicionada em 04/08/2026. **Nada implementado.**)*
+*(Frente adicionada em 04/08/2026. **Implementada em 17/12/2026**, migration
+042: `/loja`, "Meus pedidos" na própria `/loja` e `/admin/loja`. Escolhas
+feitas na falta de resposta: exige conta; estoque opcional por variação
+(`stock_qty` é o saldo, reservado no pedido e devolvido quando o PIX vence ou a
+pessoa cancela; vazio = pré-venda); só PIX da Woovi; a pessoa marca que entendeu
+"só retirada" antes de pagar; o pedido guarda a caminhada da retirada. Ainda em
+aberto: prazo de retirada e o que fazer com o que não foi retirado, nota fiscal
+e política de troca.)*
 
 ### O que é
 
