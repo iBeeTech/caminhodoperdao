@@ -1,4 +1,9 @@
 import { WooviWebhookPayload } from '../../types/woovi';
+import { getWooviCharge, WooviChargeLookup } from '../_utils/woovi';
+import {
+  verifyWooviSignature,
+  WOOVI_SIGNATURE_HEADER,
+} from '../_utils/wooviWebhookAuth';
 import { nextRegistrationNumber } from "../_utils/registrationNumber";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
@@ -16,23 +21,21 @@ import {
   markShopOrderPaid,
 } from '../_utils/shop';
 
-function getCandidatePaymentRefs(payload: WooviWebhookPayload): string[] {
-  const refs = [
-    payload.pix?.transactionID,
-    payload.charge?.transactionID,
-    payload.charge?.correlationID,
-  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
-
-  return Array.from(new Set(refs));
+interface RegistrationMatch {
+  id: string;
+  email: string;
+  name: string;
+  status: string;
+  registration_number: string | null;
 }
 
 async function findRegistrationByPaymentRefs(
   db: any,
   paymentRefs: string[]
-): Promise<{ id: string; email: string; name: string } | null> {
+): Promise<RegistrationMatch | null> {
   for (const ref of paymentRefs) {
     const registration = (await db
-      .prepare('SELECT id, email, name FROM registrations WHERE payment_ref = ?')
+      .prepare('SELECT id, email, name, status, registration_number FROM registrations WHERE payment_ref = ?')
       .bind(ref)
       .first()) as any;
 
@@ -60,7 +63,7 @@ async function findRegistrationByPaymentRefs(
 
       for (const mappedRef of mappedRefs) {
         const registration = (await db
-          .prepare('SELECT id, email, name FROM registrations WHERE payment_ref = ?')
+          .prepare('SELECT id, email, name, status, registration_number FROM registrations WHERE payment_ref = ?')
           .bind(mappedRef)
           .first()) as any;
 
@@ -117,204 +120,318 @@ async function findTshirtPurchaseByPaymentRefs(
 }
 
 
+// ========== CONFIRMAÇÃO NA API DA WOOVI ==========
+
+/** Status da Woovi que significam "dinheiro entrou". */
+const PAID_STATUSES = ['COMPLETED', 'RECEIVED'];
+
+/**
+ * Valor (em centavos) que NÓS registramos ao criar a cobrança, quando existe.
+ * Serve para recusar uma cobrança paga com valor diferente do combinado.
+ * Inscrições do fluxo antigo (register.ts) não guardam o valor: aí volta null
+ * e a conferência de valor é pulada (o status e a conta continuam conferidos).
+ */
+export async function expectedAmountCents(db: any, refs: string[]): Promise<number | null> {
+  const lookups = [
+    'SELECT amount_cents FROM payments WHERE correlation_id = ?1 OR provider_charge_id = ?1 ORDER BY created_at DESC LIMIT 1',
+    'SELECT amount_cents FROM tshirt_purchase WHERE payment_ref = ?1 OR correlation_id = ?1 OR provider_charge_id = ?1 LIMIT 1',
+    'SELECT amount_cents FROM photo_order WHERE payment_ref = ?1 OR correlation_id = ?1 OR provider_charge_id = ?1 LIMIT 1',
+    // Loja (PR #4, migration 042). Antes dela a tabela não existe e a consulta
+    // cai no catch, sem efeito.
+    'SELECT amount_cents FROM shop_order WHERE payment_ref = ?1 OR correlation_id = ?1 OR provider_charge_id = ?1 LIMIT 1',
+  ];
+
+  for (const sql of lookups) {
+    for (const ref of refs) {
+      try {
+        const row = (await db.prepare(sql).bind(ref).first()) as { amount_cents?: unknown } | null;
+        if (row && typeof row.amount_cents === 'number') return row.amount_cents;
+      } catch {
+        break; // tabela ausente nesta base: tenta a próxima
+      }
+    }
+  }
+  return null;
+}
+
+type Confirmation =
+  | { kind: 'confirmed'; charge: WooviChargeLookup; refs: string[] }
+  | { kind: 'ignore'; reason: string }
+  | { kind: 'retry'; reason: string };
+
+/**
+ * Nunca confia no que o corpo do aviso diz sobre status, valor ou referência.
+ * Pergunta à Woovi, com a nossa credencial, como está a cobrança. Como a
+ * consulta só enxerga cobranças da NOSSA conta, um aviso inventado com o
+ * correlationID de outra pessoa não passa.
+ */
+async function confirmWithWoovi(
+  env: any,
+  payload: WooviWebhookPayload
+): Promise<Confirmation> {
+  const lookupId = payload.charge?.correlationID || payload.charge?.transactionID;
+  if (!lookupId) return { kind: 'ignore', reason: 'aviso sem identificador de cobrança' };
+
+  const appId = env?.WOOVI_APP_ID;
+  if (!appId) return { kind: 'retry', reason: 'WOOVI_APP_ID ausente' };
+
+  let lookup: Awaited<ReturnType<typeof getWooviCharge>>;
+  try {
+    lookup = await getWooviCharge(appId, lookupId);
+  } catch (error) {
+    return { kind: 'retry', reason: `consulta à Woovi falhou: ${error}` };
+  }
+  if (!lookup.found) {
+    return { kind: 'ignore', reason: `cobrança ${lookupId} não existe na nossa conta Woovi` };
+  }
+
+  const charge = lookup.charge;
+  const refs = Array.from(
+    new Set(
+      [charge.transactionID, charge.correlationID].filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0
+      )
+    )
+  );
+  if (!refs.length) return { kind: 'ignore', reason: 'cobrança sem referências na Woovi' };
+
+  return { kind: 'confirmed', charge, refs };
+}
+
+// ========== EFEITOS NO BANCO (idempotentes) ==========
+
+/**
+ * Cobrança paga. Cada UPDATE é condicional, então um aviso repetido (a Woovi
+ * reenvia) ou dois avisos simultâneos não geram número duplicado, não
+ * reenviam e-mail e não recontam vagas.
+ */
+async function applyPaid(env: any, refs: string[]): Promise<boolean> {
+  const db = env.DB;
+  let matchedAny = false;
+
+  const registration = await findRegistrationByPaymentRefs(db, refs);
+  if (registration) {
+    matchedAny = true;
+    // A chave da idempotência é o número, não o status: a consulta de status
+    // (functions/api/status.ts) pode ter marcado PAID antes, sem número.
+    if (!registration.registration_number) {
+      const registrationNumber = await nextRegistrationNumber(db, registration.id);
+      const result = await db
+        .prepare(
+          "UPDATE registrations SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ? WHERE id = ? AND registration_number IS NULL"
+        )
+        .bind(Date.now(), registrationNumber, registration.id)
+        .run();
+
+      if (result?.meta?.changes) {
+        console.log(`Inscrição ${registration.id} paga (número ${registrationNumber}).`);
+      } else {
+        console.log(`Inscrição ${registration.id} já numerada por outro aviso.`);
+      }
+    } else {
+      console.log(`Inscrição ${registration.id} já estava paga; aviso repetido.`);
+    }
+  }
+
+  const tshirtPurchase = await findTshirtPurchaseByPaymentRefs(db, refs);
+  if (tshirtPurchase) {
+    matchedAny = true;
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        "UPDATE tshirt_purchase SET status = 'PAID', paid_at = ?, updated_at = ? WHERE id = ? AND status != 'PAID'"
+      )
+      .bind(nowIso, nowIso, tshirtPurchase.id)
+      .run();
+  }
+
+  // Fotos: confirmarPedidoDeFotos já só age em pedido PENDING.
+  const photoOrder = await findPhotoOrderByPaymentRefs(db, refs);
+  if (photoOrder) {
+    matchedAny = true;
+    await confirmarPedidoDeFotos(env, photoOrder);
+  }
+
+  // Pedido da Loja (migration 042). markShopOrderPaid só age se o pedido ainda
+  // não está pago, e mexe no estoque na mesma transação (aviso repetido não
+  // desconta duas vezes). O estoque já foi reservado quando o pedido nasceu.
+  const shopOrder = await findShopOrderByPaymentRefs(db, refs);
+  if (shopOrder) {
+    matchedAny = true;
+    if (await markShopOrderPaid(db, shopOrder)) {
+      console.log(`Pedido da loja pago: ${shopOrder.id}`);
+    }
+  }
+
+  // Diferença da troca geral -> pernoite. promoteToMonastery limpa a
+  // referência, então um aviso repetido não acha mais nada aqui.
+  const upgrade = await findMonasteryUpgradeByPaymentRefs(db, refs);
+  if (upgrade) {
+    matchedAny = true;
+    await promoteToMonastery(db, upgrade.id);
+    console.log(`Pernoite confirmado (diferença paga): ${upgrade.id}`);
+  }
+
+  // Uma vaga ou cama paga a mais pode ter batido o teto: cancela os pendentes.
+  // Roda em todo aviso de pago, inclusive repetido, porque a tentativa anterior
+  // pode ter caído depois do UPDATE e antes desta linha (a referência do
+  // pernoite, por exemplo, já foi limpa). enforceCapacity é idempotente.
+  await enforceCapacity(env);
+
+  return matchedAny;
+}
+
+/** Cobrança vencida: só cancela o que ainda está PENDENTE. */
+async function applyExpired(env: any, refs: string[]): Promise<boolean> {
+  const db = env.DB;
+  let matchedAny = false;
+
+  const registration = await findRegistrationByPaymentRefs(db, refs);
+  if (registration) {
+    matchedAny = true;
+    await db
+      .prepare("UPDATE registrations SET status = 'CANCELED' WHERE id = ? AND status = 'PENDING'")
+      .bind(registration.id)
+      .run();
+  }
+
+  const tshirtPurchase = await findTshirtPurchaseByPaymentRefs(db, refs);
+  if (tshirtPurchase) {
+    matchedAny = true;
+    await db
+      .prepare(
+        "UPDATE tshirt_purchase SET status = 'CANCELED', updated_at = ? WHERE id = ? AND status = 'PENDING'"
+      )
+      .bind(new Date().toISOString(), tshirtPurchase.id)
+      .run();
+  }
+
+  // Cobrança de fotos vencida: o carrinho não virou compra.
+  const photoOrder = await findPhotoOrderByPaymentRefs(db, refs);
+  if (photoOrder) {
+    matchedAny = true;
+    await db
+      .prepare(
+        "UPDATE photo_order SET status = 'CANCELED', updated_at = ? WHERE id = ? AND status = 'PENDING'"
+      )
+      .bind(new Date().toISOString(), photoOrder.id)
+      .run();
+  }
+
+  // PIX da Loja vencido: cancela e devolve o estoque, só se ainda PENDING.
+  const shopOrder = await findShopOrderByPaymentRefs(db, refs);
+  if (shopOrder) {
+    matchedAny = true;
+    if (await cancelPendingOrder(db, shopOrder.id)) {
+      console.log(`Pedido da loja cancelado (expirado): ${shopOrder.id}`);
+    }
+  }
+
+  // Diferença (upgrade) vencida: a inscrição PAGA fica como está; só some o vínculo.
+  for (const ref of refs) {
+    await clearMonasteryUpgradeRef(db, ref);
+  }
+
+  return matchedAny;
+}
+
+function textResponse(body: string, status: number): Response {
+  return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+
 /**
  * Webhook para receber confirmações de pagamento PIX da Woovi
- * POST /api/webhooks
- * Evento: OPENPIX:CHARGE_COMPLETED
+ * POST /api/webhooks (e /api/webhooks/pix)
+ * Eventos: OPENPIX:CHARGE_COMPLETED, OPENPIX:CHARGE_EXPIRED
+ *
+ * Três camadas, nesta ordem:
+ * 1. assinatura `x-webhook-signature` da Woovi sobre o corpo cru
+ *    (functions/_utils/wooviWebhookAuth.ts);
+ * 2. confirmação na API da Woovi: status, referências e valor saem da Woovi,
+ *    não do corpo do aviso;
+ * 3. UPDATEs condicionais, para o aviso poder chegar repetido.
+ *
+ * Respostas: 401 sem assinatura válida; 503 quando não dá para conferir agora
+ * (sem chave pública, Woovi fora do ar) — a Woovi tenta de novo; 200 no resto.
  */
 export const onRequestPost = async (context: { request: Request; env: any }) => {
-  // Adicionar headers CORS
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
+  const { request, env } = context;
+
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return textResponse('bad request', 400);
+  }
+
+  const signature = await verifyWooviSignature(
+    rawBody,
+    request.headers.get(WOOVI_SIGNATURE_HEADER),
+    env ?? {}
+  );
+  if (!signature.ok) {
+    if (signature.reason === 'no_public_key') {
+      console.error('Webhook Woovi: sem chave pública para conferir a assinatura.');
+      return textResponse('signature check unavailable', 503);
+    }
+    console.warn(`Webhook Woovi recusado: ${signature.reason}.`);
+    return textResponse('invalid signature', 401);
+  }
+
+  let payload: WooviWebhookPayload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return textResponse('OK', 200);
+  }
+
+  // Aviso de teste da Woovi e eventos que não são de cobrança.
+  if (!payload || !payload.charge) {
+    return textResponse('OK', 200);
+  }
+
+  const confirmation = await confirmWithWoovi(env, payload);
+  if (confirmation.kind === 'retry') {
+    console.error(`Webhook Woovi: não deu para confirmar agora (${confirmation.reason}).`);
+    return textResponse('try again later', 503);
+  }
+  if (confirmation.kind === 'ignore') {
+    console.warn(`Webhook Woovi ignorado: ${confirmation.reason}.`);
+    return textResponse('OK', 200);
+  }
+
+  const { charge, refs } = confirmation;
+  const claimed = payload.charge.status;
 
   try {
-    let payload: WooviWebhookPayload;
-    try {
-      payload = await context.request.json();
-    } catch (e) {
-      return new Response('OK', { status: 200, headers: corsHeaders });
-    }
-
-    // Validação básica
-    if (!payload || !payload.charge) {
-      return new Response('OK', { status: 200, headers: corsHeaders });
-    }
-
-    const { charge } = payload;
-    const paymentRefs = getCandidatePaymentRefs(payload);
-
-    if (!paymentRefs.length) {
-      console.warn('Webhook sem identificador de pagamento. Payload:', JSON.stringify(payload));
-      return new Response('OK', { status: 200, headers: corsHeaders });
-    }
-
-    console.log('Payload recebido:', JSON.stringify(payload));
-    console.log('Refs candidatas de pagamento:', paymentRefs.join(', '));
-
-    // ========== ATUALIZAR STATUS NO D1 ==========
-    try {
-      const isPaidStatus = ['COMPLETED', 'RECEIVED'].includes(charge.status);
-
-      // Se o status é COMPLETED, marcar como PAID
-      if (isPaidStatus) {
-        let matchedAny = false;
-
-        // Buscar registro na tabela registrations pelo payment_ref, tentando variações de referência.
-        const registration = await findRegistrationByPaymentRefs(context.env.DB, paymentRefs);
-
-        console.log('Resultado da query de busca:', registration);
-
-        if (registration) {
-          matchedAny = true;
-
-          // Gerar número de inscrição
-          const registrationNumber = await nextRegistrationNumber(context.env.DB, registration.id);
-
-          // Atualizar o registro como PAID com número de inscrição
-          const updateResult = await context.env.DB
-            .prepare(
-              "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ?"
-            )
-            .bind(Date.now(), registrationNumber, registration.id)
-            .run();
-
-          console.log('Resultado do update:', updateResult);
-          console.log(
-            `Registro marcado como PAID: ${registration.email} (número: ${registrationNumber})`
-          );
-
-          // Acabou de entrar uma vaga paga: se isso bateu o teto de algum pool,
-          // cancela os pendentes (e invalida os PIX deles) para impedir overflow.
-          await enforceCapacity(context.env);
-        }
-
-        const tshirtPurchase = await findTshirtPurchaseByPaymentRefs(context.env.DB, paymentRefs);
-        if (tshirtPurchase) {
-          matchedAny = true;
-          const nowIso = new Date().toISOString();
-
-          const updateResult = await context.env.DB
-            .prepare(
-              "UPDATE tshirt_purchase SET status = 'PAID', paid_at = ?, updated_at = ? WHERE id = ?"
-            )
-            .bind(nowIso, nowIso, tshirtPurchase.id)
-            .run();
-
-          console.log('Resultado do update da camiseta:', updateResult);
-          console.log(`Compra de camiseta marcada como PAID: ${tshirtPurchase.customer_name}`);
-        }
-
-        // Compra de fotos da galeria: marca como paga, define o prazo dos links
-        // e manda o e-mail de entrega.
-        const photoOrder = await findPhotoOrderByPaymentRefs(context.env.DB, paymentRefs);
-        if (photoOrder) {
-          matchedAny = true;
-          await confirmarPedidoDeFotos(context.env, photoOrder);
-          console.log(`Pedido de fotos confirmado: ${photoOrder.id} (${photoOrder.photo_count} foto(s))`);
-        }
-
-        // Pedido da Loja (migration 042): marca pago. O estoque já foi reservado
-        // quando o pedido nasceu.
-        const shopOrder = await findShopOrderByPaymentRefs(context.env.DB, paymentRefs);
-        if (shopOrder) {
-          matchedAny = true;
-          await markShopOrderPaid(context.env.DB, shopOrder);
-          console.log(`Pedido da loja pago: ${shopOrder.id}`);
-        }
-
-        // Pagamento da DIFERENÇA da troca geral -> pernoite: promove a inscrição (já PAGA)
-        // para pernoite. A inscrição em si continua PAID; só passa a dormir no mosteiro.
-        const upgrade = await findMonasteryUpgradeByPaymentRefs(context.env.DB, paymentRefs);
-        if (upgrade) {
-          matchedAny = true;
-          await promoteToMonastery(context.env.DB, upgrade.id);
-          console.log(`Pernoite confirmado (diferença paga): ${upgrade.email}`);
-          // Promoção ocupa uma cama paga: pode ter batido o teto do mosteiro.
-          await enforceCapacity(context.env);
-        }
-
-        if (!matchedAny) {
-          console.warn(`Nenhum registro encontrado para refs: ${paymentRefs.join(', ')}`);
-        }
-      } else if (charge.status === 'EXPIRED') {
-        let matchedAny = false;
-
-        const registration = await findRegistrationByPaymentRefs(context.env.DB, paymentRefs);
-
-        console.log('Resultado da query de busca (expirado):', registration);
-
-        if (registration) {
-          matchedAny = true;
-
-          const updateResult = await context.env.DB
-            .prepare("UPDATE registrations SET status = 'CANCELED' WHERE id = ?")
-            .bind(registration.id)
-            .run();
-
-          console.log('Resultado do update (expirado):', updateResult);
-          console.log(
-            `Registro marcado como CANCELED (expirado): ${registration.email}`
-          );
-        }
-
-        const tshirtPurchase = await findTshirtPurchaseByPaymentRefs(context.env.DB, paymentRefs);
-        if (tshirtPurchase) {
-          matchedAny = true;
-          const nowIso = new Date().toISOString();
-
-          const updateResult = await context.env.DB
-            .prepare("UPDATE tshirt_purchase SET status = 'CANCELED', updated_at = ? WHERE id = ?")
-            .bind(nowIso, tshirtPurchase.id)
-            .run();
-
-          console.log('Resultado do update da camiseta (expirado):', updateResult);
-          console.log(`Compra de camiseta marcada como CANCELED (expirada): ${tshirtPurchase.customer_name}`);
-        }
-
-        // Cobrança de fotos expirada: o carrinho não virou compra. O pedido vira
-        // CANCELED e as fotos continuam à venda para qualquer um.
-        const photoOrder = await findPhotoOrderByPaymentRefs(context.env.DB, paymentRefs);
-        if (photoOrder) {
-          matchedAny = true;
-          await context.env.DB
-            .prepare(
-              "UPDATE photo_order SET status = 'CANCELED', updated_at = ? WHERE id = ? AND status = 'PENDING'"
-            )
-            .bind(new Date().toISOString(), photoOrder.id)
-            .run();
-          console.log(`Pedido de fotos cancelado (expirado): ${photoOrder.id}`);
-        }
-
-        // PIX da Loja vencido: o pedido vira CANCELED e o estoque volta à
-        // prateleira (só se ainda estava PENDING).
-        const shopOrder = await findShopOrderByPaymentRefs(context.env.DB, paymentRefs);
-        if (shopOrder) {
-          matchedAny = true;
-          await cancelPendingOrder(context.env.DB, shopOrder.id);
-          console.log(`Pedido da loja cancelado (expirado): ${shopOrder.id}`);
-        }
-
-        // Cobrança de diferença (upgrade) expirada: a troca não se concretizou. A inscrição
-        // geral PAGA permanece como está; só removemos o vínculo da cobrança pendente.
-        for (const ref of paymentRefs) {
-          await clearMonasteryUpgradeRef(context.env.DB, ref);
-        }
-
-        if (!matchedAny) {
-          console.warn(`Nenhum registro encontrado para refs expiradas: ${paymentRefs.join(', ')}`);
-        }
+    if (PAID_STATUSES.includes(charge.status)) {
+      const expected = await expectedAmountCents(env.DB, refs);
+      if (expected !== null && typeof charge.value !== 'number') {
+        // Sem o valor na resposta não dá para comparar. O status e a conta já
+        // foram conferidos na Woovi, então o pagamento segue.
+        console.warn(`Webhook Woovi: a Woovi não informou o valor de ${refs.join(', ')}; conferência de valor pulada.`);
+      } else if (expected !== null && charge.value !== expected) {
+        console.error(
+          `Webhook Woovi: cobrança ${refs.join(', ')} paga com ${charge.value} centavos, esperado ${expected}. Nada alterado; conferir à mão.`
+        );
+        return textResponse('OK', 200);
       }
-    } catch (error) {
-      console.error('Erro ao atualizar pagamento:', error);
+      const matched = await applyPaid(env, refs);
+      if (!matched) console.warn(`Nenhum registro para a cobrança paga ${refs.join(', ')}.`);
+    } else if (charge.status === 'EXPIRED') {
+      const matched = await applyExpired(env, refs);
+      if (!matched) console.warn(`Nenhum registro para a cobrança vencida ${refs.join(', ')}.`);
+    } else {
+      console.warn(
+        `Webhook Woovi: aviso diz ${claimed}, mas a Woovi diz ${charge.status} para ${refs.join(', ')}. Nada alterado.`
+      );
     }
-
-    return new Response('OK', { status: 200, headers: corsHeaders });
   } catch (error) {
-    return new Response('OK', { status: 200, headers: corsHeaders });
+    console.error('Erro ao aplicar o webhook da Woovi:', error);
+    return textResponse('try again later', 500);
   }
+
+  return textResponse('OK', 200);
 };
 
 export const onRequestOptions = async () => {
