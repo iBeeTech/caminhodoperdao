@@ -64,9 +64,15 @@ interface Props {
   token: string;
   /** "Caminhada Quaresmal 2027" — vai no nome do arquivo baixado. */
   editionLabel: string;
+  /**
+   * QR de um dependente (migration 046), mostrado na conta de quem o
+   * inscreveu: o título e o arquivo levam o nome da pessoa, para não haver
+   * dúvida de qual print é de quem.
+   */
+  personName?: string;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
+const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
   const [dataUrl, setDataUrl] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState(false);
 
@@ -97,11 +103,16 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
     };
   }, [token]);
 
-  const fileName = `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
+  const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-");
+  const fileName = personName
+    ? `credenciamento-${slug(personName)}-${slug(editionLabel)}.png`
+    : `credenciamento-${slug(editionLabel)}.png`;
 
   return (
     <section style={styles.box} aria-label="QR code de credenciamento">
-      <h3 style={styles.title}>Seu QR code de credenciamento</h3>
+      <h3 style={styles.title}>
+        {personName ? `QR code de credenciamento de ${personName}` : "Seu QR code de credenciamento"}
+      </h3>
       <p style={styles.help}>
         Mostre este código para a equipe na chegada. Tire um print ou baixe a imagem: no local o
         sinal de celular pode ser fraco.
@@ -111,7 +122,11 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
         {dataUrl ? (
           <img
             src={dataUrl}
-            alt="QR code de credenciamento da sua inscrição"
+            alt={
+              personName
+                ? `QR code de credenciamento de ${personName}`
+                : "QR code de credenciamento da sua inscrição"
+            }
             style={styles.image}
           />
         ) : (
@@ -130,8 +145,9 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
       )}
 
       <p style={styles.help}>
-        Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um
-        novo.
+        {personName
+          ? `Este código é só de ${personName}: mande o print para a pessoa ou leve impresso. Se a vaga for transferida, ele deixa de valer.`
+          : "Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um novo."}
       </p>
     </section>
   );

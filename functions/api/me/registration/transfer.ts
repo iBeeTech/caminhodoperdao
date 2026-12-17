@@ -4,6 +4,7 @@ import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_utils/eventYear";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 import { newCheckinToken } from "../../../_utils/checkin";
+import { generateTransferCode } from "../../../_utils/transferCode";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -28,14 +29,7 @@ type Env = UserAuthEnv & EventWalkEnv;
  * não vale para ela.
  */
 
-/** Código curto, ditável por WhatsApp. Sem 0/O e 1/I, que se confundem. */
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const CODE_LENGTH = 8;
-
-function generateCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return Array.from(bytes, byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
-}
+const generateCode = generateTransferCode;
 
 interface TransferRow {
   id: string;
@@ -54,13 +48,23 @@ interface TransferRow {
   walk?: string | null;
 }
 
-/** A transferência viva da inscrição de quem está logado, se houver. */
+/**
+ * A transferência viva da inscrição de quem está logado, se houver.
+ *
+ * Só a da inscrição DELE: quem inscreve dependentes (migration 046) também
+ * aparece como `from_user_id` quando passa a vaga de um dependente adiante, e
+ * essa transferência é tratada em `api/me/dependentes/[id]/transferir.ts`.
+ */
 async function loadMyTransfer(env: Env, userId: string, edition: Edition) {
   return (
     (await env.DB.prepare(
       `SELECT t.* FROM registration_transfers t
         WHERE t.from_user_id = ?1 AND t.event_year = ?2 AND t.walk = ?3
           AND t.status IN ('PENDENTE','LIBERADA')
+          AND NOT EXISTS (
+            SELECT 1 FROM registrations r
+             WHERE r.id = t.registration_id AND r.registered_by_user_id = ?1
+          )
         ORDER BY t.created_at DESC LIMIT 1`
     )
       .bind(userId, edition.year, edition.walk)
@@ -285,7 +289,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
              group_invited_at = NULL, monastery_info_sent_at = NULL,
              -- QR novo (Planning.md, bloco 4): o código de quem cedeu pode já
              -- estar circulando no WhatsApp e não pode continuar valendo.
-             checkin_token = ?22
+             checkin_token = ?22,
+             -- Vaga de um dependente (migration 046) passa a ser de quem
+             -- recebeu: some da lista de quem a tinha inscrito.
+             registered_by_user_id = NULL, dependent_id = NULL
            WHERE id = ?1`
         ).bind(
           transfer.registration_id,

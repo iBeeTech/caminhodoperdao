@@ -368,7 +368,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
            status = 'PENDING', user_id = ?2, email = ?3, name = ?4,
            sleep_at_monastery = ?5, companion_name = ?6,
            terms_accepted_at = ?7, invite_code = COALESCE(?8, invite_code),
-           paid_at = NULL
+           paid_at = NULL,
+           -- Linha que já foi de um dependente (migration 046): agora é da
+           -- própria pessoa e sai da lista de quem a tinha inscrito.
+           registered_by_user_id = NULL, dependent_id = NULL
          WHERE id = ?1`
       )
         .bind(

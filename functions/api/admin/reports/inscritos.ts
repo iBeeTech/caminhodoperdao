@@ -31,6 +31,8 @@ interface InscritoRow {
   has_dietary_restriction: number;
   dietary_restriction_details: string | null;
   amount_cents: number | null;
+  /** Conta que inscreveu, quando é inscrição de dependente (migration 046). */
+  registered_by_name: string | null;
 }
 
 // Cores reaproveitadas dos relatórios (hex RRGGBB).
@@ -90,7 +92,8 @@ export const onRequestGet: PagesFunction<InscritosEnv> = async context => {
       r.allergy_medication_details,
       r.has_dietary_restriction,
       r.dietary_restriction_details,
-      p.amount_cents AS amount_cents
+      p.amount_cents AS amount_cents,
+      (SELECT u.name FROM users u WHERE u.id = r.registered_by_user_id) AS registered_by_name
     FROM registrations r
     LEFT JOIN payments p ON p.correlation_id = r.payment_ref
     WHERE ${conditions.join(" AND ")}
@@ -146,6 +149,7 @@ function buildInscritosSheet(
     "STAFF",
     "NOME",
     "EMAIL",
+    "INSCRITO POR",
     "CPF",
     "SEXO",
     "DATA DE NASCIMENTO",
@@ -178,6 +182,8 @@ function buildInscritosSheet(
       },
       row.name || "",
       row.email || "",
+      // Dependente: o e-mail acima é o de quem inscreveu, e este é o nome.
+      row.registered_by_name ?? "",
       row.cpfDecrypted || "",
       formatGender(row.gender),
       formatDateOfBirth(row.date_of_birth),

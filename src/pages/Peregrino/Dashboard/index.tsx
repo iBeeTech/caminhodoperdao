@@ -7,6 +7,7 @@ import YearPicker from "../components/YearPicker";
 import ProfileForm from "../components/ProfileForm";
 import YearMedalsGroup from "../components/YearMedalsGroup";
 import InscricaoCard from "../components/InscricaoCard";
+import DependentesCard from "../components/DependentesCard";
 import { dashboardStyles as s } from "./dashboard.styles";
 import { EDITION_THEMES, NEXT_EDITION } from "../../../data/editions";
 import {
@@ -331,6 +332,10 @@ const PeregrinoDashboard: React.FC = () => {
             }
             onSessionExpired={() => navigate("/entrar", { replace: true })}
           />
+
+          {/* Logo depois da própria inscrição: quem inscreve a mãe ou os avós
+              procura aqui, perto da inscrição, e não no perfil. */}
+          <DependentesCard onSessionExpired={() => navigate("/entrar", { replace: true })} />
 
           {EDITION_THEMES[me.currentYear] && (
             <div style={s.themeCallout}>

@@ -496,3 +496,9 @@ export function fetchMapConsent(): Promise<MapConsent> {
 export function saveMapConsent(showOnMap: boolean): Promise<MapConsent> {
   return request<MapConsent>("/api/me/mapa", { method: "PUT", body: JSON.stringify({ showOnMap }) });
 }
+
+/**
+ * O mesmo `request` (token, 401/403 → sessão expirada, erro da API → Error),
+ * para os módulos irmãos — ex.: `dependentesApi.ts` — não reimplementarem.
+ */
+export const authorizedRequest = request;
