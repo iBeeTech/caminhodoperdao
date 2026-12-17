@@ -452,6 +452,10 @@ function makeEnv(overrides: Record<string, any> = {}) {
     WOOVI_APP_ID: "test-app-id",
     CPF_ENCRYPTION_KEY: CPF_KEY,
     CPF_ENCRYPTION_IV: CPF_IV,
+    // Inscrição aberta: desde 17/12/2026 o fluxo público respeita a janela
+    // (REGISTRATION_OPEN_AT / REGISTRATION_CLOSE_AT). Os testes de lotação e
+    // de valor não são sobre a data.
+    REGISTRATION_OPEN_AT: "2020-01-01T00:00:00-03:00",
     ...overrides,
   };
 }

@@ -49,7 +49,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       edition,
     });
 
-    return json(result.charge ? 200 : 502, {
+    // 200 mesmo sem cobrança: a tela lê `paymentError` para dizer o motivo
+    // certo ("pagamento ainda não liberado"). Um 5xx viraria erro genérico.
+    return json(200, {
       payment: chargeView(result.charge),
       paymentError: result.paymentError,
     });

@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { json, badRequest, notFound, serverError } from "../../_utils/responses";
+import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
 import { parseRegistrationCostCents } from "../../_utils/payment";
 import { encryptCpf } from "../../_utils/cpfCrypto";
 import { canonicalizeCpf, isValidCpf } from "../../_utils/cpfValidation";
@@ -7,7 +8,7 @@ import { deleteWooviCharge } from "../../_utils/woovi";
 import { getByCpfEncrypted } from "../../_utils/registrations";
 import { createRefundRequest, normalizePixKey } from "../../_utils/refunds";
 
-interface Env {
+interface Env extends EventWalkEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
   REGISTRATION_COST?: string;
@@ -49,7 +50,7 @@ export async function handleCancelRegistration(env: Env, body: unknown): Promise
     return serverError("cpf_encryption_failed");
   }
 
-  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted);
+  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (!registration) {
     return notFound("registration_not_found");
   }
