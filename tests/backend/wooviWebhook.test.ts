@@ -1,0 +1,451 @@
+/// <reference types="@cloudflare/workers-types" />
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+
+// Só a rede da Woovi e a varredura de lotação são trocadas por dublês.
+// A assinatura RSA é conferida de verdade, com um par de chaves gerado aqui.
+vi.mock("../../functions/_utils/woovi", () => ({
+  getWooviCharge: vi.fn(),
+}));
+vi.mock("../../functions/_utils/enforceCapacity", () => ({
+  enforceCapacity: vi.fn(async () => undefined),
+}));
+
+import { onRequestPost as webhookPost } from "../../functions/api/webhooks";
+import { getWooviCharge } from "../../functions/_utils/woovi";
+import { enforceCapacity } from "../../functions/_utils/enforceCapacity";
+import {
+  getWooviPublicKeys,
+  publicKeyToDer,
+  resetWooviKeyCache,
+  verifyWooviSignature,
+  WOOVI_PUBLIC_KEYS_URL,
+} from "../../functions/_utils/wooviWebhookAuth";
+
+const getCharge = getWooviCharge as unknown as ReturnType<typeof vi.fn>;
+const capacity = enforceCapacity as unknown as ReturnType<typeof vi.fn>;
+
+// ---------- chaves ----------
+
+function toBase64(bytes: ArrayBuffer): string {
+  return Buffer.from(new Uint8Array(bytes)).toString("base64");
+}
+
+async function makeKeyPair() {
+  const pair = (await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"]
+  )) as CryptoKeyPair;
+  const spki = (await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer;
+  const body = toBase64(spki).match(/.{1,64}/g)!.join("\n");
+  const pem = `-----BEGIN PUBLIC KEY-----\n${body}\n-----END PUBLIC KEY-----\n`;
+  return { privateKey: pair.privateKey, pem };
+}
+
+async function sign(privateKey: CryptoKey, body: string): Promise<string> {
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(body));
+  return toBase64(sig as ArrayBuffer);
+}
+
+let woovi: { privateKey: CryptoKey; pem: string };
+let intruso: { privateKey: CryptoKey; pem: string };
+
+beforeAll(async () => {
+  woovi = await makeKeyPair();
+  intruso = await makeKeyPair();
+});
+
+// ---------- D1 de mentira ----------
+
+interface Reg {
+  id: string;
+  email: string;
+  name: string;
+  status: "PENDING" | "PAID" | "CANCELED";
+  payment_ref: string;
+  registration_number: string | null;
+  paid_at: number | null;
+}
+
+class FakeD1 {
+  registrations: Reg[] = [];
+  payments: Array<{ correlation_id: string; provider_charge_id: string; amount_cents: number }> = [];
+
+  prepare(query: string) {
+    const db = this;
+    return {
+      args: [] as any[],
+      bind(...args: any[]) {
+        this.args = args;
+        return this;
+      },
+      async first() {
+        return db.select(query, this.args);
+      },
+      async run() {
+        return db.exec(query, this.args);
+      },
+    } as any;
+  }
+
+  private select(q: string, a: any[]) {
+    if (q.includes("FROM registrations WHERE payment_ref = ?")) {
+      return this.registrations.find((r) => r.payment_ref === a[0]) ?? null;
+    }
+    if (q.startsWith("SELECT amount_cents FROM payments")) {
+      return (
+        this.payments.find((p) => p.correlation_id === a[0] || p.provider_charge_id === a[0]) ?? null
+      );
+    }
+    if (q.includes("FROM shop_order")) throw new Error("no such table: shop_order");
+    if (q.startsWith("SELECT event_year, walk FROM registrations")) {
+      return { event_year: 2027, walk: "quaresma" };
+    }
+    if (q.includes("registration_number IS NOT NULL")) {
+      return {
+        count: this.registrations.filter((r) => r.status === "PAID" && r.registration_number).length,
+      };
+    }
+    return null;
+  }
+
+  private exec(q: string, a: any[]) {
+    if (q.includes("SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ?")) {
+      const [paidAt, number, id] = a;
+      const row = this.registrations.find((r) => r.id === id && r.registration_number === null);
+      if (!row) return { meta: { changes: 0 } };
+      row.status = "PAID";
+      row.paid_at = row.paid_at ?? paidAt;
+      row.registration_number = number;
+      return { meta: { changes: 1 } };
+    }
+    if (q.includes("UPDATE registrations SET status = 'CANCELED' WHERE id = ? AND status = 'PENDING'")) {
+      const row = this.registrations.find((r) => r.id === a[0] && r.status === "PENDING");
+      if (!row) return { meta: { changes: 0 } };
+      row.status = "CANCELED";
+      return { meta: { changes: 1 } };
+    }
+    return { meta: { changes: 0 } };
+  }
+}
+
+function reg(id: string, ref: string, extra: Partial<Reg> = {}): Reg {
+  return {
+    id,
+    email: `${id}@exemplo.com`,
+    name: id,
+    status: "PENDING",
+    payment_ref: ref,
+    registration_number: null,
+    paid_at: null,
+    ...extra,
+  };
+}
+
+function makeEnv(extra: Record<string, any> = {}) {
+  return {
+    DB: new FakeD1(),
+    WOOVI_APP_ID: "app-id-de-teste",
+    WOOVI_WEBHOOK_PUBLIC_KEY: woovi.pem,
+    ...extra,
+  };
+}
+
+function body(status: string, ref: string, extra: Record<string, any> = {}) {
+  return JSON.stringify({
+    event: status === "EXPIRED" ? "OPENPIX:CHARGE_EXPIRED" : "OPENPIX:CHARGE_COMPLETED",
+    charge: { status, correlationID: ref, transactionID: ref, value: 5000, ...extra },
+  });
+}
+
+function request(raw: string, signature?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (signature !== undefined) headers["x-webhook-signature"] = signature;
+  return new Request("https://caminhodoperdao.com.br/api/webhooks", {
+    method: "POST",
+    headers,
+    body: raw,
+  });
+}
+
+async function send(env: any, raw: string, signer: CryptoKey | null = woovi.privateKey) {
+  const signature = signer ? await sign(signer, raw) : undefined;
+  return webhookPost({ request: request(raw, signature), env });
+}
+
+function wooviSays(status: string, ref: string, value = 5000) {
+  getCharge.mockResolvedValue({
+    found: true,
+    charge: { status, correlationID: ref, transactionID: ref, value },
+  });
+}
+
+beforeEach(() => {
+  getCharge.mockReset();
+  capacity.mockClear();
+  resetWooviKeyCache();
+});
+
+// ---------- assinatura ----------
+
+describe("webhook da Woovi: assinatura", () => {
+  it("recusa aviso sem assinatura e não consulta a Woovi", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    const res = await send(env, body("COMPLETED", "REF-A"), null);
+    expect(res.status).toBe(401);
+    expect(getCharge).not.toHaveBeenCalled();
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("recusa aviso assinado por outra chave", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    const res = await send(env, body("COMPLETED", "REF-A"), intruso.privateKey);
+    expect(res.status).toBe(401);
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("recusa corpo alterado depois de assinado", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    const assinado = body("COMPLETED", "OUTRA-REF");
+    const signature = await sign(woovi.privateKey, assinado);
+    const res = await webhookPost({ request: request(body("COMPLETED", "REF-A"), signature), env });
+    expect(res.status).toBe(401);
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("recusa assinatura que não é base64", async () => {
+    const env = makeEnv();
+    const res = await webhookPost({ request: request(body("COMPLETED", "REF-A"), "%%%"), env });
+    expect(res.status).toBe(401);
+  });
+
+  it("aceita o aviso de teste da Woovi (sem cobrança) quando assinado", async () => {
+    const env = makeEnv();
+    const res = await send(env, JSON.stringify({ evento: "teste_webhook" }));
+    expect(res.status).toBe(200);
+    expect(getCharge).not.toHaveBeenCalled();
+  });
+
+  it("responde 503 quando não há chave pública para conferir (a Woovi tenta de novo)", async () => {
+    const env = makeEnv({ WOOVI_WEBHOOK_PUBLIC_KEY: undefined });
+    const falha = vi.fn(async () => {
+      throw new Error("sem rede");
+    });
+    vi.stubGlobal("fetch", falha);
+    try {
+      const res = await send(env, body("COMPLETED", "REF-A"));
+      expect(res.status).toBe(503);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('modo "log" deixa passar sem assinatura, mas ainda confirma na Woovi', async () => {
+    const env = makeEnv({ WOOVI_WEBHOOK_SIGNATURE: "log" });
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    wooviSays("ACTIVE", "REF-A");
+    const res = await send(env, body("COMPLETED", "REF-A"), null);
+    expect(res.status).toBe(200);
+    expect(getCharge).toHaveBeenCalledWith("app-id-de-teste", "REF-A");
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+});
+
+// ---------- confirmação na API e idempotência ----------
+
+describe("webhook da Woovi: confirmação e idempotência", () => {
+  it("marca como paga e numera quando a Woovi confirma", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    wooviSays("COMPLETED", "REF-A");
+
+    const res = await send(env, body("COMPLETED", "REF-A"));
+
+    expect(res.status).toBe(200);
+    expect(env.DB.registrations[0].status).toBe("PAID");
+    expect(env.DB.registrations[0].registration_number).toBe("001-2027-Q");
+    expect(capacity).toHaveBeenCalledTimes(1);
+  });
+
+  it("aviso repetido não muda o número nem reconta vagas", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"), reg("bia", "REF-B"));
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+    await send(env, body("COMPLETED", "REF-A"));
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].registration_number).toBe("001-2027-Q");
+    expect(capacity).toHaveBeenCalledTimes(1);
+
+    wooviSays("COMPLETED", "REF-B");
+    await send(env, body("COMPLETED", "REF-B"));
+    expect(env.DB.registrations[1].registration_number).toBe("002-2027-Q");
+  });
+
+  it("numera inscrição que a consulta de status já tinha marcado como PAID sem número", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A", { status: "PAID", paid_at: 123 }));
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].registration_number).toBe("001-2027-Q");
+    expect(env.DB.registrations[0].paid_at).toBe(123);
+  });
+
+  it("não marca nada quando o aviso diz pago mas a Woovi diz que não", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    wooviSays("ACTIVE", "REF-A");
+
+    const res = await send(env, body("COMPLETED", "REF-A"));
+
+    expect(res.status).toBe(200);
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("ignora cobrança que não existe na nossa conta Woovi", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    getCharge.mockResolvedValue({ found: false });
+
+    const res = await send(env, body("COMPLETED", "REF-A"));
+
+    expect(res.status).toBe(200);
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("usa as referências que a Woovi devolve, não as do corpo do aviso", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"), reg("bia", "REF-B"));
+    // Corpo aponta a cobrança REF-A, mas pendura o transactionID da Bia.
+    // A Woovi só conhece REF-A, então só a Ana pode ser afetada.
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A", { transactionID: "REF-B" }));
+
+    expect(getCharge).toHaveBeenCalledWith("app-id-de-teste", "REF-A");
+    expect(env.DB.registrations.find((r) => r.id === "bia")!.status).toBe("PENDING");
+    expect(env.DB.registrations.find((r) => r.id === "ana")!.status).toBe("PAID");
+  });
+
+  it("responde 503 e não altera nada quando a Woovi está fora do ar", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    getCharge.mockRejectedValue(new Error("Woovi API error: 502"));
+
+    const res = await send(env, body("COMPLETED", "REF-A"));
+
+    expect(res.status).toBe(503);
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("responde 503 sem WOOVI_APP_ID (não tem como confirmar)", async () => {
+    const env = makeEnv({ WOOVI_APP_ID: undefined });
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    const res = await send(env, body("COMPLETED", "REF-A"));
+    expect(res.status).toBe(503);
+    expect(getCharge).not.toHaveBeenCalled();
+  });
+
+  it("não marca como paga quando o valor pago difere do valor da cobrança", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    env.DB.payments.push({ correlation_id: "REF-A", provider_charge_id: "REF-A", amount_cents: 15000 });
+    wooviSays("COMPLETED", "REF-A", 100);
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].status).toBe("PENDING");
+  });
+
+  it("marca como paga quando o valor bate com o registrado", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    env.DB.payments.push({ correlation_id: "REF-A", provider_charge_id: "REF-A", amount_cents: 15000 });
+    wooviSays("COMPLETED", "REF-A", 15000);
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].status).toBe("PAID");
+  });
+
+  it("vencimento cancela inscrição pendente, mas nunca uma já paga", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(
+      reg("ana", "REF-A"),
+      reg("bia", "REF-B", { status: "PAID", registration_number: "001-2027-Q" })
+    );
+
+    wooviSays("EXPIRED", "REF-A");
+    await send(env, body("EXPIRED", "REF-A"));
+    wooviSays("EXPIRED", "REF-B");
+    await send(env, body("EXPIRED", "REF-B"));
+
+    expect(env.DB.registrations[0].status).toBe("CANCELED");
+    expect(env.DB.registrations[1].status).toBe("PAID");
+  });
+});
+
+// ---------- chaves públicas ----------
+
+describe("chaves públicas da Woovi", () => {
+  it("aceita a chave como PEM em base64, como aparece na documentação", () => {
+    const base64DoPem = Buffer.from(woovi.pem).toString("base64");
+    expect(publicKeyToDer(base64DoPem)).toEqual(publicKeyToDer(woovi.pem));
+    expect(publicKeyToDer(woovi.pem)!.length).toBeGreaterThan(200);
+  });
+
+  it("busca a lista no endpoint público e aceita qualquer chave dela (troca de chave)", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      expect(url).toBe(WOOVI_PUBLIC_KEYS_URL);
+      return new Response(
+        JSON.stringify({
+          public_keys: [
+            { key: intruso.pem, key_identifier: "nova", is_current: true },
+            { key: woovi.pem, key_identifier: "antiga", is_current: false },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+    const raw = body("COMPLETED", "REF-A");
+    const check = await verifyWooviSignature(raw, await sign(woovi.privateKey, raw), {}, fetchImpl as any);
+    expect(check.ok).toBe(true);
+  });
+
+  it("guarda as chaves por uma hora e usa o cache se a busca falhar depois", async () => {
+    let chamadas = 0;
+    const fetchImpl = vi.fn(async () => {
+      chamadas += 1;
+      if (chamadas > 1) throw new Error("fora do ar");
+      return new Response(JSON.stringify({ public_keys: [{ key: woovi.pem }] }), { status: 200 });
+    });
+
+    const t0 = 1_000_000;
+    expect(await getWooviPublicKeys({}, fetchImpl as any, t0)).toEqual([woovi.pem]);
+    expect(await getWooviPublicKeys({}, fetchImpl as any, t0 + 10 * 60 * 1000)).toEqual([woovi.pem]);
+    expect(chamadas).toBe(1);
+    // Passou uma hora: tenta de novo, falha, e segue com o que tinha.
+    expect(await getWooviPublicKeys({}, fetchImpl as any, t0 + 61 * 60 * 1000)).toEqual([woovi.pem]);
+    expect(chamadas).toBe(2);
+  });
+
+  it("com a env WOOVI_WEBHOOK_PUBLIC_KEY não busca nada na rede", async () => {
+    const fetchImpl = vi.fn();
+    expect(await getWooviPublicKeys({ WOOVI_WEBHOOK_PUBLIC_KEY: woovi.pem }, fetchImpl as any)).toEqual([
+      woovi.pem,
+    ]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
