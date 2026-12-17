@@ -29,6 +29,11 @@ const WA_NUMBER = "5516982221415";
  * saiu do ar. Prazo do PIX, datas e vagas vêm de `/api/registration/info`, que
  * já reflete o `/admin/caminhadas`; sem resposta, o item das datas some e o
  * prazo fica no padrão de 24h.
+ *
+ * Revisto de novo em 17/12/2026, depois dos dependentes (migration 046): uma
+ * conta inscreve outras pessoas, cada uma com o seu PIX, e o QR do
+ * credenciamento fica em /meu-qr. O site não manda e-mail de comprovante: a
+ * confirmação aparece em Meu Caminho.
  */
 
 const ITEM_KEYS = [
@@ -37,6 +42,7 @@ const ITEM_KEYS = [
   "registrationWindow",
   "paymentDeadline",
   "paymentReceipt",
+  "checkinQr",
   "shop",
   "shopCancel",
   "registrationCancel",
