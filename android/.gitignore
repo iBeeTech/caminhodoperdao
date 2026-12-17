@@ -1,0 +1,20 @@
+# Chave de assinatura: NUNCA no repositório (ele é público).
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Saídas do build
+*.aab
+*.apk
+*.idsig
+build/
+app/build/
+.gradle/
+local.properties
+.idea/
+*.iml
+
+# Conta de serviço da Play, se um dia usar o bubblewrap para publicar
+*.json.key
+service-account*.json

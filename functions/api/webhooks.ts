@@ -15,6 +15,11 @@ import {
   promoteToMonastery,
   clearMonasteryUpgradeRef,
 } from '../_utils/registrations';
+import {
+  cancelPendingOrder,
+  findShopOrderByPaymentRefs,
+  markShopOrderPaid,
+} from '../_utils/shop';
 
 interface RegistrationMatch {
   id: string;
@@ -239,6 +244,17 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
     await confirmarPedidoDeFotos(env, photoOrder);
   }
 
+  // Pedido da Loja (migration 042). markShopOrderPaid só age se o pedido ainda
+  // não está pago, e mexe no estoque na mesma transação (aviso repetido não
+  // desconta duas vezes). O estoque já foi reservado quando o pedido nasceu.
+  const shopOrder = await findShopOrderByPaymentRefs(db, refs);
+  if (shopOrder) {
+    matchedAny = true;
+    if (await markShopOrderPaid(db, shopOrder)) {
+      console.log(`Pedido da loja pago: ${shopOrder.id}`);
+    }
+  }
+
   // Diferença da troca geral -> pernoite. promoteToMonastery limpa a
   // referência, então um aviso repetido não acha mais nada aqui.
   const upgrade = await findMonasteryUpgradeByPaymentRefs(db, refs);
@@ -292,6 +308,15 @@ async function applyExpired(env: any, refs: string[]): Promise<boolean> {
       )
       .bind(new Date().toISOString(), photoOrder.id)
       .run();
+  }
+
+  // PIX da Loja vencido: cancela e devolve o estoque, só se ainda PENDING.
+  const shopOrder = await findShopOrderByPaymentRefs(db, refs);
+  if (shopOrder) {
+    matchedAny = true;
+    if (await cancelPendingOrder(db, shopOrder.id)) {
+      console.log(`Pedido da loja cancelado (expirado): ${shopOrder.id}`);
+    }
   }
 
   // Diferença (upgrade) vencida: a inscrição PAGA fica como está; só some o vínculo.
