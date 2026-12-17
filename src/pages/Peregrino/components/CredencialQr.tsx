@@ -95,8 +95,14 @@ interface Props {
  * Desenha o QR do token e devolve a imagem (data URL). Usado aqui e na página
  * /meu-qr, para o código ser igual nos dois lugares.
  */
+const drawn = new Map<string, Promise<string>>();
+
 export function drawCheckinQr(token: string): Promise<string> {
-  return import("qrcode").then((mod) => {
+  // O mesmo token desenhado uma vez só: a página /meu-qr desenha o da tela e
+  // grava a cópia de cada pessoa, e o celular simples não precisa repetir.
+  const cached = drawn.get(token);
+  if (cached) return cached;
+  const promise = import("qrcode").then((mod) => {
     const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
     // Correção M (15%): aguenta tela trincada e reflexo sem deixar o
     // código denso demais para câmera de celular simples.
@@ -107,6 +113,9 @@ export function drawCheckinQr(token: string): Promise<string> {
       color: { dark: "#000000", light: "#ffffff" },
     });
   });
+  drawn.set(token, promise);
+  promise.catch(() => drawn.delete(token));
+  return promise;
 }
 
 /** O QR do token desenhado como imagem (data URL), para mostrar na tela. */

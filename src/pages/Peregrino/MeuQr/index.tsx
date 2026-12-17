@@ -11,8 +11,8 @@ import {
   fetchMe,
   fetchMyRegistration,
 } from "../api";
-import { fetchDependents } from "../dependentesApi";
-import { peopleFrom } from "../../../utils/checkin/qrPeople";
+import { MyDependents, fetchDependents } from "../dependentesApi";
+import { dependentQrs, peopleFrom } from "../../../utils/checkin/qrPeople";
 import {
   OWNER_PERSON,
   SavedQr,
@@ -222,6 +222,12 @@ type View =
       /** Titular primeiro, depois os dependentes. Nunca vazio. */
       people: SavedQr[];
       copy: CopyReason | null;
+      /** A lista de dependentes ainda não respondeu. */
+      depsPending?: boolean;
+      /** Dependentes mostrados pela cópia guardada (a lista deles falhou). */
+      stale?: string[];
+      /** O titular não tem QR agora: por quê, acima dos QRs dos dependentes. */
+      ownerNote?: { title: string; action?: { to: string; label: string } };
     }
   | {
       kind: "message";
@@ -308,7 +314,7 @@ const MeuQr: React.FC = () => {
     const saved = readMyQrs();
     const owner = emailFromUserToken(getUserToken());
     return saved.length && owner && saved[0].email === owner
-      ? { kind: "qr", people: saved, copy: null }
+      ? { kind: "qr", people: saved, copy: null, depsPending: true }
       : { kind: "loading" };
   });
 
@@ -333,18 +339,12 @@ const MeuQr: React.FC = () => {
         current.kind === "qr" && current.copy === null ? { ...current, copy: "offline" } : current
       );
     }, SLOW_NETWORK_MS);
+    // A lista de dependentes vem à parte: o QR do titular não espera por ela
+    // no sinal fraco, e se só ela falhar o QR do titular aparece igual.
+    const depsPromise: Promise<MyDependents | null> = fetchDependents().catch(() => null);
     (async () => {
       try {
-        const [me, data, deps] = await Promise.all([
-          fetchMe(),
-          fetchMyRegistration(),
-          // A lista de dependentes é um extra: se só ela falhar, o QR do
-          // titular aparece do mesmo jeito (sessão vencida continua valendo).
-          fetchDependents().catch((error: unknown) => {
-            if (error instanceof SessionExpiredError) throw error;
-            return null;
-          }),
-        ]);
+        const [me, data] = await Promise.all([fetchMe(), fetchMyRegistration()]);
         clearTimeout(slow);
         if (!alive) return;
         const owner = viewFor(me, data);
@@ -353,18 +353,44 @@ const MeuQr: React.FC = () => {
         // não pode continuar aparecendo sem sinal. Com QR, a cópia é gravada
         // quando a imagem fica pronta (efeito abaixo).
         if (owner.kind === "message" && !owner.keepCopy) forgetMyQr(OWNER_PERSON);
-        const people = peopleFrom({
-          ownerQr: owner.kind === "qr" ? owner.qr : null,
-          keepSavedOwner: owner.kind === "message" && Boolean(owner.keepCopy),
-          ownerEmail: email,
-          deps,
-          saved: mine,
-        });
+
+        const show = (deps: MyDependents | null, depsPending: boolean) => {
+          const people = peopleFrom({
+            ownerQr: owner.kind === "qr" ? owner.qr : null,
+            keepSavedOwner: owner.kind === "message" && Boolean(owner.keepCopy),
+            ownerEmail: email,
+            deps,
+            saved: mine,
+          });
+          if (!people.length) {
+            // Ninguém com QR: a mensagem do titular — depois de saber dos dependentes.
+            if (owner.kind === "message") setView(depsPending ? { kind: "loading" } : owner);
+            return;
+          }
+          setView({
+            kind: "qr",
+            people,
+            copy: null,
+            depsPending,
+            stale: deps ? [] : people.filter((q) => q.personId !== OWNER_PERSON).map((q) => q.personId),
+            ownerNote:
+              // Só para quem tem inscrição (pendente, cancelada): quem só
+              // inscreveu os pais não precisa de aviso sobre a própria.
+              owner.kind === "message" &&
+              data.registration !== null &&
+              !people.some((q) => q.personId === OWNER_PERSON)
+                ? { title: owner.title, action: owner.action }
+                : undefined,
+          });
+        };
+
+        show(null, true);
+        const deps = await depsPromise;
+        if (!alive) return;
         if (deps) {
-          keepOnlyDependents(new Set(people.filter((q) => q.personId !== OWNER_PERSON).map((q) => q.personId)));
+          keepOnlyDependents(new Set(dependentQrs(email, deps).map((q) => q.personId)));
         }
-        if (people.length) setView({ kind: "qr", people, copy: null });
-        else setView(owner.kind === "qr" ? { kind: "qr", people: [owner.qr], copy: null } : owner);
+        show(deps, false);
       } catch (error) {
         clearTimeout(slow);
         if (!alive) return;
@@ -385,7 +411,16 @@ const MeuQr: React.FC = () => {
 
   const people = view.kind === "qr" ? view.people : [];
   const wanted = params.get("pessoa") ?? OWNER_PERSON;
-  const qr = people.find((q) => q.personId === wanted) ?? people[0] ?? null;
+  // Link para o QR de um dependente que não está na lista (nunca foi guardado
+  // neste celular, ou a inscrição dele não está paga): NÃO cai no QR de outra
+  // pessoa — na fila, o QR errado credencia a pessoa errada.
+  const missing = wanted !== OWNER_PERSON && !people.some((q) => q.personId === wanted);
+  const qr = missing ? null : people.find((q) => q.personId === wanted) ?? people[0] ?? null;
+  const depsPending = view.kind === "qr" && Boolean(view.depsPending) && view.copy === null;
+  const staleCopy =
+    view.kind === "qr" &&
+    qr !== null &&
+    (view.copy === "offline" || (!depsPending && Boolean(view.stale?.includes(qr.personId))));
   const isOwner = qr?.personId === OWNER_PERSON;
   const hideNames = view.kind === "qr" && view.copy === "session";
   const choose = (personId: string) =>
@@ -422,6 +457,35 @@ const MeuQr: React.FC = () => {
   const sameEdition = walkInfo?.next?.year === qr?.eventYear;
   const poster = walkKey ? POSTERS[walkKey] : undefined;
   const editionLabel = qr ? `${qr.walkLabel} ${qr.eventYear}` : "";
+
+  const picker = (
+    <>
+      <p style={s.pickerHint}>De quem é o QR?</p>
+      <div role="group" aria-label="Escolha a pessoa" style={s.picker}>
+        {people.map((person, index) => {
+          const on = person === qr;
+          const label = hideNames
+            ? `QR ${index + 1}`
+            : person.personId === OWNER_PERSON
+              ? `${firstName(person.name)} (você)`
+              : firstName(person.name);
+          return (
+            <button
+              key={person.personId}
+              type="button"
+              aria-pressed={on}
+              title={hideNames ? undefined : person.name}
+              style={on ? s.chipOn : s.chip}
+              onClick={() => choose(person.personId)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+  const ownerNote = view.kind === "qr" && !hideNames ? view.ownerNote : undefined;
 
   return (
     <>
@@ -463,36 +527,40 @@ const MeuQr: React.FC = () => {
             </div>
           )}
 
-          {view.kind === "qr" && qr && (
+          {ownerNote && (
+            <div style={{ ...s.offline, background: c.surface, borderColor: c.border, color: c.text }}>
+              <strong>{ownerNote.title}.</strong>{" "}
+              {ownerNote.action && (
+                <Link to={ownerNote.action.to} style={s.link}>
+                  {ownerNote.action.label}
+                </Link>
+              )}
+            </div>
+          )}
+
+          {view.kind === "qr" && missing && (
             <div style={s.card}>
-              {people.length > 1 && (
+              {depsPending ? (
+                <p style={s.messageText} role="status">
+                  Carregando o QR code…
+                </p>
+              ) : (
                 <>
-                  <p style={s.pickerHint}>De quem é o QR?</p>
-                  <div role="group" aria-label="Escolha a pessoa" style={s.picker}>
-                    {people.map((person, index) => {
-                      const on = person === qr;
-                      const label = hideNames
-                        ? `QR ${index + 1}`
-                        : person.personId === OWNER_PERSON
-                          ? `${firstName(person.name)} (você)`
-                          : firstName(person.name);
-                      return (
-                        <button
-                          key={person.personId}
-                          type="button"
-                          aria-pressed={on}
-                          title={hideNames ? undefined : person.name}
-                          style={on ? s.chipOn : s.chip}
-                          onClick={() => choose(person.personId)}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p style={s.messageTitle}>O QR desta pessoa não está disponível</p>
+                  <p style={{ ...s.messageText, marginBottom: people.length ? 16 : 0 }}>
+                    Ou a inscrição dela não está paga agora, ou este QR ainda não foi aberto neste
+                    celular com internet. Confira no Meu Caminho.
+                  </p>
+                  {people.length > 0 && picker}
                 </>
               )}
-              {view.copy === "offline" && (
+            </div>
+          )}
+
+          {view.kind === "qr" && qr && (
+            <div style={s.card}>
+              {people.length > 1 && picker}
+              {staleCopy && (
                 <p style={s.offline} role="status">
                   Sem resposta da internet: este é o QR guardado neste celular em{" "}
                   {new Date(qr.savedAt).toLocaleDateString("pt-BR")}. Ele continua valendo, a não ser
