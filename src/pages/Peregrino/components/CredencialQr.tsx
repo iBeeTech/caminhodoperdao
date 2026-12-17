@@ -1,6 +1,7 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
 import { checkinQrUrl } from "../../../utils/checkin/qrToken";
+import { SavedQr, rememberQrOffline } from "../../../utils/checkin/myQrCache";
 
 /**
  * QR code de credenciamento do peregrino (Planning.md, bloco 4).
@@ -47,6 +48,17 @@ const styles: Record<string, React.CSSProperties> = {
     color: c.muted,
     fontSize: 13,
   },
+  fullPage: {
+    display: "inline-block",
+    marginTop: 12,
+    padding: "0.7rem 1.1rem",
+    borderRadius: theme.radius.sm,
+    background: c.primary,
+    color: c.surface,
+    fontWeight: 800,
+    fontSize: 14,
+    textDecoration: "none",
+  },
   download: {
     display: "inline-block",
     marginTop: 12,
@@ -61,6 +73,11 @@ type QrModule = {
 };
 
 interface Props {
+  /**
+   * O que guardar no celular para /meu-qr abrir sem sinal. Quem só olha o QR
+   * aqui no Meu Caminho também precisa ter a cópia na fila do mosteiro.
+   */
+  offlineCopy?: Omit<SavedQr, "token" | "savedAt" | "imageDataUrl">;
   token: string;
   /** "Caminhada Quaresmal 2027" — vai no nome do arquivo baixado. */
   editionLabel: string;
@@ -72,7 +89,11 @@ interface Props {
   personName?: string;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
+/**
+ * Desenha o QR do token e devolve a imagem (data URL). Usado aqui e na página
+ * /meu-qr, para o código ser igual nos dois lugares.
+ */
+export function useCheckinQrImage(token: string | null): { dataUrl: string | null; failed: boolean } {
   const [dataUrl, setDataUrl] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState(false);
 
@@ -80,6 +101,7 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
     let alive = true;
     setDataUrl(null);
     setFailed(false);
+    if (!token) return;
     import("qrcode")
       .then((mod) => {
         const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
@@ -88,7 +110,7 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
         return lib.toDataURL(checkinQrUrl(token), {
           errorCorrectionLevel: "M",
           margin: 2,
-          width: 480,
+          width: 640,
           color: { dark: "#000000", light: "#ffffff" },
         });
       })
@@ -103,10 +125,36 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
     };
   }, [token]);
 
-  const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-");
-  const fileName = personName
+  return { dataUrl, failed };
+}
+
+const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-");
+
+/**
+ * Nome do arquivo baixado: "credenciamento-caminhada-quaresmal-2027.png", ou
+ * com o nome da pessoa no meio quando é o QR de um dependente.
+ */
+export function qrFileName(editionLabel: string, personName?: string): string {
+  return personName
     ? `credenciamento-${slug(personName)}-${slug(editionLabel)}.png`
     : `credenciamento-${slug(editionLabel)}.png`;
+}
+
+const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy, personName }) => {
+  const { dataUrl, failed } = useCheckinQrImage(token);
+
+  const copyKey = offlineCopy ? JSON.stringify(offlineCopy) : null;
+  React.useEffect(() => {
+    if (!dataUrl || !copyKey) return;
+    rememberQrOffline({
+      ...(JSON.parse(copyKey) as NonNullable<Props["offlineCopy"]>),
+      token,
+      imageDataUrl: dataUrl,
+      savedAt: Date.now(),
+    });
+  }, [dataUrl, copyKey, token]);
+
+  const fileName = qrFileName(editionLabel, personName);
 
   return (
     <section style={styles.box} aria-label="QR code de credenciamento">
@@ -140,6 +188,14 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, personName }) => {
         <div>
           <a href={dataUrl} download={fileName} style={styles.download}>
             Baixar imagem do QR code
+          </a>
+        </div>
+      )}
+
+      {!personName && (
+        <div>
+          <a href="/meu-qr" style={styles.fullPage}>
+            Abrir meu QR Code em tela cheia
           </a>
         </div>
       )}

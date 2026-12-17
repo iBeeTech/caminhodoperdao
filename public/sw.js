@@ -35,7 +35,12 @@ const LIMITE_IMAGENS = 60;
 const LIMITE_ESTATICO = 150;
 
 /** Telas que abrem offline com a casca do app (ver cabeçalho). */
-const ROTAS_COM_CASCA_OFFLINE = ["/admin/credenciamento/qr"];
+const ROTAS_COM_CASCA_OFFLINE = [
+  "/admin/credenciamento/qr",
+  // O QR do peregrino: precisa abrir na fila do mosteiro. Os dados vêm da cópia
+  // que a página guarda no celular (src/utils/checkin/myQrCache.ts).
+  "/meu-qr",
+];
 const CHAVE_CASCA = "/__casca-do-app";
 
 const PRE_CACHE = [
@@ -110,6 +115,20 @@ async function limitarCache(nome, maximo) {
   }
 }
 
+// A página /meu-qr pede para guardar a casca quando guarda o QR: quem chega
+// nela por um link de dentro do site não passa pela navegação abaixo, e sem
+// isto a tela não abriria sem sinal. Só aceita mensagens de páginas do site.
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "guardar-casca") return;
+  const origem = event.source && "url" in event.source ? new URL(event.source.url).origin : null;
+  if (origem !== self.location.origin) return;
+  event.waitUntil(
+    fetch("/", { cache: "no-store" })
+      .then((resp) => (resp.ok && ehHtml(resp) ? guardarCasca(resp) : undefined))
+      .catch(() => undefined)
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -121,7 +140,9 @@ self.addEventListener("fetch", (event) => {
 
   // Navegação: rede primeiro, página offline se não houver conexão.
   if (req.mode === "navigate") {
-    const comCasca = ROTAS_COM_CASCA_OFFLINE.includes(url.pathname);
+    // "/meu-qr/" (barra no fim, link salvo) é a mesma tela que "/meu-qr".
+    const caminho = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+    const comCasca = ROTAS_COM_CASCA_OFFLINE.includes(caminho);
     event.respondWith(
       fetch(req)
         .then((resp) => {

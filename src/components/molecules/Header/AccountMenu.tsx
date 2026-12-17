@@ -1,7 +1,8 @@
 import React from "react";
 import styled from "styled-components";
 import { theme } from "../../../styles/theme";
-import { clearUserToken, getUserToken } from "../../../utils/auth/userSession";
+import { clearUserToken, getUserToken, signOutUser } from "../../../utils/auth/userSession";
+import { readMyQr } from "../../../utils/checkin/myQrCache";
 import { useUserSession } from "../../../utils/auth/useUserSession";
 import MapaSwitch from "./MapaSwitch";
 
@@ -326,6 +327,12 @@ const AccountMenu: React.FC = () => {
             Perfil
             <span style={styles.itemHint}>Seus dados, sua foto e seus anos</span>
           </a>
+          {/* Logo abaixo de Perfil (pedido do organizador, 17/12/2026): é o que
+              a pessoa vai procurar na fila do credenciamento. */}
+          <a href="/meu-qr" role="menuitem" style={styles.item}>
+            Ver meu QR Code
+            <span style={styles.itemHint}>Para o credenciamento na chegada</span>
+          </a>
           <MapaSwitch
             onBusyChange={busy => {
               isBusyRef.current = busy;
@@ -346,7 +353,18 @@ const AccountMenu: React.FC = () => {
             role="menuitem"
             style={{ ...styles.item, ...styles.itemDanger }}
             onClick={() => {
-              clearUserToken();
+              // Sair apaga o QR guardado para usar sem sinal. Com as inscrições
+              // fechadas o login pode estar bloqueado, e a pessoa ficaria sem QR
+              // na chegada: avisa antes.
+              if (
+                readMyQr() &&
+                !window.confirm(
+                  "Ao sair, o QR code de credenciamento guardado neste celular será apagado. Enquanto as inscrições estiverem encerradas, talvez não seja possível entrar de novo para vê-lo. Sair mesmo assim?"
+                )
+              ) {
+                return;
+              }
+              signOutUser();
               sessionStorage.removeItem(PHOTO_CACHE_KEY);
               window.location.assign("/");
             }}

@@ -238,6 +238,8 @@ export interface MyRegistration {
     usedInviteCode: boolean;
     createdAt: string;
     paidAt: string | null;
+    /** Número da inscrição (ex.: "001-2027-Q"); null até o pagamento confirmar. */
+    registrationNumber: string | null;
     /** Cobrança em aberto da inscrição pendente (null se venceu ou não há). */
     payment: RegistrationPayment | null;
     /**

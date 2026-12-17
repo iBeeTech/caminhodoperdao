@@ -59,7 +59,7 @@ const OTP_LENGTH = 6;
 const s = peregrinoStyles;
 
 /** Para onde o login pode devolver a pessoa (ver goToDashboard). */
-const VOLTAR_PERMITIDOS = ["/loja", "/peregrinos", "/perfil"];
+const VOLTAR_PERMITIDOS = ["/loja", "/peregrinos", "/perfil", "/meu-qr"];
 
 const PeregrinoEntrar: React.FC = () => {
   const navigate = useNavigate();

@@ -25,6 +25,8 @@ export interface RegistrationRow {
   event_year: number;
   created_at: string;
   paid_at: string | null;
+  /** Número da inscrição (ex.: "001-2027-Q"), dado quando o pagamento confirma. */
+  registration_number: string | null;
 }
 
 export async function loadMyRegistration(
@@ -35,7 +37,8 @@ export async function loadMyRegistration(
   return (
     (await env.DB.prepare(
       `SELECT id, status, payment_provider, payment_ref, sleep_at_monastery,
-              companion_name, invite_code, event_year, created_at, paid_at
+              companion_name, invite_code, event_year, created_at, paid_at,
+              registration_number
          FROM registrations
         WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3
         ORDER BY created_at DESC

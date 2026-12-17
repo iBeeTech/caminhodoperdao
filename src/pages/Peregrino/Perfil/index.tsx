@@ -246,6 +246,16 @@ const PeregrinoPerfil: React.FC = () => {
           </section>
 
           <section style={s.card}>
+            <h2 style={s.cardTitle}>QR code de credenciamento</h2>
+            <p style={s.cardHelp}>
+              Com a inscrição paga, é este código que a equipe lê na sua chegada à caminhada.
+            </p>
+            <a href="/meu-qr" style={{ ...s.primaryButton, display: "inline-block", marginTop: 0, textDecoration: "none" }}>
+              Ver meu QR Code
+            </a>
+          </section>
+
+          <section style={s.card}>
             <button
               type="button"
               style={s.disclosure}
