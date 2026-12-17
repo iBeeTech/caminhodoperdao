@@ -434,6 +434,24 @@ const AndroidView: React.FC<{ canPrompt: boolean; notChrome: boolean }> = ({
     return () => window.clearTimeout(timer);
   }, []);
 
+  // O Chrome só oferece o convite depois que a pessoa toca na página e fica
+  // nela uns 30 segundos. Se os passos já estavam na tela quando ele chegou,
+  // eles continuam abertos e o botão aparece em cima, como atalho: a tela não
+  // troca de repente debaixo do dedo de quem já está seguindo os passos.
+  const stepsShown = React.useRef(false);
+  if (canPrompt && stepsShown.current && !notChrome) {
+    return (
+      <>
+        <InstallButton
+          label="Instalar o app"
+          onDeclined={() => setDeclined(true)}
+        />
+        <h2 style={s.subTitle}>Ou siga estes passos no Chrome</h2>
+        <MenuSteps />
+      </>
+    );
+  }
+
   if (canPrompt) {
     return (
       <>
@@ -459,6 +477,7 @@ const AndroidView: React.FC<{ canPrompt: boolean; notChrome: boolean }> = ({
     );
   }
 
+  stepsShown.current = true;
   if (notChrome) return <OtherAndroidBrowserView />;
 
   return (

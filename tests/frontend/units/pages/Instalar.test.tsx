@@ -117,6 +117,22 @@ describe("Página /instalar", () => {
     expect(screen.getAllByText("“Instalar app”").length).toBeGreaterThan(0);
   });
 
+  it("convite que chega depois dos passos: botão aparece em cima e os passos continuam", () => {
+    jest.useFakeTimers();
+    setUserAgent(UA.androidChrome);
+    captureInstallPrompt();
+    renderPage();
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(screen.getByText(/Siga estes passos no Chrome/)).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(fakePrompt());
+    });
+    expect(screen.getByRole("button", { name: /Instalar o app/ })).toBeInTheDocument();
+    expect(screen.getByText(/Ou siga estes passos no Chrome/)).toBeInTheDocument();
+  });
+
   it("Android que recusa a janela do Chrome: explica e mostra os passos pelo menu", async () => {
     setUserAgent(UA.androidChrome);
     captureInstallPrompt();
