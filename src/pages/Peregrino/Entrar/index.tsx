@@ -32,6 +32,14 @@ const MIN_PASSWORD_LENGTH = 8;
 const CLOSED_MESSAGE =
   "As inscrições estão encerradas, por isso não dá para criar conta nova agora. Se você já tem conta, é só entrar.";
 
+/**
+ * Reenviar o código passa pelo cadastro, que a chave barra. A saída para quem
+ * não confirmou o e-mail é "Esqueci minha senha": trocar a senha pelo código
+ * do e-mail também confirma a conta (reset-password.ts).
+ */
+const RESEND_CLOSED_MESSAGE =
+  "Com as inscrições encerradas não dá para mandar outro código por aqui. Volte e use “Esqueci minha senha” com este e-mail: ao criar a senha nova, sua conta fica confirmada.";
+
 /** Aviso em cima do formulário: informa, não é erro (entrar funciona). */
 const CLOSED_NOTICE =
   "As inscrições estão encerradas. Quem já tem conta entra normalmente para ver a inscrição e o QR do credenciamento; só não dá para criar conta nova agora.";
@@ -217,7 +225,7 @@ const PeregrinoEntrar: React.FC = () => {
         setNotice(null);
         setError(
           data.error === "enrollment_closed"
-            ? CLOSED_MESSAGE
+            ? RESEND_CLOSED_MESSAGE
             : "Não foi possível mandar outro código agora. Tente de novo em instantes."
         );
         return;

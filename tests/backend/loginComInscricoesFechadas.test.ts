@@ -2,7 +2,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { onRequestPost as login } from "../../functions/api/auth/login";
 import { onRequestPost as signup } from "../../functions/api/auth/signup";
-import { onRequestPost as createRegistration } from "../../functions/api/me/registration";
+import {
+  onRequestGet as myRegistration,
+  onRequestPost as createRegistration,
+} from "../../functions/api/me/registration";
+import { onRequestPost as transfer } from "../../functions/api/me/registration/transfer";
 import { hashPassword } from "../../functions/_utils/passwordHash";
 import { createUserJwt } from "../../functions/_utils/userAuth";
 
@@ -132,6 +136,27 @@ describe("inscrições encerradas", () => {
 
   it("inscrição nova é barrada com 409 (403 deslogaria a pessoa), sem gravar nada", async () => {
     const res = await createRegistration(ctx(db, { acceptsTerms: true }, await tokenFor(maria)));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "enrollment_closed" });
+    expect(db.writes).toHaveLength(0);
+  });
+
+  it("a área logada mostra a inscrição como encerrada, sem data de fim", async () => {
+    const c = ctx(db, {}, await tokenFor(maria));
+    c.env.REGISTRATION_CLOSE_AT = "2099-01-01T00:00:00-03:00";
+    c.request = new Request("https://exemplo.test/api", {
+      headers: { Authorization: `Bearer ${await tokenFor(maria)}` },
+    });
+    const res = await myRegistration(c);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as Record<string, unknown>;
+    expect(data).toMatchObject({ isOpen: false, isClosed: true, isForced: false, closesAt: null });
+  });
+
+  it("receber uma vaga por transferência é barrado com 409", async () => {
+    const res = await transfer(
+      ctx(db, { action: "accept", code: "ABC123", acceptsTerms: true }, await tokenFor(maria))
+    );
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "enrollment_closed" });
     expect(db.writes).toHaveLength(0);

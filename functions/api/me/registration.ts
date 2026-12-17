@@ -110,6 +110,12 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     const eventYear = edition.year;
     const window = getRegistrationWindow(context.env);
     const limits = getCapacityLimits(context.env);
+    // A chave de inscrições (/admin/sistema) conta como "encerrado" para a
+    // tela: com o login aberto o ano todo, quem entra com a chave fechada não
+    // pode ver o formulário aberto e só descobrir no envio. Sem data de fim,
+    // porque o fechamento pela chave não tem data.
+    const closedByFlag =
+      (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) !== null;
     const [registration, taken, sleepTaken, hostingOffer] = await Promise.all([
       loadMyRegistration(context.env, auth.sub, edition),
       countTaken(context.env, edition),
@@ -166,10 +172,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
       walk: edition.walk,
       walkLabel: walkLabel(edition.walk),
       opensAt: window.opensAt,
-      closesAt: window.closesAt,
-      isOpen: window.isOpen,
-      isClosed: window.isClosed,
-      isForced: window.isForced,
+      closesAt: closedByFlag ? null : window.closesAt,
+      isOpen: closedByFlag ? false : window.isOpen,
+      isClosed: closedByFlag ? true : window.isClosed,
+      isForced: closedByFlag ? false : window.isForced,
       capacity: { taken, limit: limits.maxRegistrationsNonStaff },
       // Pernoite no mosteiro: teto 0 = esta caminhada não oferece (ex.: a
       // Quaresma, enquanto a organização não disser o contrário).
