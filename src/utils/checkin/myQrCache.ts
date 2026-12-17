@@ -7,13 +7,19 @@
  * aqui o que precisa para desenhar o QR (token, nome, número, caminhada) da
  * última vez que abriu com internet.
  *
- * Sem dependências de propósito: `clearUserToken` (sair da conta) apaga esta
- * cópia, para o QR de uma pessoa não aparecer para quem usar o celular depois.
+ * A cópia é de UMA conta (`email`): "Sair" apaga, e outra pessoa entrando no
+ * mesmo celular também (ver signOutUser e setUserToken em userSession.ts).
+ * Sessão vencida NÃO apaga: o token dura 30 dias e o login fecha junto com as
+ * inscrições, então perder a sessão no dia da caminhada não pode levar o QR.
+ *
+ * Sem dependências de propósito: userSession importa este arquivo.
  */
 
 const KEY = "meu_qr_v1";
 
 export interface SavedQr {
+  /** Dono da cópia (e-mail da conta, minúsculo). */
+  email: string;
   token: string;
   name: string;
   registrationNumber: string | null;
@@ -22,6 +28,11 @@ export interface SavedQr {
   eventYear: number;
   /** Epoch ms de quando foi guardado. */
   savedAt: number;
+  /**
+   * O QR já desenhado (PNG em data URL). Sem sinal, a biblioteca que desenha o
+   * QR pode não estar no cache do navegador; a imagem pronta não depende dela.
+   */
+  imageDataUrl: string | null;
 }
 
 export function saveMyQr(value: SavedQr): void {
@@ -37,7 +48,7 @@ export function readMyQr(): SavedQr | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as SavedQr;
-    return typeof value?.token === "string" ? value : null;
+    return typeof value?.token === "string" && typeof value?.email === "string" ? value : null;
   } catch {
     return null;
   }
@@ -49,4 +60,26 @@ export function clearMyQr(): void {
   } catch {
     // nada a fazer
   }
+}
+
+/**
+ * Pede ao service worker para guardar a casca do app (public/sw.js), para
+ * /meu-qr abrir sem sinal mesmo quando a pessoa chegou até ela por um link
+ * de dentro do site (navegação que não passa pelo service worker).
+ */
+export function keepAppShellOffline(): void {
+  try {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.ready
+      .then((reg) => reg.active?.postMessage({ type: "guardar-casca" }))
+      .catch(() => undefined);
+  } catch {
+    // sem service worker: a página só não abre offline do zero
+  }
+}
+
+/** Guarda a cópia e garante a casca do app no service worker. */
+export function rememberQrOffline(value: SavedQr): void {
+  saveMyQr(value);
+  keepAppShellOffline();
 }

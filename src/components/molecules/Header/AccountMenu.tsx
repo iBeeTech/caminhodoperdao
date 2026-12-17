@@ -1,7 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 import { theme } from "../../../styles/theme";
-import { clearUserToken, getUserToken } from "../../../utils/auth/userSession";
+import { clearUserToken, getUserToken, signOutUser } from "../../../utils/auth/userSession";
 import { useUserSession } from "../../../utils/auth/useUserSession";
 import MapaSwitch from "./MapaSwitch";
 
@@ -352,7 +352,7 @@ const AccountMenu: React.FC = () => {
             role="menuitem"
             style={{ ...styles.item, ...styles.itemDanger }}
             onClick={() => {
-              clearUserToken();
+              signOutUser();
               sessionStorage.removeItem(PHOTO_CACHE_KEY);
               window.location.assign("/");
             }}

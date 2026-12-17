@@ -597,6 +597,14 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             <CredencialQr
               token={registration.checkinToken}
               editionLabel={`${data.walkLabel} ${data.eventYear}`}
+              offlineCopy={{
+                email: me.email.trim().toLowerCase(),
+                name: me.profile.name || me.email,
+                registrationNumber: registration.registrationNumber,
+                walk: data.walk,
+                walkLabel: data.walkLabel,
+                eventYear: data.eventYear,
+              }}
             />
           )}
           {/* Já inscrita: o que ela combinou de acolhimento — e, para quem não

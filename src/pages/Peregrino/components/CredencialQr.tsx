@@ -1,6 +1,7 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
 import { checkinQrUrl } from "../../../utils/checkin/qrToken";
+import { SavedQr, rememberQrOffline } from "../../../utils/checkin/myQrCache";
 
 /**
  * QR code de credenciamento do peregrino (Planning.md, bloco 4).
@@ -72,6 +73,11 @@ type QrModule = {
 };
 
 interface Props {
+  /**
+   * O que guardar no celular para /meu-qr abrir sem sinal. Quem só olha o QR
+   * aqui no Meu Caminho também precisa ter a cópia na fila do mosteiro.
+   */
+  offlineCopy?: Omit<SavedQr, "token" | "savedAt" | "imageDataUrl">;
   token: string;
   /** "Caminhada Quaresmal 2027" — vai no nome do arquivo baixado. */
   editionLabel: string;
@@ -121,8 +127,19 @@ export function qrFileName(editionLabel: string): string {
   return `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
+const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy }) => {
   const { dataUrl, failed } = useCheckinQrImage(token);
+
+  const copyKey = offlineCopy ? JSON.stringify(offlineCopy) : null;
+  React.useEffect(() => {
+    if (!dataUrl || !copyKey) return;
+    rememberQrOffline({
+      ...(JSON.parse(copyKey) as NonNullable<Props["offlineCopy"]>),
+      token,
+      imageDataUrl: dataUrl,
+      savedAt: Date.now(),
+    });
+  }, [dataUrl, copyKey, token]);
 
   const fileName = qrFileName(editionLabel);
 

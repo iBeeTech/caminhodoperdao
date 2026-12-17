@@ -11,8 +11,8 @@ import {
   fetchMe,
   fetchMyRegistration,
 } from "../api";
-import { SavedQr, clearMyQr, readMyQr, saveMyQr } from "../../../utils/checkin/myQrCache";
-import { getUserToken } from "../../../utils/auth/userSession";
+import { SavedQr, clearMyQr, readMyQr, rememberQrOffline } from "../../../utils/checkin/myQrCache";
+import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSession";
 
 /**
  * /meu-qr — o QR code de credenciamento em tela cheia.
@@ -156,9 +156,12 @@ function isWalkKey(value: string): value is WalkKey {
   return value === "quaresma" || value === "agosto" || value === "advento";
 }
 
+/** Por que o QR na tela é a cópia guardada, e não o que o servidor acabou de dizer. */
+type CopyReason = "offline" | "session";
+
 type View =
   | { kind: "loading" }
-  | { kind: "qr"; qr: SavedQr; offline: boolean }
+  | { kind: "qr"; qr: SavedQr; copy: CopyReason | null }
   | { kind: "message"; title: string; text: React.ReactNode; action?: { to: string; label: string } }
   | { kind: "error" };
 
@@ -169,8 +172,10 @@ function viewFor(me: Me, data: MyRegistration): View {
   if (reg?.status === "PAID" && reg.checkinToken) {
     return {
       kind: "qr",
-      offline: false,
+      copy: null,
       qr: {
+        email: me.email.trim().toLowerCase(),
+        imageDataUrl: null,
         token: reg.checkinToken,
         name: me.profile.name || me.email,
         registrationNumber: reg.registrationNumber,
@@ -210,23 +215,37 @@ const SLOW_NETWORK_MS = 6_000;
 
 const MeuQr: React.FC = () => {
   const navigate = useNavigate();
-  // Com cópia guardada, o QR aparece NA HORA, sem esperar a internet: na fila
-  // do mosteiro, uma requisição pendurada no sinal fraco não pode segurar a
-  // tela. Quando a resposta chega, ela substitui a cópia.
+  // Com cópia guardada DESTA conta, o QR aparece NA HORA, sem esperar a
+  // internet: na fila do mosteiro, uma requisição pendurada no sinal fraco não
+  // pode segurar a tela. Quando a resposta chega, ela substitui a cópia.
   const [view, setView] = React.useState<View>(() => {
-    const saved = getUserToken() ? readMyQr() : null;
-    return saved ? { kind: "qr", qr: saved, offline: false } : { kind: "loading" };
+    const saved = readMyQr();
+    const owner = emailFromUserToken(getUserToken());
+    return saved && owner && saved.email === owner
+      ? { kind: "qr", qr: saved, copy: null }
+      : { kind: "loading" };
   });
 
   React.useEffect(() => {
     let alive = true;
-    if (!getUserToken()) {
-      navigate("/entrar?voltar=/meu-qr", { replace: true });
+    const token = getUserToken();
+    const saved = readMyQr();
+
+    if (!token) {
+      // Sessão vencida (o "Sair" apaga a cópia; o vencimento, não): sem token
+      // não dá para perguntar ao servidor, mas o QR guardado continua valendo.
+      if (saved) setView({ kind: "qr", qr: saved, copy: "session" });
+      else navigate("/entrar?voltar=/meu-qr", { replace: true });
       return;
     }
+    const owner = emailFromUserToken(token);
+    const mine = saved && saved.email === owner ? saved : null;
+
     const slow = setTimeout(() => {
       if (!alive) return;
-      setView((current) => (current.kind === "qr" ? { ...current, offline: true } : current));
+      setView((current) =>
+        current.kind === "qr" && current.copy === null ? { ...current, copy: "offline" } : current
+      );
     }, SLOW_NETWORK_MS);
     (async () => {
       try {
@@ -235,20 +254,20 @@ const MeuQr: React.FC = () => {
         if (!alive) return;
         const next = viewFor(me, data);
         // Sem QR válido agora (vaga transferida, cancelada): a cópia velha
-        // não pode continuar aparecendo sem sinal.
-        if (next.kind === "qr") saveMyQr(next.qr);
-        else clearMyQr();
+        // não pode continuar aparecendo sem sinal. Com QR, a cópia é gravada
+        // quando a imagem fica pronta (efeito abaixo).
+        if (next.kind !== "qr") clearMyQr();
         setView(next);
       } catch (error) {
         clearTimeout(slow);
         if (!alive) return;
         if (error instanceof SessionExpiredError) {
-          navigate("/entrar?voltar=/meu-qr", { replace: true });
+          if (mine) setView({ kind: "qr", qr: mine, copy: "session" });
+          else navigate("/entrar?voltar=/meu-qr", { replace: true });
           return;
         }
         // Sem sinal (ou servidor fora): mostra o QR guardado da última vez.
-        const saved = readMyQr();
-        setView(saved ? { kind: "qr", qr: saved, offline: true } : { kind: "error" });
+        setView(mine ? { kind: "qr", qr: mine, copy: "offline" } : { kind: "error" });
       }
     })();
     return () => {
@@ -258,7 +277,19 @@ const MeuQr: React.FC = () => {
   }, [navigate]);
 
   const qr = view.kind === "qr" ? view.qr : null;
-  const { dataUrl, failed } = useCheckinQrImage(qr?.token ?? null);
+  const generated = useCheckinQrImage(qr?.token ?? null);
+  // A imagem guardada vale para o MESMO token; sem sinal, a biblioteca que
+  // desenha o QR pode não estar no cache, e é ela que salva a fila.
+  const dataUrl = generated.dataUrl ?? qr?.imageDataUrl ?? null;
+  const failed = generated.failed && !qr?.imageDataUrl;
+
+  // QR novo do servidor, já desenhado: grava a cópia (com a imagem) e pede ao
+  // service worker a casca do app, para a página abrir sem sinal.
+  const freshQr = view.kind === "qr" && view.copy === null && qr?.imageDataUrl === null ? qr : null;
+  React.useEffect(() => {
+    if (!freshQr || !generated.dataUrl) return;
+    rememberQrOffline({ ...freshQr, imageDataUrl: generated.dataUrl, savedAt: Date.now() });
+  }, [freshQr, generated.dataUrl]);
   const walkKey = qr && isWalkKey(qr.walk) ? qr.walk : null;
   const walkInfo = walkKey ? getWalk(walkKey) : null;
   const sameEdition = walkInfo?.next?.year === qr?.eventYear;
@@ -305,11 +336,20 @@ const MeuQr: React.FC = () => {
 
           {view.kind === "qr" && qr && (
             <div style={s.card}>
-              {view.offline && (
+              {view.copy === "offline" && (
                 <p style={s.offline} role="status">
                   Sem resposta da internet: este é o QR guardado neste celular em{" "}
                   {new Date(qr.savedAt).toLocaleDateString("pt-BR")}. Ele continua valendo, a não ser
                   que a vaga tenha sido transferida depois disso.
+                </p>
+              )}
+              {view.copy === "session" && (
+                <p style={s.offline} role="status">
+                  Sua sessão expirou, mas o QR guardado neste celular em{" "}
+                  {new Date(qr.savedAt).toLocaleDateString("pt-BR")} continua valendo.{" "}
+                  <Link to="/entrar?voltar=/meu-qr" style={s.link}>
+                    Entrar de novo
+                  </Link>
                 </p>
               )}
 

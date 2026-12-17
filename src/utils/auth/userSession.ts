@@ -4,7 +4,7 @@
 // sessões distintas, com papéis distintos no token, e o servidor recusa um no
 // lugar do outro. Guardar os dois na mesma chave faria o login de um derrubar a
 // sessão do outro em quem usa as duas coisas — o caso do próprio organizador.
-import { clearMyQr } from "../checkin/myQrCache";
+import { clearMyQr, readMyQr } from "../checkin/myQrCache";
 
 const STORAGE_KEY = "peregrino_jwt";
 const SESSION_EVENT = "peregrino-session-change";
@@ -18,17 +18,51 @@ function notify(): void {
   window.dispatchEvent(new Event(SESSION_EVENT));
 }
 
+/**
+ * E-mail gravado no token, sem olhar a validade: serve para saber DE QUEM é a
+ * sessão, não se ela vale (quem decide isso é o servidor).
+ */
+export function emailFromUserToken(token: string | null): string | null {
+  if (!token) return null;
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const padded = `${payload}${"=".repeat((4 - (payload.length % 4)) % 4)}`
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+    const parsed = JSON.parse(atob(padded)) as { email?: unknown };
+    return typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function setUserToken(token: string): void {
+  // Outra pessoa entrou neste celular: o QR guardado da anterior sai na hora.
+  const saved = readMyQr();
+  if (saved && saved.email !== emailFromUserToken(token)) clearMyQr();
   localStorage.setItem(STORAGE_KEY, token);
   notify();
 }
 
+/**
+ * Apaga só o token. Usado também quando o servidor responde 401 (sessão
+ * vencida), e por isso NÃO apaga o QR guardado: o token vence em 30 dias, as
+ * inscrições fecham antes da caminhada, e quem perdesse a sessão no dia
+ * perderia junto o único QR que tem no celular.
+ */
 export function clearUserToken(): void {
   localStorage.removeItem(STORAGE_KEY);
-  // O QR guardado para abrir sem sinal é desta conta: quem usar o celular
-  // depois não pode vê-lo.
-  clearMyQr();
   notify();
+}
+
+/**
+ * Sair da conta (botão "Sair"): apaga o token E o QR guardado, para o código
+ * de uma pessoa não aparecer para quem usar o celular depois.
+ */
+export function signOutUser(): void {
+  clearMyQr();
+  clearUserToken();
 }
 
 /** Reage ao login/logout desta aba (SESSION_EVENT) e das outras ("storage"). */
