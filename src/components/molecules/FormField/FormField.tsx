@@ -28,6 +28,9 @@ const FormField: React.FC<FormFieldProps> = ({ label, htmlFor, error, required =
   const controlId = rawId ?? generatedId;
   const controlIdString = String(controlId);
   const errorId = error ? `${controlIdString}-error` : undefined;
+  // Com vários filhos ninguém recebe o id gerado; o label só aponta para um id
+  // que exista de fato (o htmlFor que o chamador passou).
+  const labelFor = React.isValidElement(children) ? controlIdString : rawId;
 
   const enhancedChild = React.isValidElement(children)
     ? (() => {
@@ -52,7 +55,7 @@ const FormField: React.FC<FormFieldProps> = ({ label, htmlFor, error, required =
 
   return (
     <Field>
-      <Label htmlFor={controlIdString}>
+      <Label htmlFor={labelFor}>
         {label}
         {required && <RequiredMark aria-hidden="true">*</RequiredMark>}
       </Label>
