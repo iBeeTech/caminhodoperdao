@@ -18,7 +18,7 @@ import {
   publicKeyToDer,
   resetWooviKeyCache,
   verifyWooviSignature,
-  WOOVI_PUBLIC_KEYS_URL,
+  WOOVI_PUBLIC_KEYS_URLS,
 } from "../../functions/_utils/wooviWebhookAuth";
 
 const getCharge = getWooviCharge as unknown as ReturnType<typeof vi.fn>;
@@ -277,7 +277,7 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
     expect(capacity).toHaveBeenCalledTimes(1);
   });
 
-  it("aviso repetido não muda o número nem reconta vagas", async () => {
+  it("aviso repetido não muda o número e refaz a conferência de lotação", async () => {
     const env = makeEnv();
     env.DB.registrations.push(reg("ana", "REF-A"), reg("bia", "REF-B"));
     wooviSays("COMPLETED", "REF-A");
@@ -287,7 +287,8 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
     await send(env, body("COMPLETED", "REF-A"));
 
     expect(env.DB.registrations[0].registration_number).toBe("001-2027-Q");
-    expect(capacity).toHaveBeenCalledTimes(1);
+    // A tentativa anterior pode ter caído antes da conferência de lotação.
+    expect(capacity).toHaveBeenCalledTimes(3);
 
     wooviSays("COMPLETED", "REF-B");
     await send(env, body("COMPLETED", "REF-B"));
@@ -382,6 +383,20 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
     expect(env.DB.registrations[0].status).toBe("PAID");
   });
 
+  it("marca como paga quando a Woovi não informa o valor (não dá para comparar)", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    env.DB.payments.push({ correlation_id: "REF-A", provider_charge_id: "REF-A", amount_cents: 15000 });
+    getCharge.mockResolvedValue({
+      found: true,
+      charge: { status: "COMPLETED", correlationID: "REF-A", transactionID: "REF-A" },
+    });
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].status).toBe("PAID");
+  });
+
   it("vencimento cancela inscrição pendente, mas nunca uma já paga", async () => {
     const env = makeEnv();
     env.DB.registrations.push(
@@ -418,22 +433,60 @@ describe("chaves públicas da Woovi", () => {
     expect(publicKeyToDer(woovi.pem)!.length).toBeGreaterThan(200);
   });
 
+  function keysResponse(pems: string[]) {
+    return new Response(JSON.stringify({ public_keys: pems.map((key) => ({ key })) }), { status: 200 });
+  }
+
   it("busca a lista no endpoint público e aceita qualquer chave dela (troca de chave)", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
-      expect(url).toBe(WOOVI_PUBLIC_KEYS_URL);
-      return new Response(
-        JSON.stringify({
-          public_keys: [
-            { key: intruso.pem, key_identifier: "nova", is_current: true },
-            { key: woovi.pem, key_identifier: "antiga", is_current: false },
-          ],
-        }),
-        { status: 200 }
-      );
+      expect(url).toBe(WOOVI_PUBLIC_KEYS_URLS[0]);
+      return keysResponse([intruso.pem, woovi.pem]);
     });
     const raw = body("COMPLETED", "REF-A");
     const check = await verifyWooviSignature(raw, await sign(woovi.privateKey, raw), {}, fetchImpl as any);
     expect(check.ok).toBe(true);
+  });
+
+  it("tenta o domínio da OpenPix quando o da Woovi falha", async () => {
+    const fetchImpl = vi.fn(async (url: string) =>
+      url === WOOVI_PUBLIC_KEYS_URLS[0] ? new Response("nope", { status: 404 }) : keysResponse([woovi.pem])
+    );
+    expect(await getWooviPublicKeys(fetchImpl as any, 0)).toEqual([woovi.pem]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("busca as chaves de novo quando a Woovi troca de chave dentro da hora de cache", async () => {
+    let publicadas = [intruso.pem];
+    const fetchImpl = vi.fn(async () => keysResponse(publicadas));
+    const t0 = 5_000_000;
+    // Cache com a chave antiga.
+    expect(await getWooviPublicKeys(fetchImpl as any, t0)).toEqual([intruso.pem]);
+
+    // 10 minutos depois a Woovi passa a assinar com a chave nova.
+    publicadas = [intruso.pem, woovi.pem];
+    const raw = body("COMPLETED", "REF-A");
+    const check = await verifyWooviSignature(
+      raw,
+      await sign(woovi.privateKey, raw),
+      {},
+      fetchImpl as any,
+      t0 + 10 * 60 * 1000
+    );
+    expect(check.ok).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("assinatura falsa não faz buscar as chaves a cada aviso", async () => {
+    const fetchImpl = vi.fn(async () => keysResponse([woovi.pem]));
+    const raw = body("COMPLETED", "REF-A");
+    const falsa = await sign(intruso.privateKey, raw);
+    const t0 = 9_000_000;
+    for (let i = 0; i < 5; i += 1) {
+      const check = await verifyWooviSignature(raw, falsa, {}, fetchImpl as any, t0 + i * 1000);
+      expect(check.ok).toBe(false);
+    }
+    // 1 busca normal + 1 busca forçada; as outras esperam o intervalo mínimo.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("guarda as chaves por uma hora e usa o cache se a busca falhar depois", async () => {
@@ -441,23 +494,44 @@ describe("chaves públicas da Woovi", () => {
     const fetchImpl = vi.fn(async () => {
       chamadas += 1;
       if (chamadas > 1) throw new Error("fora do ar");
-      return new Response(JSON.stringify({ public_keys: [{ key: woovi.pem }] }), { status: 200 });
+      return keysResponse([woovi.pem]);
     });
 
     const t0 = 1_000_000;
-    expect(await getWooviPublicKeys({}, fetchImpl as any, t0)).toEqual([woovi.pem]);
-    expect(await getWooviPublicKeys({}, fetchImpl as any, t0 + 10 * 60 * 1000)).toEqual([woovi.pem]);
+    expect(await getWooviPublicKeys(fetchImpl as any, t0)).toEqual([woovi.pem]);
+    expect(await getWooviPublicKeys(fetchImpl as any, t0 + 10 * 60 * 1000)).toEqual([woovi.pem]);
     expect(chamadas).toBe(1);
-    // Passou uma hora: tenta de novo, falha, e segue com o que tinha.
-    expect(await getWooviPublicKeys({}, fetchImpl as any, t0 + 61 * 60 * 1000)).toEqual([woovi.pem]);
-    expect(chamadas).toBe(2);
+    // Passou uma hora: tenta de novo, falha nos dois domínios, e segue com o que tinha.
+    const t1 = t0 + 61 * 60 * 1000;
+    expect(await getWooviPublicKeys(fetchImpl as any, t1)).toEqual([woovi.pem]);
+    expect(chamadas).toBe(3);
+    // Logo depois da falha não insiste: espera um minuto.
+    expect(await getWooviPublicKeys(fetchImpl as any, t1 + 5 * 1000)).toEqual([woovi.pem]);
+    expect(chamadas).toBe(3);
   });
 
-  it("com a env WOOVI_WEBHOOK_PUBLIC_KEY não busca nada na rede", async () => {
+  it("com a env WOOVI_WEBHOOK_PUBLIC_KEY certa não busca nada na rede", async () => {
     const fetchImpl = vi.fn();
-    expect(await getWooviPublicKeys({ WOOVI_WEBHOOK_PUBLIC_KEY: woovi.pem }, fetchImpl as any)).toEqual([
-      woovi.pem,
-    ]);
+    const raw = body("COMPLETED", "REF-A");
+    const check = await verifyWooviSignature(
+      raw,
+      await sign(woovi.privateKey, raw),
+      { WOOVI_WEBHOOK_PUBLIC_KEY: woovi.pem },
+      fetchImpl as any
+    );
+    expect(check.ok).toBe(true);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("com a env WOOVI_WEBHOOK_PUBLIC_KEY inválida usa as chaves da Woovi", async () => {
+    const fetchImpl = vi.fn(async () => keysResponse([woovi.pem]));
+    const raw = body("COMPLETED", "REF-A");
+    const check = await verifyWooviSignature(
+      raw,
+      await sign(woovi.privateKey, raw),
+      { WOOVI_WEBHOOK_PUBLIC_KEY: "-----BEGIN RSA PUBLIC KEY-----\nAAAA\n-----END RSA PUBLIC KEY-----" },
+      fetchImpl as any
+    );
+    expect(check.ok).toBe(true);
   });
 });

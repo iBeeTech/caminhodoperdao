@@ -220,8 +220,6 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
 
       if (result?.meta?.changes) {
         console.log(`Inscrição ${registration.id} paga (número ${registrationNumber}).`);
-        // Uma vaga paga a mais pode ter batido o teto: cancela os pendentes.
-        await enforceCapacity(env);
       } else {
         console.log(`Inscrição ${registration.id} já numerada por outro aviso.`);
       }
@@ -256,8 +254,13 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
     matchedAny = true;
     await promoteToMonastery(db, upgrade.id);
     console.log(`Pernoite confirmado (diferença paga): ${upgrade.id}`);
-    await enforceCapacity(env);
   }
+
+  // Uma vaga ou cama paga a mais pode ter batido o teto: cancela os pendentes.
+  // Roda em todo aviso de pago, inclusive repetido, porque a tentativa anterior
+  // pode ter caído depois do UPDATE e antes desta linha (a referência do
+  // pernoite, por exemplo, já foi limpa). enforceCapacity é idempotente.
+  await enforceCapacity(env);
 
   return matchedAny;
 }
@@ -378,7 +381,11 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
   try {
     if (PAID_STATUSES.includes(charge.status)) {
       const expected = await expectedAmountCents(env.DB, refs);
-      if (expected !== null && charge.value !== expected) {
+      if (expected !== null && typeof charge.value !== 'number') {
+        // Sem o valor na resposta não dá para comparar. O status e a conta já
+        // foram conferidos na Woovi, então o pagamento segue.
+        console.warn(`Webhook Woovi: a Woovi não informou o valor de ${refs.join(', ')}; conferência de valor pulada.`);
+      } else if (expected !== null && charge.value !== expected) {
         console.error(
           `Webhook Woovi: cobrança ${refs.join(', ')} paga com ${charge.value} centavos, esperado ${expected}. Nada alterado; conferir à mão.`
         );
