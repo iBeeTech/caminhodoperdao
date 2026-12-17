@@ -23,6 +23,8 @@ class FakeD1 {
   registrations: Row[] = [];
   payments: Array<{ correlation_id: string; provider_charge_id: string; amount_cents: number }> = [];
   refunds: any[] = [];
+  /** Simula o INSERT do estorno falhando (createRefundRequest engole o erro). */
+  refundFalha = false;
 
   prepare(q: string) {
     const db = this;
@@ -59,6 +61,10 @@ class FakeD1 {
       return this.registrations.find((r) => r.id === a[0]) ?? null;
     }
     if (q.startsWith("SELECT event_year, walk FROM registrations")) return { event_year: 2027, walk: "quaresma" };
+    if (q.includes("FROM refund_requests WHERE type = 'inscricao' AND source_id = ?1")) {
+      if (this.refundFalha) return null;
+      return this.refunds.find((r) => r.type === "inscricao" && r.source_id === a[0]) ?? null;
+    }
     if (q.includes("FROM payments")) {
       return this.payments.find((p) => p.correlation_id === a[0] || p.provider_charge_id === a[0]) ?? null;
     }
@@ -87,6 +93,7 @@ class FakeD1 {
     }
     if (q.includes("INSERT OR IGNORE INTO refund_requests")) {
       const [id, type, source_id, name, phone, email, amount_cents] = a;
+      if (this.refundFalha) throw new Error("D1_ERROR: falha simulada");
       if (!this.refunds.some((r) => r.type === type && r.source_id === source_id)) {
         this.refunds.push({ id, type, source_id, name, phone, email, amount_cents });
       }
@@ -161,8 +168,19 @@ describe("conferência de pagamento depois do cancelamento", () => {
     expect(db.registrations[0].status).toBe("CANCELED");
     expect(db.registrations[0].late_payment_resolution).toBe("estorno");
     expect(db.refunds).toEqual([
-      expect.objectContaining({ type: "inscricao", source_id: "ana", amount_cents: 8000 }),
+      expect.objectContaining({ type: "inscricao", source_id: "ana:REF-ana", amount_cents: 8000 }),
     ]);
+  });
+
+  it("se o estorno não for criado, o caso continua na conferência", async () => {
+    const db = new FakeD1();
+    db.registrations.push(late("ana"));
+    db.refundFalha = true;
+
+    const result = await resolveLatePayment(db as unknown as D1Database, "ana", "estornar", "admin@exemplo.com");
+
+    expect(result).toEqual({ ok: false, error: "refund_failed" });
+    expect(db.registrations[0].late_payment_resolved_at).toBeNull();
   });
 
   it("recusa inscrição que não está na conferência", async () => {

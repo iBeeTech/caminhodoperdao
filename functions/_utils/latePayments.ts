@@ -24,12 +24,19 @@ export interface LatePaymentRow {
   amount_cents: number | null;
 }
 
-/** Marca a inscrição para conferência. Idempotente: aviso repetido não mexe. */
+/**
+ * Marca a inscrição para conferência. Idempotente: o mesmo aviso repetido não
+ * mexe. Uma cobrança NOVA paga depois de um caso já decidido (a pessoa voltou,
+ * foi cancelada de novo e pagou de novo) reabre a conferência.
+ */
 export async function flagLatePayment(DB: D1Database, registrationId: string, ref: string): Promise<void> {
   await DB.prepare(
     `UPDATE registrations
-        SET late_payment_ref = ?1, late_payment_at = ?2
-      WHERE id = ?3 AND status = 'CANCELED' AND late_payment_at IS NULL`
+        SET late_payment_ref = ?1, late_payment_at = ?2,
+            late_payment_resolution = NULL, late_payment_resolved_at = NULL, late_payment_resolved_by = NULL
+      WHERE id = ?3 AND status = 'CANCELED'
+        AND (late_payment_at IS NULL
+             OR (late_payment_resolved_at IS NOT NULL AND late_payment_ref IS NOT ?1))`
   )
     .bind(ref, new Date().toISOString(), registrationId)
     .run();
@@ -52,7 +59,7 @@ export async function listLatePayments(DB: D1Database): Promise<LatePaymentRow[]
 
 export type ResolveResult =
   | { ok: true; registrationNumber?: string }
-  | { ok: false; error: "not_found" | "already_resolved" | "not_canceled" };
+  | { ok: false; error: "not_found" | "already_resolved" | "not_canceled" | "refund_failed" };
 
 export async function resolveLatePayment(
   DB: D1Database,
@@ -95,7 +102,13 @@ export async function resolveLatePayment(
       await undoClaim(DB, registrationId);
       return { ok: false, error: "not_canceled" };
     }
-    const number = await assignRegistrationNumber(DB, registrationId, ["CANCELED"]);
+    let number: string | null;
+    try {
+      number = await assignRegistrationNumber(DB, registrationId, ["CANCELED"]);
+    } catch (error) {
+      await undoClaim(DB, registrationId);
+      throw error;
+    }
     if (!number) {
       await undoClaim(DB, registrationId);
       return { ok: false, error: "not_canceled" };
@@ -113,14 +126,28 @@ export async function resolveLatePayment(
         .first<{ amount_cents: number }>()
     : null;
 
+  // Um estorno por cobrança: a mesma inscrição pode ter mais de um PIX pago
+  // depois de cancelada, e o estorno é único por (tipo, origem).
+  const sourceId = `${registrationId}:${row.late_payment_ref ?? ""}`;
   await createRefundRequest(DB, {
     type: "inscricao",
-    sourceId: registrationId,
+    sourceId,
     name: row.name,
     phone: row.phone,
     email: row.email,
     amountCents: payment?.amount_cents ?? 0,
   });
+  // createRefundRequest engole o próprio erro: confere se o estorno existe
+  // antes de dar o caso por resolvido.
+  const created = await DB.prepare(
+    "SELECT id FROM refund_requests WHERE type = 'inscricao' AND source_id = ?1"
+  )
+    .bind(sourceId)
+    .first<{ id: string }>();
+  if (!created) {
+    await undoClaim(DB, registrationId);
+    return { ok: false, error: "refund_failed" };
+  }
   return { ok: true };
 }
 

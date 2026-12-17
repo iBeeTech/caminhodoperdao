@@ -40,9 +40,15 @@ const LatePaymentsPanel: React.FC<{ token: string; onChanged: () => void }> = ({
 
   const load = React.useCallback(() => {
     fetch(`/api/admin/late-payments?t=${Date.now()}`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => (r.ok ? r.json() : { latePayments: [] }))
-      .then((d) => setItems(d.latePayments ?? []))
-      .catch(() => setItems([]));
+      .then(async (r) => {
+        if (!r.ok) {
+          setMsg("Não deu para carregar os pagamentos que chegaram depois do cancelamento.");
+          return;
+        }
+        const d = await r.json();
+        setItems(d.latePayments ?? []);
+      })
+      .catch(() => setMsg("Não deu para carregar os pagamentos que chegaram depois do cancelamento."));
   }, [token]);
 
   React.useEffect(() => {
@@ -52,7 +58,7 @@ const LatePaymentsPanel: React.FC<{ token: string; onChanged: () => void }> = ({
   const resolve = async (item: LatePayment, action: "reativar" | "estornar") => {
     const pergunta =
       action === "reativar"
-        ? `Reativar a inscrição de ${item.name}? Ela volta a ocupar uma vaga paga.`
+        ? `Reativar a inscrição de ${item.name}? Ela volta a ocupar uma vaga paga, mesmo que as vagas já estejam esgotadas.`
         : `Estornar o PIX de ${item.name}? Vai para a lista de Estornos para devolver o dinheiro.`;
     if (!window.confirm(pergunta)) return;
     setBusy(item.id);
@@ -70,7 +76,9 @@ const LatePaymentsPanel: React.FC<{ token: string; onChanged: () => void }> = ({
             ? "Só o admin geral pode decidir estes casos."
             : data.error === "already_resolved"
               ? "Outra pessoa já decidiu este caso."
-              : "Não deu para salvar a decisão."
+              : data.error === "refund_failed"
+                ? "Não deu para criar o estorno. Tente de novo."
+                : "Não deu para salvar a decisão."
         );
       } else {
         setMsg(

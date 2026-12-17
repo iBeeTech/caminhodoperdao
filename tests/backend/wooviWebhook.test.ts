@@ -81,6 +81,8 @@ class FakeD1 {
   semLoja = false;
   /** Simula outro pagamento que pegou o número entre a leitura e o UPDATE. */
   leituraAtrasada = 0;
+  /** Simula a lotação cancelando a inscrição logo depois de o webhook lê-la. */
+  cancelarAoLer: string | null = null;
 
   selectAll(q: string, a: any[]) {
     if (q.includes("WHERE registration_number GLOB ?1")) {
@@ -120,6 +122,16 @@ class FakeD1 {
     if (q.includes("FROM registrations WHERE payment_ref = ?")) {
       return this.registrations.find((r) => r.payment_ref === a[0]) ?? null;
     }
+    if (q.startsWith("SELECT status, registration_number FROM registrations WHERE id = ?1")) {
+      const r = this.registrations.find((x) => x.id === a[0]);
+      if (r && this.cancelarAoLer === r.id) {
+        this.cancelarAoLer = null;
+        const snapshot = { status: r.status, registration_number: r.registration_number };
+        r.status = "CANCELED"; // a lotação cancelou logo depois desta leitura
+        return snapshot;
+      }
+      return r ? { status: r.status, registration_number: r.registration_number } : null;
+    }
     if (q.startsWith("SELECT amount_cents FROM payments")) {
       return (
         this.payments.find((p) => p.correlation_id === a[0] || p.provider_charge_id === a[0]) ?? null
@@ -151,6 +163,14 @@ class FakeD1 {
       row.status = "PAID";
       row.paid_at = row.paid_at ?? paidAt;
       row.registration_number = number;
+      return { meta: { changes: 1 } };
+    }
+    if (q.includes("SET status = 'PAID', paid_at = COALESCE(paid_at, ?1) WHERE id = ?2 AND status = 'PENDING'")) {
+      const [paidAt, id] = a;
+      const row = this.registrations.find((r) => r.id === id && r.status === "PENDING");
+      if (!row) return { meta: { changes: 0 } };
+      row.status = "PAID";
+      row.paid_at = row.paid_at ?? paidAt;
       return { meta: { changes: 1 } };
     }
     if (q.includes("SET late_payment_ref = ?1, late_payment_at = ?2")) {
@@ -474,6 +494,31 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
 
     expect(res.status).toBe(200);
     expect(env.DB.registrations[1].registration_number).toBe("002-2027-Q");
+  });
+
+  it("quem voltou de um cancelamento e pagou de novo fica paga com o número que já tinha", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A", { status: "PENDING", registration_number: "007-2027-Q" }));
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(env.DB.registrations[0].status).toBe("PAID");
+    expect(env.DB.registrations[0].registration_number).toBe("007-2027-Q");
+  });
+
+  it("inscrição cancelada pela lotação no meio do caminho vai para conferência", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    env.DB.cancelarAoLer = "ana";
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+
+    const ana = env.DB.registrations[0];
+    expect(ana.status).toBe("CANCELED");
+    expect(ana.registration_number).toBeNull();
+    expect(ana.late_payment_ref).toBe("REF-A");
   });
 
   it("vencimento cancela inscrição pendente, mas nunca uma já paga", async () => {

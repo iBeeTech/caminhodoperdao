@@ -26,9 +26,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     return json({ latePayments: await listLatePayments(context.env.DB) });
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     // Banco sem a migration 043: a lista simplesmente não existe ainda.
+    if (message.includes("no such column") && message.includes("late_payment")) {
+      return json({ latePayments: [], migrationMissing: true });
+    }
     console.error("Erro ao listar pagamentos depois do cancelamento:", error);
-    return json({ latePayments: [] });
+    return json({ error: "list_failed" }, 500);
   }
 };
 
@@ -53,7 +57,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const result = await resolveLatePayment(context.env.DB, id, action, auth.sub);
   if (!result.ok) {
-    const status = result.error === "not_found" ? 404 : 409;
+    const status =
+      result.error === "not_found" ? 404 : result.error === "refund_failed" ? 500 : 409;
     return json({ error: result.error }, status);
   }
 

@@ -4,8 +4,7 @@ import {
   verifyWooviSignature,
   WOOVI_SIGNATURE_HEADER,
 } from '../_utils/wooviWebhookAuth';
-import { assignRegistrationNumber } from "../_utils/registrationNumber";
-import { flagLatePayment } from "../_utils/latePayments";
+import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
   confirmarPedidoDeFotos,
@@ -208,22 +207,14 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
   const registration = await findRegistrationByPaymentRefs(db, refs);
   if (registration) {
     matchedAny = true;
-    if (registration.status === 'CANCELED' && !registration.registration_number) {
-      // Pagou depois de a inscrição ser cancelada (PIX pago com o app do banco
-      // aberto, ou cancelada por lotação). A vaga pode já ser de outra pessoa,
-      // então NÃO reativa sozinha: vai para conferência manual no admin
-      // (/admin/inscritos), onde a organização reativa ou estorna.
-      await flagLatePayment(db, registration.id, refs[0]);
+    // Regra única com a consulta de status e o reconcile-pix: pendente vira
+    // paga com número; cancelada vai para conferência manual no admin; paga
+    // com número é aviso repetido (ver registrationPayment.ts).
+    const outcome = await confirmRegistrationPayment(db, registration.id, refs[0]);
+    if (outcome.kind === 'paid') {
+      console.log(`Inscrição ${registration.id} paga (número ${outcome.registrationNumber}).`);
+    } else if (outcome.kind === 'late_payment') {
       console.warn(`Inscrição ${registration.id} paga depois de cancelada: enviada para conferência.`);
-    } else if (!registration.registration_number) {
-      // A chave da idempotência é o número, não o status: a consulta de status
-      // (functions/api/status.ts) pode ter marcado PAID antes, sem número.
-      const registrationNumber = await assignRegistrationNumber(db, registration.id, ['PENDING', 'PAID']);
-      if (registrationNumber) {
-        console.log(`Inscrição ${registration.id} paga (número ${registrationNumber}).`);
-      } else {
-        console.log(`Inscrição ${registration.id} já numerada por outro aviso.`);
-      }
     } else {
       console.log(`Inscrição ${registration.id} já estava paga; aviso repetido.`);
     }

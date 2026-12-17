@@ -190,6 +190,12 @@ class InMemoryD1 {
       return { count };
     }
 
+    // confirmRegistrationPayment: estado atual da inscrição.
+    if (query.startsWith("SELECT status, registration_number FROM registrations WHERE id = ?1")) {
+      const r = this.registrations.find((x) => x.id === args[0]);
+      return r ? { status: r.status, registration_number: r.registration_number } : null;
+    }
+
     // Webhook: inscrição cuja cobrança de diferença (upgrade) foi paga.
     if (query.startsWith("SELECT id, email FROM registrations WHERE monastery_upgrade_ref = ?")) {
       const r = this.registrations.find((x) => x.monastery_upgrade_ref === args[0]);
