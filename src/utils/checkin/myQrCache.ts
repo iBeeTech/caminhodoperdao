@@ -67,9 +67,15 @@ export function clearMyQr(): void {
  * /meu-qr abrir sem sinal mesmo quando a pessoa chegou até ela por um link
  * de dentro do site (navegação que não passa pelo service worker).
  */
+const SHELL_ASKED_KEY = "meu_qr_casca_pedida_v1";
+
 export function keepAppShellOffline(): void {
   try {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    // Uma vez por sessão do navegador: cada pedido baixa o index.html de novo,
+    // e quem abre o Meu Caminho várias vezes não precisa pagar isso no 4G.
+    if (sessionStorage.getItem(SHELL_ASKED_KEY)) return;
+    sessionStorage.setItem(SHELL_ASKED_KEY, "1");
     navigator.serviceWorker.ready
       .then((reg) => reg.active?.postMessage({ type: "guardar-casca" }))
       .catch(() => undefined);

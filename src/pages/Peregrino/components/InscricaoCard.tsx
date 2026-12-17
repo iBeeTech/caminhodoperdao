@@ -3,6 +3,7 @@ import { theme } from "../../../styles/theme";
 import ProfileForm from "./ProfileForm";
 import PagamentoInscricao from "./PagamentoInscricao";
 import CredencialQr from "./CredencialQr";
+import { clearMyQr, readMyQr } from "../../../utils/checkin/myQrCache";
 import {
   AcolhimentoFields,
   AcolhimentoResumo,
@@ -488,6 +489,18 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
     );
 
   const countdown = useCountdown(data?.opensAt ?? Date.now());
+
+  // A cópia do QR para usar sem sinal (/meu-qr) só vale com inscrição paga.
+  // Quem transfere ou cancela por aqui e nunca mais abre /meu-qr com internet
+  // não pode chegar no mosteiro com o QR velho na tela.
+  // Paga sem token nesta resposta é falha passageira: a cópia fica.
+  const hasData = data !== null;
+  const registrationStatus = data?.registration?.status ?? null;
+  React.useEffect(() => {
+    if (!hasData || registrationStatus === "PAID") return;
+    const saved = readMyQr();
+    if (saved && saved.email === me.email.trim().toLowerCase()) clearMyQr();
+  }, [hasData, registrationStatus, me.email]);
 
   if (!data) return null;
 

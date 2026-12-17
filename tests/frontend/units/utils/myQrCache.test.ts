@@ -18,7 +18,12 @@ import {
 
 /** JWT só com o payload que importa aqui (a assinatura não é conferida no front). */
 function fakeToken(email: string): string {
-  const payload = btoa(JSON.stringify({ email, exp: 4_000_000_000 }))
+  // UTF-8 como o servidor (TextEncoder), em base64url.
+  const json = JSON.stringify({ email, exp: 4_000_000_000 });
+  const binary = encodeURIComponent(json).replace(/%([0-9A-F]{2})/g, (_, h) =>
+    String.fromCharCode(parseInt(h, 16))
+  );
+  const payload = btoa(binary)
     .replace(/=+$/, "")
     .replace(/\+/g, "-")
     .replace(/\//g, "_");
@@ -55,6 +60,7 @@ describe("cópia do QR no celular", () => {
 
   it("lê o e-mail do token, em minúsculas", () => {
     expect(emailFromUserToken(fakeToken("Maria@Exemplo.com"))).toBe("maria@exemplo.com");
+    expect(emailFromUserToken(fakeToken("josé@exemplo.com"))).toBe("josé@exemplo.com");
     expect(emailFromUserToken("lixo")).toBeNull();
     expect(emailFromUserToken(null)).toBeNull();
   });

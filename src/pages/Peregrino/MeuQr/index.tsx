@@ -124,6 +124,16 @@ const s: Record<string, React.CSSProperties> = {
     textDecoration: "none",
   },
   link: { color: c.secondary, fontWeight: 700 },
+  linkButton: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    color: c.secondary,
+    fontWeight: 700,
+    fontSize: "inherit",
+    textDecoration: "underline",
+    cursor: "pointer",
+  },
   messageTitle: { color: c.primary, fontSize: 18, fontWeight: 800, margin: "0 0 8px" },
   messageText: { color: c.text, fontSize: 15, lineHeight: 1.6, margin: 0 },
   poster: {
@@ -162,7 +172,14 @@ type CopyReason = "offline" | "session";
 type View =
   | { kind: "loading" }
   | { kind: "qr"; qr: SavedQr; copy: CopyReason | null }
-  | { kind: "message"; title: string; text: React.ReactNode; action?: { to: string; label: string } }
+  | {
+      kind: "message";
+      title: string;
+      text: React.ReactNode;
+      action?: { to: string; label: string };
+      /** Não apagar a cópia guardada (inscrição paga, falha passageira). */
+      keepCopy?: boolean;
+    }
   | { kind: "error" };
 
 /** O que mostrar a partir da inscrição da caminhada em andamento. */
@@ -184,6 +201,16 @@ function viewFor(me: Me, data: MyRegistration): View {
         eventYear: data.eventYear,
         savedAt: Date.now(),
       },
+    };
+  }
+  if (reg?.status === "PAID") {
+    // Paga, mas o servidor não devolveu o código agora: não é "sem inscrição",
+    // e a cópia guardada continua valendo (ver keepCopy no chamador).
+    return {
+      kind: "message",
+      title: "Não foi possível carregar seu QR agora",
+      text: "Sua inscrição está paga. Tente abrir esta página de novo em alguns minutos; se continuar assim, fale com a organização.",
+      keepCopy: true,
     };
   }
   if (reg?.status === "PENDING") {
@@ -256,7 +283,7 @@ const MeuQr: React.FC = () => {
         // Sem QR válido agora (vaga transferida, cancelada): a cópia velha
         // não pode continuar aparecendo sem sinal. Com QR, a cópia é gravada
         // quando a imagem fica pronta (efeito abaixo).
-        if (next.kind !== "qr") clearMyQr();
+        if (next.kind === "message" && !next.keepCopy) clearMyQr();
         setView(next);
       } catch (error) {
         clearTimeout(slow);
@@ -350,6 +377,17 @@ const MeuQr: React.FC = () => {
                   <Link to="/entrar?voltar=/meu-qr" style={s.link}>
                     Entrar de novo
                   </Link>
+                  {" · "}
+                  <button
+                    type="button"
+                    style={s.linkButton}
+                    onClick={() => {
+                      clearMyQr();
+                      navigate("/entrar?voltar=/meu-qr", { replace: true });
+                    }}
+                  >
+                    Não é o seu? Apagar deste celular
+                  </button>
                 </p>
               )}
 
@@ -363,8 +401,12 @@ const MeuQr: React.FC = () => {
                 )}
               </div>
 
-              <p style={s.name}>{qr.name}</p>
-              {qr.registrationNumber && <p style={s.number}>Inscrição nº {qr.registrationNumber}</p>}
+              {/* Sem sessão, não dá para saber quem está com o celular: o QR
+                  fica (é o que a pessoa precisa na fila), mas nome e número não. */}
+              {view.copy !== "session" && <p style={s.name}>{qr.name}</p>}
+              {view.copy !== "session" && qr.registrationNumber && (
+                <p style={s.number}>Inscrição nº {qr.registrationNumber}</p>
+              )}
               <p style={s.walk}>
                 {editionLabel}
                 {sameEdition && walkInfo?.next?.dateLabel ? ` · ${walkInfo.next.dateLabel}` : ""}

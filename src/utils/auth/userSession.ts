@@ -30,7 +30,12 @@ export function emailFromUserToken(token: string | null): string | null {
     const padded = `${payload}${"=".repeat((4 - (payload.length % 4)) % 4)}`
       .replace(/-/g, "+")
       .replace(/_/g, "/");
-    const parsed = JSON.parse(atob(padded)) as { email?: unknown };
+    // UTF-8, como o servidor grava (TextEncoder): e-mail com acento precisa
+    // bater com o da API, senão a cópia do QR nunca é reconhecida como desta conta.
+    const utf8 = decodeURIComponent(
+      Array.from(atob(padded), (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")
+    );
+    const parsed = JSON.parse(utf8) as { email?: unknown };
     return typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : null;
   } catch {
     return null;

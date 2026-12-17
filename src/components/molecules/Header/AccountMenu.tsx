@@ -2,6 +2,7 @@ import React from "react";
 import styled from "styled-components";
 import { theme } from "../../../styles/theme";
 import { clearUserToken, getUserToken, signOutUser } from "../../../utils/auth/userSession";
+import { readMyQr } from "../../../utils/checkin/myQrCache";
 import { useUserSession } from "../../../utils/auth/useUserSession";
 import MapaSwitch from "./MapaSwitch";
 
@@ -352,6 +353,17 @@ const AccountMenu: React.FC = () => {
             role="menuitem"
             style={{ ...styles.item, ...styles.itemDanger }}
             onClick={() => {
+              // Sair apaga o QR guardado para usar sem sinal. Com as inscrições
+              // fechadas o login pode estar bloqueado, e a pessoa ficaria sem QR
+              // na chegada: avisa antes.
+              if (
+                readMyQr() &&
+                !window.confirm(
+                  "Ao sair, o QR code de credenciamento guardado neste celular será apagado. Enquanto as inscrições estiverem encerradas, talvez não seja possível entrar de novo para vê-lo. Sair mesmo assim?"
+                )
+              ) {
+                return;
+              }
               signOutUser();
               sessionStorage.removeItem(PHOTO_CACHE_KEY);
               window.location.assign("/");
