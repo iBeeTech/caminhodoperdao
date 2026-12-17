@@ -20,17 +20,68 @@ import {
 
 const WA_NUMBER = "5516982221415";
 
+/**
+ * O aviso "Antes de começar" da home.
+ *
+ * Reescrito em 17/12/2026: desde o login a inscrição é feita DENTRO da conta,
+ * uma por pessoa em cada caminhada — o texto antigo ("1 inscrição por CPF",
+ * "Já me inscrevi", "Visualizar pedidos") descrevia o formulário público que
+ * saiu do ar. Prazo do PIX, datas e vagas vêm de `/api/registration/info`, que
+ * já reflete o `/admin/caminhadas`; sem resposta, o item das datas some e o
+ * prazo fica no padrão de 24h.
+ */
+
 const ITEM_KEYS = [
-  "cpfRule",
+  "accountNeeded",
+  "onePerWalk",
+  "registrationWindow",
   "paymentDeadline",
   "paymentReceipt",
-  "tshirtSeparate",
-  "tshirtCancel",
+  "shop",
+  "shopCancel",
   "registrationCancel",
 ] as const;
 
+type ItemKey = (typeof ITEM_KEYS)[number];
+
 // Itens cujo título deve aparecer em destaque (vermelho).
-const DANGER_ITEM_KEYS: ReadonlyArray<(typeof ITEM_KEYS)[number]> = ["registrationCancel"];
+const DANGER_ITEM_KEYS: ReadonlyArray<ItemKey> = ["registrationCancel"];
+
+const DEFAULT_PAYMENT_DEADLINE_HOURS = 24;
+
+interface RegistrationInfo {
+  walkLabel: string;
+  opensAt: number;
+  closesAt: number | null;
+  isClosed: boolean;
+  spots: number | null;
+  paymentDeadlineHours: number;
+}
+
+const shortDate = (ms: number) =>
+  new Date(ms).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+
+function useRegistrationInfo(enabled: boolean): RegistrationInfo | null {
+  const [info, setInfo] = React.useState<RegistrationInfo | null>(null);
+  React.useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    fetch("/api/registration/info")
+      .then(res => (res.ok ? (res.json() as Promise<RegistrationInfo>) : null))
+      .then(data => {
+        if (active && data) setInfo(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+  return info;
+}
 
 const InfoModal: React.FC = () => {
   const { t } = useTranslation("common");
@@ -38,6 +89,7 @@ const InfoModal: React.FC = () => {
   const isRootRoute = location.pathname === "/";
   const [open, setOpen] = React.useState(true);
   const dialogRef = React.useRef<HTMLDivElement>(null);
+  const info = useRegistrationInfo(open && isRootRoute);
 
   const close = React.useCallback(() => setOpen(false), []);
 
@@ -65,6 +117,25 @@ const InfoModal: React.FC = () => {
     t("infoModal.whatsappMessage")
   )}&type=phone_number&app_absent=0`;
 
+  const itemText = (key: ItemKey): { title: string; desc: string } | null => {
+    const base = `infoModal.items.${key}`;
+    if (key === "registrationWindow") {
+      // Só com data de fim e enquanto não encerrou: datas antigas confundem.
+      if (!info || info.closesAt === null || info.isClosed) return null;
+      return {
+        title: t(`${base}.title`, { opens: shortDate(info.opensAt), closes: shortDate(info.closesAt) }),
+        desc: info.spots
+          ? t(`${base}.desc`, { walk: info.walkLabel, spots: info.spots })
+          : t(`${base}.descNoSpots`, { walk: info.walkLabel }),
+      };
+    }
+    if (key === "paymentDeadline") {
+      const hours = info?.paymentDeadlineHours ?? DEFAULT_PAYMENT_DEADLINE_HOURS;
+      return { title: t(`${base}.title`, { hours }), desc: t(`${base}.desc`) };
+    }
+    return { title: t(`${base}.title`), desc: t(`${base}.desc`) };
+  };
+
   return (
     <Overlay onClick={close}>
       <Dialog
@@ -83,17 +154,19 @@ const InfoModal: React.FC = () => {
         <Intro>{t("infoModal.intro")}</Intro>
 
         <List>
-          {ITEM_KEYS.map((key) => (
-            <Item key={key}>
-              <ItemIcon aria-hidden="true">✓</ItemIcon>
-              <ItemBody>
-                <ItemTitle $danger={DANGER_ITEM_KEYS.includes(key)}>
-                  {t(`infoModal.items.${key}.title`)}
-                </ItemTitle>
-                <ItemDesc>{t(`infoModal.items.${key}.desc`)}</ItemDesc>
-              </ItemBody>
-            </Item>
-          ))}
+          {ITEM_KEYS.map((key) => {
+            const text = itemText(key);
+            if (!text) return null;
+            return (
+              <Item key={key}>
+                <ItemIcon aria-hidden="true">✓</ItemIcon>
+                <ItemBody>
+                  <ItemTitle $danger={DANGER_ITEM_KEYS.includes(key)}>{text.title}</ItemTitle>
+                  <ItemDesc>{text.desc}</ItemDesc>
+                </ItemBody>
+              </Item>
+            );
+          })}
         </List>
 
         <Actions>

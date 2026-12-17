@@ -12,6 +12,7 @@ import {
 } from "./registrations";
 import { getCapacityLimits, CapacityEnv } from "./capacity";
 import { getEventYear, getEventWalk, getCurrentEdition, EventWalkEnv, Edition } from "./eventYear";
+import { getPaymentDeadlineHours } from "./registrationSettings";
 
 export interface StaffRegistrationEnv extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
@@ -208,7 +209,7 @@ export async function createStaffRegistration(
     return fail(500, "cpf_encryption_failed");
   }
 
-  await expirePending(env.DB);
+  await expirePending(env.DB, getPaymentDeadlineHours(env));
 
   const existing = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (existing) {

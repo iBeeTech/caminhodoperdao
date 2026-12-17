@@ -3,6 +3,7 @@ import { badRequest, json, notFound, serverError } from "../_utils/responses";
 import { isValidPhone } from "../_utils/validation";
 import { getPaymentProvider } from "../_utils/payment";
 import { expirePending, getByPhone, updatePaymentRef } from "../_utils/registrations";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env {
   DB: D1Database;
@@ -18,7 +19,7 @@ export async function handleReissue(env: Env, body: unknown): Promise<Response> 
   if (!phone) return badRequest("phone_required");
   if (!isValidPhone(phone)) return badRequest("invalid_phone");
 
-  await expirePending(env.DB);
+  await expirePending(env.DB, getPaymentDeadlineHours(env));
   const registration = await getByPhone(env.DB, phone);
   if (!registration) return notFound("registration_not_found");
   if (registration.status !== "PENDING") {
@@ -27,6 +28,7 @@ export async function handleReissue(env: Env, body: unknown): Promise<Response> 
 
   const provider = getPaymentProvider(env);
   const charge = await provider.createCharge({
+    expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
     email: registration.email,
     name: name || registration.name,
   });

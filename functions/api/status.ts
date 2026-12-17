@@ -10,6 +10,7 @@ import { encryptCpf } from "../_utils/cpfCrypto";
 import { canonicalizeCpf, isValidCpf } from "../_utils/cpfValidation";
 import { enforceCapacity } from "../_utils/enforceCapacity";
 import type { CapacityEnv } from "../_utils/capacity";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
@@ -37,11 +38,11 @@ export async function handleStatus(
     } catch {
       return badRequest("cpf_lookup_failed");
     }
-    await expirePending(env.DB);
+    await expirePending(env.DB, getPaymentDeadlineHours(env));
     registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   } else if (phone && phone.trim()) {
     if (!isValidPhone(phone)) return badRequest("invalid_phone");
-    await expirePending(env.DB);
+    await expirePending(env.DB, getPaymentDeadlineHours(env));
     registration = await getByPhone(env.DB, phone);
   } else {
     return badRequest("cpf_or_phone_required");

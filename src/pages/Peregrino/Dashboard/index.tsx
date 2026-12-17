@@ -9,7 +9,8 @@ import YearMedalsGroup from "../components/YearMedalsGroup";
 import InscricaoCard from "../components/InscricaoCard";
 import DependentesCard from "../components/DependentesCard";
 import { dashboardStyles as s } from "./dashboard.styles";
-import { EDITION_THEMES, NEXT_EDITION } from "../../../data/editions";
+import { EDITION_THEMES } from "../../../data/editions";
+import { useNextEdition } from "../../../hooks/useWalks";
 import {
   EMPTY_PROFILE,
   Me,
@@ -44,6 +45,7 @@ import {
  */
 
 const PeregrinoDashboard: React.FC = () => {
+  const nextEdition = useNextEdition();
   const navigate = useNavigate();
 
   const [me, setMe] = React.useState<Me | null>(null);
@@ -359,7 +361,7 @@ const PeregrinoDashboard: React.FC = () => {
             <p style={s.panelHelpOnDark}>
               Uma pedra por edição, da 1ª ({me.firstEditionYear}) até a{" "}
               {me.currentYear - me.firstEditionYear + 1}ª ({me.currentYear}). As douradas
-              são as suas, e a última, apagada, é a próxima: {NEXT_EDITION.date}.
+              são as suas, e a última, apagada, é a próxima: {nextEdition.date}.
             </p>
             <RoadOfEditions
               editions={editions}
