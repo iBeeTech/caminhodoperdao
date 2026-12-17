@@ -5,6 +5,8 @@ import scheduleIcon from "../../../../../assets/schedule.png";
 import bedIcon from "../../../../../assets/bed.png";
 import walkingIcon from "../../../../../assets/walking.png";
 import infoIcon from "../../../../../assets/info.png";
+import type { WalkInfo } from "../../../../../data/walks";
+import { scheduleDate } from "../../../../../data/walksMerge";
 import TrackSection from "../../../../../components/analytics/TrackSection";
 import { LANDING_SECTIONS } from "../../../../../utils/analytics/catalog/sections";
 import {
@@ -33,18 +35,31 @@ import {
  */
 export const CRONOGRAMA_ID = "schedule";
 
-const AgostoCronograma: React.FC = () => {
+type WalkSchedule = NonNullable<NonNullable<WalkInfo["next"]>["schedule"]>;
+
+interface AgostoCronogramaProps {
+  /** Datas e horários do `/admin/caminhadas`. Sem eles, vale o `landing.json`. */
+  schedule?: WalkSchedule;
+}
+
+const AgostoCronograma: React.FC<AgostoCronogramaProps> = ({ schedule }) => {
   const { t } = useTranslation("landing");
   const detailsRef = React.useRef<HTMLDetailsElement>(null);
   const confessionItems = t("schedule.confession.items", {
     returnObjects: true,
   }) as string[];
-  const sleepItems = t("schedule.sleep.items", {
-    returnObjects: true,
-  }) as string[];
-  const walkItems = t("schedule.walk.items", {
-    returnObjects: true,
-  }) as string[];
+  const sleepItems = schedule?.arrivalItems.length
+    ? schedule.arrivalItems
+    : (t("schedule.sleep.items", { returnObjects: true }) as string[]);
+  const walkItems = schedule?.walkItems.length
+    ? schedule.walkItems
+    : (t("schedule.walk.items", { returnObjects: true }) as string[]);
+  const sleepTitle = schedule?.arrivalDate
+    ? t("schedule.sleep.titleWithDate", { date: scheduleDate(schedule.arrivalDate) })
+    : t("schedule.sleep.title");
+  const walkTitle = schedule?.eventDate
+    ? t("schedule.walk.titleWithDate", { date: scheduleDate(schedule.eventDate) })
+    : t("schedule.walk.title");
   const distanceItems = t("schedule.distance.items", {
     returnObjects: true,
   }) as string[];
@@ -114,7 +129,7 @@ const AgostoCronograma: React.FC = () => {
           <ScheduleBlock>
             <BlockSubtitle>
               <TitleIcon src={bedIcon} alt="" />
-              <span>{t("schedule.sleep.title")}</span>
+              <span>{sleepTitle}</span>
             </BlockSubtitle>
             <ScheduleList>
               {sleepItems.map((item, index) => (
@@ -126,7 +141,7 @@ const AgostoCronograma: React.FC = () => {
           <ScheduleBlock>
             <BlockSubtitle>
               <TitleIcon src={walkingIcon} alt="" />
-              <span>{t("schedule.walk.title")}</span>
+              <span>{walkTitle}</span>
             </BlockSubtitle>
             <ScheduleList>
               {walkItems.map((item, index) => (

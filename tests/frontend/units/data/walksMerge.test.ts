@@ -1,0 +1,83 @@
+import type { WalkInfo } from "../../../../src/data/walks";
+import { ServerWalk, longDate, mergeServerWalks, scheduleDate } from "../../../../src/data/walksMerge";
+
+const base = (key: WalkInfo["key"], next: WalkInfo["next"]): WalkInfo => ({
+  key,
+  name: key,
+  shortName: key,
+  season: "",
+  tagline: "",
+  description: "",
+  next,
+  motto: null,
+  draft: false,
+  poster: { src: "cartaz.webp", alt: "" },
+});
+
+const quaresmaStatic = base("quaresma", {
+  editionLabel: "1ª",
+  year: 2027,
+  dateLabel: "6 de março de 2027",
+  isoDate: "2027-03-06",
+  details: ["fixo"],
+  registration: null,
+});
+
+const row = (over: Partial<ServerWalk>): ServerWalk => ({
+  year: 2027,
+  walk: "quaresma",
+  isCurrent: true,
+  editionLabel: "1ª",
+  eventDate: "2027-03-06",
+  arrivalDate: null,
+  details: ["Credenciamento às 23h."],
+  scheduleArrival: [],
+  scheduleWalk: [],
+  registration: { opensAt: "2027-01-05T00:00:00-03:00", closesAt: "2027-02-05T23:59:59-03:00", spots: 130 },
+  ...over,
+});
+
+const NOW = Date.parse("2026-12-17T12:00:00-03:00");
+
+describe("datas do admin por cima do texto do código", () => {
+  it("formata as datas como o site já mostrava", () => {
+    expect(longDate("2027-03-06")).toBe("6 de março de 2027");
+    expect(longDate("2027-08-01")).toBe("1º de agosto de 2027");
+    expect(scheduleDate("2027-07-31")).toBe("31 de julho de 2027");
+    expect(scheduleDate("2027-08-01")).toBe("01 de agosto de 2027");
+  });
+
+  it("sem dados do servidor, fica o texto do código", () => {
+    expect(mergeServerWalks([quaresmaStatic], [], NOW)).toEqual([quaresmaStatic]);
+  });
+
+  it("a próxima edição com data vem do admin, e o cartaz fica com a mesma edição", () => {
+    const [merged] = mergeServerWalks([quaresmaStatic], [row({ eventDate: "2027-03-13" })], NOW);
+    expect(merged.next).toMatchObject({
+      isoDate: "2027-03-13",
+      dateLabel: "13 de março de 2027",
+      details: ["Credenciamento às 23h."],
+      registration: { spots: 130 },
+    });
+    expect(merged.poster).not.toBeNull();
+  });
+
+  it("depois da data, sem edição nova, a caminhada fica 'em preparação'", () => {
+    const after = Date.parse("2027-03-07T08:00:00-03:00");
+    const [merged] = mergeServerWalks([quaresmaStatic], [row({})], after);
+    expect(merged.next).toBeNull();
+  });
+
+  it("no dia do Caminho ainda mostra a edição", () => {
+    const sameDay = Date.parse("2027-03-06T23:30:00-03:00");
+    const [merged] = mergeServerWalks([quaresmaStatic], [row({})], sameDay);
+    expect(merged.next?.isoDate).toBe("2027-03-06");
+  });
+
+  it("escolhe a edição mais próxima e não herda o cartaz de outra", () => {
+    const rows = [row({ year: 2028, eventDate: "2028-02-26" }), row({})];
+    const [merged] = mergeServerWalks([quaresmaStatic], rows, Date.parse("2027-04-01T12:00:00-03:00"));
+    expect(merged.next?.year).toBe(2028);
+    expect(merged.poster).toBeNull();
+  });
+});
