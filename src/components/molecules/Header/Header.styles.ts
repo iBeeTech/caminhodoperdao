@@ -29,11 +29,29 @@ export const HeaderContainer = styled.div`
     padding: 0 15px;
     height: 60px;
   }
+
+  /* No celular cabem logo + Entrar/Cadastrar-se + hambúrguer, mas só com
+     folga pequena: o gap de 1.5rem do desktop já empurrava o hambúrguer para
+     fora da tela (página mais larga que o celular, faixa branca à direita). */
+  @media (max-width: 600px) {
+    gap: 0.5rem;
+  }
+
+  @media (max-width: 480px) {
+    padding: 0 12px;
+  }
 `;
 
 export const HeaderLogo = styled.div`
   flex-shrink: 0;
   justify-self: start;
+  /* Se ainda assim faltar espaço, quem encolhe é o título (com reticências),
+     nunca a página. */
+  min-width: 0;
+
+  @media (max-width: 600px) {
+    flex-shrink: 1;
+  }
 
   @media (max-width: 1200px) {
     margin-right: auto;
@@ -44,6 +62,10 @@ export const HeaderHomeLink = styled.a`
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  /* Repassa ao título a largura menor do HeaderLogo; sem isto o link fica do
+     tamanho do texto e as reticências do título nunca entram. */
+  max-width: 100%;
+  min-width: 0;
 `;
 
 export const HeaderTitle = styled.p`
@@ -61,8 +83,20 @@ export const HeaderTitle = styled.p`
     font-size: 1.4rem;
   }
 
+  @media (max-width: 600px) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   @media (max-width: 480px) {
-    font-size: 1.2rem;
+    font-size: 1.05rem;
+  }
+
+  /* Faixa de 380–420px (iPhone 12–15, Pixel): os dois botões ainda
+     aparecem, então o título encolhe mais um pouco para caber inteiro. */
+  @media (max-width: 420px) {
+    font-size: 1rem;
   }
 `;
 
@@ -133,6 +167,11 @@ export const HeaderActions = styled.div`
   @media (max-width: 1200px) {
     margin-left: auto;
     margin-right: 0.6rem;
+  }
+
+  @media (max-width: 600px) {
+    flex-shrink: 0;
+    margin-right: 0;
   }
 `;
 
@@ -241,5 +280,6 @@ export const MenuToggle = styled.button<{ $open: boolean }>`
 
   @media (max-width: 1200px) {
     display: inline-flex;
+    flex-shrink: 0;
   }
 `;
