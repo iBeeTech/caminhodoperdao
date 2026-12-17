@@ -12,7 +12,7 @@ jest.mock("../../../../../src/pages/Peregrino/api", () => {
 });
 
 import * as api from "../../../../../src/pages/Peregrino/api";
-import MapaSwitch from "../../../../../src/components/molecules/Header/MapaSwitch";
+import MapaSwitch, { esquecerUltimoConsentimento } from "../../../../../src/components/molecules/Header/MapaSwitch";
 
 const fetchMock = api.fetchMapConsent as jest.Mock;
 const saveMock = api.saveMapConsent as jest.Mock;
@@ -29,6 +29,7 @@ describe("MapaSwitch", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     saveMock.mockReset();
+    esquecerUltimoConsentimento();
   });
 
   it("mostra o estado atual e liga com um clique", async () => {
@@ -60,12 +61,31 @@ describe("MapaSwitch", () => {
     await act(async () => resolve(consent(false)));
   });
 
-  it("sessão expirada ao abrir o menu só avisa, sem tirar a pessoa da página", async () => {
+  it("sessão expirada ao abrir o menu não redireciona ninguém", async () => {
     fetchMock.mockRejectedValue(new (api.SessionExpiredError as unknown as new () => Error)());
     const onExpired = jest.fn();
     render(<MapaSwitch onSessionExpired={onExpired} />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/sessão expirou/i);
+    const sw = screen.getByRole("menuitemcheckbox");
+    await waitFor(() => expect(sw).toHaveAttribute("aria-disabled", "false"));
     expect(onExpired).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reabre já com o último valor visto", async () => {
+    fetchMock.mockResolvedValue(consent(true));
+    const { unmount } = render(<MapaSwitch onSessionExpired={jest.fn()} />);
+    const sw = await screen.findByRole("menuitemcheckbox");
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "true"));
+    unmount();
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    render(<MapaSwitch onSessionExpired={jest.fn()} />);
+    expect(screen.getByRole("menuitemcheckbox")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("enquanto não sabe o valor, não diz que está desligado", () => {
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    render(<MapaSwitch onSessionExpired={jest.fn()} />);
+    expect(screen.getByRole("menuitemcheckbox")).toHaveAttribute("aria-checked", "mixed");
   });
 
   it("sessão expirada ao gravar manda para a entrada", async () => {

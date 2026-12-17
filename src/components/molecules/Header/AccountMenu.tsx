@@ -70,7 +70,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: `1px solid ${c.border}`,
     borderRadius: 12,
     boxShadow: "0 12px 28px rgba(0,0,0,0.16)",
-    minWidth: 220,
+    minWidth: "min(220px, calc(100vw - 80px))",
     // Mais largo com o interruptor do mapa, mas sem passar da tela do celular
     // (o menu cresce para a esquerda a partir da foto).
     width: "min(260px, calc(100vw - 80px))",
@@ -110,6 +110,7 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
     fontFamily: "inherit",
   },
+  itemSmall: { fontWeight: 500, fontSize: "0.82rem", color: c.secondary, paddingTop: "0.2rem" },
   itemDanger: { color: "#b91c1c", borderTop: `1px solid ${c.border}` },
 };
 
@@ -335,6 +336,11 @@ const AccountMenu: React.FC = () => {
               window.location.assign("/entrar");
             }}
           />
+          {/* Ver antes de ligar: o consentimento é para um mapa público, e a
+              pessoa tem de poder ver o que ele mostra. */}
+          <a href="/peregrinos" role="menuitem" style={{ ...styles.item, ...styles.itemSmall }}>
+            Ver o mapa de peregrinos
+          </a>
           <button
             type="button"
             role="menuitem"

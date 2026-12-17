@@ -65,6 +65,8 @@ const s: Record<string, React.CSSProperties> = {
     transition: "background 0.2s ease",
   },
   trackOn: { background: c.success },
+  // Primeira abertura, ainda sem saber o valor: nem ligado nem desligado.
+  trackUnknown: { opacity: 0.35 },
   thumb: {
     position: "absolute",
     top: 2,
@@ -86,8 +88,27 @@ interface Props {
   onBusyChange?: (busy: boolean) => void;
 }
 
+/**
+ * Último valor visto, para reabrir o menu já com o interruptor na posição
+ * certa (o menu desmonta ao fechar). Sem isto, quem está no mapa via o
+ * interruptor DESLIGADO por um instante a cada abertura.
+ */
+let ultimoConsentimento: MapConsent | null = null;
+
+/** Só para testes: esquece o último valor visto. */
+export function esquecerUltimoConsentimento(): void {
+  ultimoConsentimento = null;
+}
+
+/** Gravação travada (sinal ruim) não pode prender o menu aberto para sempre. */
+const LIMITE_MENU_PRESO_MS = 10000;
+
 const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
-  const [consent, setConsent] = React.useState<MapConsent | null>(null);
+  const [consent, setConsentState] = React.useState<MapConsent | null>(ultimoConsentimento);
+  const setConsent = React.useCallback((value: MapConsent) => {
+    ultimoConsentimento = value;
+    setConsentState(value);
+  }, []);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -101,20 +122,16 @@ const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
         if (activeRef.current) setConsent(data);
       })
       .catch(e => {
-        if (!activeRef.current) return;
-        // Só ao abrir o menu: NÃO tira a pessoa da página. Ela abriu o menu
-        // talvez para ir ao Perfil ou Sair, e um redirecionamento aqui seria
-        // uma ação que ela não pediu.
-        setError(
-          e instanceof SessionExpiredError
-            ? "Sua sessão expirou. Saia e entre de novo."
-            : "Não deu para carregar agora. Toque para tentar de novo."
-        );
+        // Sessão expirada: o request() já apaga o token e o cabeçalho volta a
+        // mostrar "Entrar" sozinho. Aqui não se redireciona ninguém: a pessoa
+        // só abriu o menu.
+        if (!activeRef.current || e instanceof SessionExpiredError) return;
+        setError("Não deu para carregar agora. Toque para tentar de novo.");
       })
       .finally(() => {
         if (activeRef.current) setIsLoading(false);
       });
-  }, []);
+  }, [setConsent]);
 
   React.useEffect(() => {
     activeRef.current = true;
@@ -128,13 +145,18 @@ const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
   onBusyRef.current = onBusyChange;
   React.useEffect(() => {
     onBusyRef.current?.(isSaving);
+    if (!isSaving) return undefined;
+    const t = setTimeout(() => onBusyRef.current?.(false), LIMITE_MENU_PRESO_MS);
+    return () => clearTimeout(t);
   }, [isSaving]);
   // Se o menu desmontar no meio (não deveria, ver onBusyChange), não deixa o
   // menu preso achando que ainda está gravando.
   React.useEffect(() => () => onBusyRef.current?.(false), []);
 
   const isOn = consent?.showOnMap ?? false;
-  const isDisabled = isLoading || isSaving || !consent;
+  // Sem consentimento carregado mas com erro, o toque é o "tentar de novo":
+  // não pode ser anunciado como desabilitado.
+  const isDisabled = isLoading || isSaving;
 
   const handleClick = async () => {
     if (isLoading || isSaving) return;
@@ -169,7 +191,7 @@ const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
     <button
       type="button"
       role="menuitemcheckbox"
-      aria-checked={isOn}
+      aria-checked={consent ? isOn : "mixed"}
       aria-disabled={isDisabled}
       aria-label="Minha cidade no mapa"
       aria-describedby={error ? "mapa-switch-dica mapa-switch-erro" : "mapa-switch-dica"}
@@ -188,7 +210,10 @@ const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
           </span>
         )}
       </span>
-      <span aria-hidden="true" style={{ ...s.track, ...(isOn ? s.trackOn : {}) }}>
+      <span
+        aria-hidden="true"
+        style={{ ...s.track, ...(isOn ? s.trackOn : {}), ...(!consent ? s.trackUnknown : {}) }}
+      >
         <span style={{ ...s.thumb, ...(isOn ? s.thumbOn : {}) }} />
       </span>
     </button>
