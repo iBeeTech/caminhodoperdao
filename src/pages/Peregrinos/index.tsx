@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Header } from "../../components";
 import { theme } from "../../styles/theme";
-import { getUserToken } from "../../utils/auth/userSession";
+import { useUserSession } from "../../utils/auth/useUserSession";
 
 /**
  * `/peregrinos` — de onde vêm os peregrinos (bloco 6 do Planning.md).
@@ -122,7 +122,9 @@ const Peregrinos: React.FC = () => {
   const [error, setError] = React.useState<string | null>(null);
   const [mapFailed, setMapFailed] = React.useState(false);
   const mapRef = React.useRef<HTMLDivElement>(null);
-  const isLoggedIn = Boolean(getUserToken());
+  // O mesmo critério do cabeçalho: token vencido não conta como logado, senão
+  // o texto mandaria clicar numa foto que o cabeçalho não mostra.
+  const { isLoggedIn } = useUserSession();
 
   React.useEffect(() => {
     let active = true;

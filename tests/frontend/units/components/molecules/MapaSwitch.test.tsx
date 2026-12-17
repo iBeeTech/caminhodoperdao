@@ -60,11 +60,53 @@ describe("MapaSwitch", () => {
     await act(async () => resolve(consent(false)));
   });
 
-  it("avisa a tela quando a sessão expirou", async () => {
+  it("sessão expirada ao abrir o menu só avisa, sem tirar a pessoa da página", async () => {
     fetchMock.mockRejectedValue(new (api.SessionExpiredError as unknown as new () => Error)());
     const onExpired = jest.fn();
     render(<MapaSwitch onSessionExpired={onExpired} />);
-    await waitFor(() => expect(onExpired).toHaveBeenCalled());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/sessão expirou/i);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it("sessão expirada ao gravar manda para a entrada", async () => {
+    fetchMock.mockResolvedValue(consent(false));
+    saveMock.mockRejectedValue(new (api.SessionExpiredError as unknown as new () => Error)());
+    const onExpired = jest.fn();
+    render(<MapaSwitch onSessionExpired={onExpired} />);
+    const sw = await screen.findByRole("menuitemcheckbox");
+    await waitFor(() => expect(sw).toHaveAttribute("aria-disabled", "false"));
+    await act(async () => {
+      fireEvent.click(sw);
+    });
+    expect(onExpired).toHaveBeenCalled();
+  });
+
+  it("tenta carregar de novo com um toque se a primeira busca falhou", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("rede")).mockResolvedValueOnce(consent(true));
+    render(<MapaSwitch onSessionExpired={jest.fn()} />);
+    const sw = await screen.findByRole("menuitemcheckbox", { name: "Minha cidade no mapa" });
+    await screen.findByRole("alert");
+    await act(async () => {
+      fireEvent.click(sw);
+    });
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "true"));
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it("avisa o menu enquanto grava", async () => {
+    fetchMock.mockResolvedValue(consent(false));
+    let finish: (v: unknown) => void = () => undefined;
+    saveMock.mockReturnValue(new Promise(r => (finish = r)));
+    const onBusy = jest.fn();
+    render(<MapaSwitch onSessionExpired={jest.fn()} onBusyChange={onBusy} />);
+    const sw = await screen.findByRole("menuitemcheckbox");
+    await waitFor(() => expect(sw).toHaveAttribute("aria-disabled", "false"));
+    await act(async () => {
+      fireEvent.click(sw);
+    });
+    expect(onBusy).toHaveBeenLastCalledWith(true);
+    await act(async () => finish(consent(true)));
+    expect(onBusy).toHaveBeenLastCalledWith(false);
   });
 
   it("mostra erro e mantém o estado se gravar falhar", async () => {

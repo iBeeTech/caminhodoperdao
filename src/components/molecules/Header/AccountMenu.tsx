@@ -212,6 +212,9 @@ async function fetchPhotoDataUrl(): Promise<string | null> {
 const AccountMenu: React.FC = () => {
   const { isLoggedIn, email } = useUserSession();
   const [isOpen, setIsOpen] = React.useState(false);
+  // Enquanto o interruptor do mapa grava, o menu não fecha: fechado no meio,
+  // a pessoa nunca veria se deu certo ou o erro.
+  const isBusyRef = React.useRef(false);
   const [photoUrl, setPhotoUrl] = React.useState<string | null>(null);
   const wrapRef = React.useRef<HTMLDivElement>(null);
 
@@ -241,10 +244,11 @@ const AccountMenu: React.FC = () => {
   React.useEffect(() => {
     if (!isOpen) return undefined;
     const handleClickOutside = (event: MouseEvent) => {
+      if (isBusyRef.current) return;
       if (!wrapRef.current?.contains(event.target as Node)) setIsOpen(false);
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape" && !isBusyRef.current) setIsOpen(false);
     };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
@@ -277,7 +281,10 @@ const AccountMenu: React.FC = () => {
       <button
         type="button"
         style={styles.accountButton}
-        onClick={() => setIsOpen(open => !open)}
+        onClick={() => {
+          if (isBusyRef.current) return;
+          setIsOpen(open => !open);
+        }}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Minha conta"
@@ -319,6 +326,9 @@ const AccountMenu: React.FC = () => {
             <span style={styles.itemHint}>Seus dados, sua foto e seus anos</span>
           </a>
           <MapaSwitch
+            onBusyChange={busy => {
+              isBusyRef.current = busy;
+            }}
             onSessionExpired={() => {
               clearUserToken();
               sessionStorage.removeItem(PHOTO_CACHE_KEY);

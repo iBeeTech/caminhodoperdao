@@ -79,56 +79,82 @@ const s: Record<string, React.CSSProperties> = {
   thumbOn: { transform: "translateX(16px)" },
 };
 
-const MapaSwitch: React.FC<{ onSessionExpired: () => void }> = ({ onSessionExpired }) => {
+interface Props {
+  /** A sessão expirou ao GRAVAR (a pessoa clicou): o menu manda para /entrar. */
+  onSessionExpired: () => void;
+  /** Avisa o menu que há gravação em andamento, para ele não fechar no meio. */
+  onBusyChange?: (busy: boolean) => void;
+}
+
+const MapaSwitch: React.FC<Props> = ({ onSessionExpired, onBusyChange }) => {
   const [consent, setConsent] = React.useState<MapConsent | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const activeRef = React.useRef(true);
 
-  // Em ref para o efeito rodar uma vez por abertura do menu, mesmo que o pai
-  // passe uma função nova a cada render.
-  const onExpiredRef = React.useRef(onSessionExpired);
-  onExpiredRef.current = onSessionExpired;
-
-  React.useEffect(() => {
-    let active = true;
+  const load = React.useCallback(() => {
+    setIsLoading(true);
+    setError(null);
     fetchMapConsent()
       .then(data => {
-        if (active) setConsent(data);
+        if (activeRef.current) setConsent(data);
       })
       .catch(e => {
-        if (!active) return;
-        if (e instanceof SessionExpiredError) {
-          onExpiredRef.current();
-          return;
-        }
-        setError("Não deu para carregar agora.");
+        if (!activeRef.current) return;
+        // Só ao abrir o menu: NÃO tira a pessoa da página. Ela abriu o menu
+        // talvez para ir ao Perfil ou Sair, e um redirecionamento aqui seria
+        // uma ação que ela não pediu.
+        setError(
+          e instanceof SessionExpiredError
+            ? "Sua sessão expirou. Saia e entre de novo."
+            : "Não deu para carregar agora. Toque para tentar de novo."
+        );
       })
       .finally(() => {
-        if (active) setIsLoading(false);
+        if (activeRef.current) setIsLoading(false);
       });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  React.useEffect(() => {
+    activeRef.current = true;
+    load();
+    return () => {
+      activeRef.current = false;
+    };
+  }, [load]);
+
+  const onBusyRef = React.useRef(onBusyChange);
+  onBusyRef.current = onBusyChange;
+  React.useEffect(() => {
+    onBusyRef.current?.(isSaving);
+  }, [isSaving]);
+  // Se o menu desmontar no meio (não deveria, ver onBusyChange), não deixa o
+  // menu preso achando que ainda está gravando.
+  React.useEffect(() => () => onBusyRef.current?.(false), []);
 
   const isOn = consent?.showOnMap ?? false;
   const isDisabled = isLoading || isSaving || !consent;
 
-  const toggle = async () => {
-    if (isDisabled) return;
+  const handleClick = async () => {
+    if (isLoading || isSaving) return;
+    if (!consent) {
+      load();
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {
-      setConsent(await saveMapConsent(!isOn));
+      const saved = await saveMapConsent(!isOn);
+      if (activeRef.current) setConsent(saved);
     } catch (e) {
       if (e instanceof SessionExpiredError) {
         onSessionExpired();
         return;
       }
-      setError(messageForError(e));
+      if (activeRef.current) setError(messageForError(e));
     } finally {
-      setIsSaving(false);
+      if (activeRef.current) setIsSaving(false);
     }
   };
 
@@ -145,9 +171,10 @@ const MapaSwitch: React.FC<{ onSessionExpired: () => void }> = ({ onSessionExpir
       role="menuitemcheckbox"
       aria-checked={isOn}
       aria-disabled={isDisabled}
-      aria-describedby="mapa-switch-dica"
+      aria-label="Minha cidade no mapa"
+      aria-describedby={error ? "mapa-switch-dica mapa-switch-erro" : "mapa-switch-dica"}
       style={{ ...s.item, ...(isSaving || isLoading ? s.itemBusy : {}) }}
-      onClick={toggle}
+      onClick={handleClick}
     >
       <span style={s.label}>
         Minha cidade no mapa
@@ -156,7 +183,7 @@ const MapaSwitch: React.FC<{ onSessionExpired: () => void }> = ({ onSessionExpir
           {ondeAparece && <> {ondeAparece}</>}
         </span>
         {error && (
-          <span style={s.error} role="alert">
+          <span id="mapa-switch-erro" style={s.error} role="alert">
             {error}
           </span>
         )}
