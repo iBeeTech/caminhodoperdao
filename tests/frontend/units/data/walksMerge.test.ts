@@ -111,4 +111,19 @@ describe("datas do admin por cima do texto do código", () => {
     expect(merged.next).toBeNull();
     expect(merged.name).toBe("Nome 2027");
   });
+
+  it("edição nova só com data não apaga os textos da anterior; '-' esconde o lema", () => {
+    const rows = [
+      row({ card: { name: "Nome escrito", tagline: null, description: null, motto: "-" } }),
+      row({ year: 2028, eventDate: "2028-03-04", card: { name: null, tagline: null, description: null, motto: null } }),
+    ];
+    const [merged] = mergeServerWalks(
+      [{ ...quaresmaStatic, motto: "Lema do código" }],
+      rows,
+      Date.parse("2027-04-01T12:00:00-03:00")
+    );
+    expect(merged.next?.year).toBe(2028);
+    expect(merged.name).toBe("Nome escrito");
+    expect(merged.motto).toBeNull();
+  });
 });

@@ -327,7 +327,10 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
       )}
 
       <h3 style={s.groupTitle}>Textos do cartão na home</h3>
-      <p style={s.cardHelp}>Em branco: o texto de sempre (aparece apagado dentro do campo).</p>
+      <p style={s.cardHelp}>
+        Em branco: o texto de sempre (aparece apagado dentro do campo). Para não mostrar o
+        lema ou a frase, escreva só um traço: -
+      </p>
       <div style={s.grid}>
         <Field id={id("name")} label="Nome">
           <input
@@ -347,6 +350,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
             value={form.cardMotto}
             onChange={set("cardMotto")}
             placeholder={CODE_TEXTS[walk]?.motto ?? "Sem lema"}
+            maxLength={300}
             disabled={!canEdit}
           />
         </Field>
@@ -358,6 +362,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
             style={{ ...s.textarea, minHeight: 60 }}
             value={form.cardTagline}
             onChange={set("cardTagline")}
+            maxLength={300}
             placeholder={CODE_TEXTS[walk]?.tagline}
             disabled={!canEdit}
           />
@@ -368,6 +373,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
             style={s.textarea}
             value={form.cardDescription}
             onChange={set("cardDescription")}
+            maxLength={2000}
             placeholder={CODE_TEXTS[walk]?.description}
             disabled={!canEdit}
           />
@@ -433,6 +439,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
             style={s.textarea}
             value={form.details}
             onChange={set("details")}
+            maxLength={2000}
             disabled={!canEdit}
           />
         </Field>
@@ -449,6 +456,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
               style={s.textarea}
               value={form.scheduleArrival}
               onChange={set("scheduleArrival")}
+              maxLength={2000}
               disabled={!canEdit}
             />
           </Field>
@@ -462,6 +470,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
               style={{ ...s.textarea, minHeight: 150 }}
               value={form.scheduleWalk}
               onChange={set("scheduleWalk")}
+              maxLength={2000}
               disabled={!canEdit}
             />
           </Field>
@@ -475,6 +484,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
               style={{ ...s.textarea, minHeight: 150 }}
               value={form.scheduleRoute}
               onChange={set("scheduleRoute")}
+              maxLength={2000}
               placeholder={CODE_ROUTE}
               disabled={!canEdit}
             />
@@ -489,6 +499,7 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
               style={{ ...s.textarea, minHeight: 60 }}
               value={form.scheduleClosing}
               onChange={set("scheduleClosing")}
+              maxLength={2000}
               placeholder={CODE_CLOSING}
               disabled={!canEdit}
             />

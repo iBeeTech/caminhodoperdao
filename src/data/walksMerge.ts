@@ -77,14 +77,25 @@ export function mergeServerWalks(
       .filter(row => row.eventDate && row.eventDate >= today)
       .sort((a, b) => (a.eventDate! < b.eventDate! ? -1 : 1))[0];
 
-    // Textos do cartão: os da próxima edição; sem próxima, os da mais recente.
-    const textSource = upcoming ?? [...rows].sort((a, b) => b.year - a.year)[0];
-    const card = textSource.card;
+    // Textos do cartão, campo a campo: o da próxima edição; senão o da edição
+    // mais recente que tenha o campo; senão o do código. Assim, criar a edição
+    // do ano seguinte só com a data não apaga o nome e o lema já escritos.
+    const byRecency = [...(upcoming ? [upcoming] : []), ...[...rows].sort((a, b) => b.year - a.year)];
+    const pick = (field: keyof NonNullable<ServerWalk["card"]>): string | null | undefined => {
+      for (const row of byRecency) {
+        const value = row.card?.[field];
+        if (value) return value;
+      }
+      return undefined;
+    };
+    // "-" no admin = não mostrar (para lema e frase que o código tem).
+    const hidden = (value: string | null | undefined, fallback: string | null) =>
+      value === undefined ? fallback : value === "-" ? null : value;
     const texts = {
-      name: card?.name || walk.name,
-      tagline: card?.tagline || walk.tagline,
-      description: card?.description || walk.description,
-      motto: card?.motto || walk.motto,
+      name: pick("name") ?? walk.name,
+      tagline: hidden(pick("tagline"), walk.tagline) ?? "",
+      description: pick("description") ?? walk.description,
+      motto: hidden(pick("motto"), walk.motto),
     };
 
     if (!upcoming || !upcoming.eventDate) return { ...walk, ...texts, next: null };

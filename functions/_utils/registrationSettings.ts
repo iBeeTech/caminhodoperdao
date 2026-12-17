@@ -395,7 +395,7 @@ export function validateWalkSettings(
     scheduleArrival: [optional(body.scheduleArrival, text(MAX_TEXT)), "invalid_schedule_arrival"],
     scheduleWalk: [optional(body.scheduleWalk, text(MAX_TEXT)), "invalid_schedule_walk"],
     scheduleRoute: [optional(body.scheduleRoute, text(MAX_TEXT)), "invalid_schedule_route"],
-    scheduleClosing: [optional(body.scheduleClosing, text(MAX_SHORT_TEXT)), "invalid_schedule_closing"],
+    scheduleClosing: [optional(body.scheduleClosing, text(MAX_TEXT)), "invalid_schedule_closing"],
     cardName: [optional(body.cardName, oneLine(MAX_NAME)), "invalid_card_name"],
     cardTagline: [optional(body.cardTagline, text(MAX_SHORT_TEXT)), "invalid_card_tagline"],
     cardDescription: [optional(body.cardDescription, text(MAX_TEXT)), "invalid_card_description"],
