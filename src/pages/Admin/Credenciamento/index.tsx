@@ -248,6 +248,11 @@ const CredenciamentoPage: React.FC = () => {
           kind: "error",
           text: `${formatName(reg.name)} não está com a inscrição paga — não pode ser credenciado.`,
         });
+      } else if (data.error === "other_edition") {
+        setFeedback({
+          kind: "error",
+          text: `${formatName(reg.name)} é de outra caminhada — não pode ser credenciado aqui. Atualize a lista.`,
+        });
       } else if (res.status === 401 || res.status === 403) {
         setFeedback({ kind: "error", text: "Sessão expirada. Entre de novo no admin." });
       } else if (res.status === 404) {

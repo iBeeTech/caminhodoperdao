@@ -176,6 +176,24 @@ export interface CheckinCard extends CheckinRow {
   dietary_restriction_details: string | null;
 }
 
+/** O cartão que a tela mostra depois da leitura (nome, alertas, quem credenciou). */
+export function checkinCardView(card: CheckinCard | null) {
+  if (!card) return null;
+  return {
+    id: card.id,
+    name: card.name,
+    status: card.status,
+    checked_in_at: card.checked_in_at,
+    checked_in_by: card.checked_in_by,
+    event_year: card.event_year,
+    walk: card.walk,
+    is_staff: card.is_staff,
+    sleep_at_monastery: card.sleep_at_monastery,
+    allergy_medication_details: card.allergy_medication_details,
+    dietary_restriction_details: card.dietary_restriction_details,
+  };
+}
+
 const SELECT_CARD = `SELECT id, name, status, checked_in_at, checked_in_by, event_year, walk,
         is_staff, sleep_at_monastery, allergy_medication_details, dietary_restriction_details
    FROM registrations`;

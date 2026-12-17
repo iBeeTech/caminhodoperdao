@@ -14,6 +14,7 @@ import {
   onRequestGet as checkinGet,
   onRequestPost as checkinPost,
 } from "../../functions/api/admin/checkin";
+import { onRequestPost as checkinCpfPost } from "../../functions/api/admin/checkin-cpf";
 import { createJwt } from "../../functions/_utils/adminAuth";
 
 const JWT_SECRET = "segredo-de-teste";
@@ -448,6 +449,15 @@ describe("POST /api/admin/checkin com QR", () => {
     expect(lixo.status).toBe(400);
   });
 
+  it("botão da lista não credencia inscrição de outra caminhada", async () => {
+    const token = await makeToken(ADMIN_A);
+    const res = await checkinPost(postContext(makeEnv(db), token, { id: "reg-agosto", checkIn: true }));
+
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as any).error).toBe("other_edition");
+    expect(db.registrations[2].checked_in_at).toBeNull();
+  });
+
   it("GET ?t= mostra a pessoa sem dar baixa", async () => {
     const token = await makeToken(ADMIN_A);
     const res = await checkinGet({
@@ -462,5 +472,19 @@ describe("POST /api/admin/checkin com QR", () => {
     expect(body.registration.name).toBe("Maria de Souza");
     expect(body.sameEdition).toBe(true);
     expect(db.registrations[0].checked_in_at).toBeNull();
+  });
+});
+
+describe("POST /api/admin/checkin-cpf", () => {
+  it("CPF inválido responde 400 e sem chave de CPF responde 503, sem tocar em ninguém", async () => {
+    const db = makeDb();
+    const token = await makeToken(ADMIN_A);
+    const call = (cpf: string) =>
+      checkinCpfPost(postContext(makeEnv(db), token, { cpf }));
+
+    expect((await call("123")).status).toBe(400);
+    // makeEnv não tem CPF_ENCRYPTION_KEY/IV: a busca fica indisponível.
+    expect((await call("529.982.247-25")).status).toBe(503);
+    expect(db.registrations.every((r) => r.checked_in_at === null)).toBe(true);
   });
 });

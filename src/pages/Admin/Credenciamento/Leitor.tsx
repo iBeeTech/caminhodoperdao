@@ -34,14 +34,24 @@ import { parseCheckinToken } from "../../../utils/checkin/qrToken";
 const CACHE_KEY = "credenciamento_lista_v1";
 const QUEUE_KEY = "credenciamento_fila_v1";
 const CONFLICTS_KEY = "credenciamento_conflitos_v1";
-/** Mesmo QR na frente da câmera não conta duas vezes dentro deste intervalo. */
-const SAME_CODE_COOLDOWN_MS = 4_000;
+/**
+ * Mesmo QR na frente da câmera não conta duas vezes dentro deste intervalo.
+ * Maior que RESULT_TIMEOUT_MS de propósito: enquanto o verde está na tela, o QR
+ * que continua na frente da câmera não pode virar um amarelo "já credenciado".
+ */
+const SAME_CODE_COOLDOWN_MS = 10_000;
 const SCAN_INTERVAL_MS = 180;
 /** Sinal fraco: mais que isto esperando o servidor vira leitura offline. */
 const REQUEST_TIMEOUT_MS = 7_000;
 const SYNC_INTERVAL_MS = 15_000;
 const RESULT_TIMEOUT_MS = 7_000;
 const MAX_NAME_RESULTS = 8;
+/**
+ * Lista guardada mais velha que isto não serve para credenciar sem sinal: pode
+ * ser de outra caminhada (o celular que foi usado em agosto e volta na
+ * Quaresma). Uma noite de evento cabe com folga.
+ */
+const STALE_LIST_MS = 36 * 60 * 60 * 1000;
 
 const WALK_LABEL: Record<string, string> = {
   quaresma: "Caminhada Quaresmal",
@@ -71,6 +81,12 @@ interface QueueItem {
   /** Epoch ms da leitura. */
   at: number;
   name: string;
+  /**
+   * E-mail de quem leu. O servidor assina a baixa com o login de quem ENVIA a
+   * fila; se outra pessoa entrar no mesmo celular, a fila dela fica retida até
+   * a pessoa confirmar que a baixa sai no nome dela.
+   */
+  by: string | null;
 }
 
 interface Conflict {
@@ -305,6 +321,9 @@ const LeitorCredenciamento: React.FC = () => {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const syncingRef = React.useRef(false);
+  /** Liga por um envio: manda também as leituras feitas por outro login. */
+  const sendOthersRef = React.useRef(false);
+  const [heldCount, setHeldCount] = React.useState(0);
 
   const saveCache = React.useCallback((next: ListCache | null) => {
     cacheRef.current = next;
@@ -353,6 +372,21 @@ const LeitorCredenciamento: React.FC = () => {
         });
       }
       saveCache({ ...current, people });
+    },
+    [saveCache]
+  );
+
+  /** Desfaz a baixa que o celular marcou sozinho (sem sinal) para este QR. */
+  const revertLocal = React.useCallback(
+    (token: string) => {
+      const current = cacheRef.current;
+      if (!current) return;
+      saveCache({
+        ...current,
+        people: current.people.map((p) =>
+          p.token === token ? { ...p, checked_in_at: null, checked_in_by: null } : p
+        ),
+      });
     },
     [saveCache]
   );
@@ -423,8 +457,15 @@ const LeitorCredenciamento: React.FC = () => {
     if (!authToken || syncingRef.current || queueRef.current.length === 0) return;
     syncingRef.current = true;
     const newConflicts: Conflict[] = [];
+    let held = 0;
     try {
       for (const item of [...queueRef.current]) {
+        // Leitura de outra pessoa: só sai no nome de quem está logado se ela
+        // confirmar (botão na tela). Fila antiga sem `by` vale como de quem está.
+        if (item.by && item.by !== myEmail && !sendOthersRef.current) {
+          held += 1;
+          continue;
+        }
         let res: Response;
         try {
           res = await timedFetch("/api/admin/checkin", {
@@ -466,14 +507,24 @@ const LeitorCredenciamento: React.FC = () => {
                 : "a inscrição não foi encontrada no servidor. Baixa NÃO registrada.",
           });
         }
-        if (data.registration) patchPerson(data.registration, item.token);
+        if (data.registration) {
+          patchPerson(data.registration, item.token);
+        } else if (!res.ok) {
+          // Sem cartão na resposta (QR que não existe mais, ex.: token trocado
+          // numa transferência): desfaz a baixa que o celular tinha marcado.
+          revertLocal(item.token);
+        }
         saveQueue(queueRef.current.filter((q) => q.token !== item.token));
       }
     } finally {
       syncingRef.current = false;
+      sendOthersRef.current = false;
+      setHeldCount(held);
       addConflicts(newConflicts);
+      // Conflito = o celular estava errado sobre alguém: relê a lista do banco.
+      if (newConflicts.length > 0) void loadList();
     }
-  }, [authToken, authHeaders, myEmail, addConflicts, patchPerson, saveQueue, timedFetch]);
+  }, [authToken, authHeaders, myEmail, addConflicts, patchPerson, revertLocal, saveQueue, timedFetch, loadList]);
 
   React.useEffect(() => {
     void loadList();
@@ -521,6 +572,14 @@ const LeitorCredenciamento: React.FC = () => {
         });
         return;
       }
+      if (Date.now() - current.savedAt > STALE_LIST_MS) {
+        showResult({
+          kind: "error",
+          title: "Sem sinal e com lista antiga",
+          detail: `A lista guardada é de ${new Date(current.savedAt).toLocaleDateString("pt-BR")} e pode ser de outra caminhada. Atualize a lista com sinal antes de credenciar sem internet.`,
+        });
+        return;
+      }
       const person = current.people.find((p) => p.token === token);
       if (!person) {
         showResult({
@@ -553,7 +612,7 @@ const LeitorCredenciamento: React.FC = () => {
         return;
       }
       const at = Date.now();
-      saveQueue([...queueRef.current, { token, at, name: person.name }]);
+      saveQueue([...queueRef.current, { token, at, name: person.name, by: myEmail }]);
       saveCache({
         ...current,
         people: current.people.map((p) =>
@@ -668,6 +727,8 @@ const LeitorCredenciamento: React.FC = () => {
           });
         } else if (data.error === "not_paid") {
           showResult({ kind: "error", title: formatName(name), detail: "Inscrição NÃO está paga. Não credenciar." });
+        } else if (data.error === "other_edition") {
+          showResult({ kind: "error", title: formatName(name), detail: "Inscrição de outra caminhada. Não vale para esta." });
         } else {
           showResult({ kind: "error", title: "Não foi possível registrar", detail: "Tente de novo." });
         }
@@ -846,7 +907,13 @@ const LeitorCredenciamento: React.FC = () => {
   const searchCpf = async () => {
     setBusy(true);
     try {
-      const res = await timedFetch(`/api/admin/checkin?cpf=${digits}`, { headers: authHeaders });
+      // POST, e não GET: CPF em query string fica em log de servidor e no
+      // histórico do navegador.
+      const res = await timedFetch("/api/admin/checkin-cpf", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ cpf: digits }),
+      });
       const data = (await res.json().catch(() => ({}))) as { error?: string; registration?: ServerCard };
       const card = data.registration;
       if (res.status === 404) {
@@ -961,6 +1028,29 @@ const LeitorCredenciamento: React.FC = () => {
         </p>
       )}
       {listError && <p style={s.muted}>{listError}</p>}
+      {cache && Date.now() - cache.savedAt > STALE_LIST_MS && (
+        <p style={s.conflict}>
+          A lista guardada é de {new Date(cache.savedAt).toLocaleDateString("pt-BR")} e pode ser de outra caminhada.
+          Atualize com sinal: sem isso, o credenciamento sem internet fica bloqueado.
+        </p>
+      )}
+      {heldCount > 0 && (
+        <p style={s.conflict}>
+          {heldCount} leitura(s) sem sinal foram feitas por outro login neste celular e não foram enviadas. O ideal é
+          quem leu entrar de novo para enviar.{" "}
+          <button
+            type="button"
+            style={s.secondaryBtn}
+            onClick={() => {
+              if (!window.confirm("Enviar essas leituras com o seu login? A baixa ficará registrada no seu nome.")) return;
+              sendOthersRef.current = true;
+              void syncQueue();
+            }}
+          >
+            Enviar no meu nome
+          </button>
+        </p>
+      )}
 
       {result && (
         <div role="status" style={{ ...s.result, ...RESULT_STYLE[result.kind] }}>
