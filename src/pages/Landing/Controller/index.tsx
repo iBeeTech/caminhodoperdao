@@ -22,6 +22,7 @@ import type { FieldRefsType } from "../../../utils/landing/types";
 import { identifyRegisteredUser } from "../../../utils/analytics/identity";
 import { isEmailValid } from "../../../utils/validators/email";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
+import { useUserSession } from "../../../utils/auth/useUserSession";
 import EnrollmentClosedModal from "../../../components/molecules/EnrollmentClosedModal/EnrollmentClosedModal";
 
 const DEFAULT_WA_NUMBER = "5516982221415";
@@ -57,6 +58,10 @@ const LandingController: React.FC = () => {
   // Links diretos para seções (ex.: /#listaDeEspera) rolam quando a seção renderiza.
   useScrollToHash();
 
+  // Quem já tem sessão não vê "Criar conta": o botão vira atalho para a conta.
+  const { isLoggedIn } = useUserSession();
+  const accountButtonText = isLoggedIn ? "Ir para minha conta" : null;
+
   const landingContent: LandingContent = useMemo(() => {
     const featuresWithoutIcon = t("features.items", { returnObjects: true }) as Array<Omit<FeatureSection, "icon">>;
 
@@ -65,7 +70,7 @@ const LandingController: React.FC = () => {
         title: t("hero.title"),
         subtitle: t("hero.subtitle"),
         description: t("hero.description"),
-        primaryButtonText: t("hero.primaryButton"),
+        primaryButtonText: accountButtonText ?? t("hero.primaryButton"),
         secondaryButtonText: t("hero.secondaryButton"),
       },
       features: featuresWithoutIcon.map((feature) => ({
@@ -75,11 +80,11 @@ const LandingController: React.FC = () => {
       callToAction: {
         title: t("cta.title"),
         description: t("cta.description"),
-        buttonText: t("cta.button"),
+        buttonText: accountButtonText ?? t("cta.button"),
         buttonAction: "signup",
       },
     };
-  }, [t]);
+  }, [t, accountButtonText]);
 
   const [phase, setPhase] = useState<LandingPhase>("intent");
   // Intenção escolhida no seletor: "register" (Quero me inscrever) faz o pré-check
@@ -112,11 +117,17 @@ const LandingController: React.FC = () => {
   const [isEnrollmentClosedModalOpen, setIsEnrollmentClosedModalOpen] = useState(false);
 
   const goToEnrollment = () => {
+    if (isLoggedIn) {
+      window.location.assign("/dashboard");
+      return;
+    }
     if (isEnrollmentOpen === false) {
       setIsEnrollmentClosedModalOpen(true);
       return;
     }
-    window.location.assign("/entrar");
+    // Os botões da home dizem "Criar conta" (17/12/2026): levam direto ao
+    // passo de cadastro, não ao formulário de login.
+    window.location.assign("/entrar?cadastro=1");
   };
 
   const existingDataRef = useRef<RegistrationStatusResponse | null>(null);

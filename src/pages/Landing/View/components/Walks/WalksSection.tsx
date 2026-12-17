@@ -1,15 +1,18 @@
 import React from "react";
 import { WALKS, WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
+import AgostoCronograma from "./AgostoCronograma";
 import {
   Badge,
   Card,
-  CardAction,
   CardTitle,
   Container,
   Facts,
   Grid,
   Intro,
   Motto,
+  PosterHint,
+  PosterImg,
+  PosterLink,
   Season,
   Tagline,
   Text,
@@ -40,10 +43,22 @@ function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info
 const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
   const badge = statusBadge(walk);
   const registration = walk.next?.registration;
-  const phase = registrationPhase(walk);
 
   return (
     <Card $muted={!walk.next} aria-labelledby={`walk-${walk.key}`}>
+      {walk.poster && (
+        <PosterLink href={walk.poster.src} target="_blank" rel="noopener noreferrer">
+          <PosterImg
+            src={walk.poster.src}
+            alt={walk.poster.alt}
+            width={768}
+            height={1365}
+            loading="lazy"
+            decoding="async"
+          />
+          <PosterHint aria-hidden="true">Ver o cartaz inteiro</PosterHint>
+        </PosterLink>
+      )}
       <Season>{walk.season}</Season>
       <CardTitle id={`walk-${walk.key}`}>
         {walk.next?.editionLabel && walk.key === "quaresma" ? `${walk.next.editionLabel} ` : ""}
@@ -75,16 +90,11 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
 
       {walk.motto && <Motto>“{walk.motto}”</Motto>}
 
-      {registration && phase === "open" && (
-        <CardAction to="/entrar">
-          Quero me inscrever
-        </CardAction>
-      )}
-      {registration && phase === "soon" && (
-        <CardAction to="/entrar">
-          Criar minha conta
-        </CardAction>
-      )}
+      {walk.key === "agosto" && <AgostoCronograma />}
+
+      {/* Sem botão de conta ou inscrição nos cartões (pedido de 17/12/2026):
+          criar conta fica nos botões "Criar conta" do topo e do fim da home,
+          e a inscrição em cada caminhada acontece dentro da conta. */}
     </Card>
   );
 };
