@@ -15,6 +15,19 @@ vi.mock("../../functions/_utils/woovi", () => ({
   })),
   getWooviChargeStatus: vi.fn(async () => ({ charge: { status: "ACTIVE" } })),
   deleteWooviCharge: vi.fn(async () => ({ deleted: true, status: 200 })),
+  // Webhook: a confirmação na Woovi devolve a cobrança como paga, com as
+  // mesmas referências do aviso. Assinatura e confirmação têm testes próprios
+  // em wooviWebhook.test.ts.
+  getWooviCharge: vi.fn(async (_appId: string, id: string) => ({
+    found: true,
+    charge: { status: "COMPLETED", correlationID: id, transactionID: id },
+  })),
+}));
+
+// Assinatura RSA da Woovi: coberta em wooviWebhook.test.ts; aqui sempre válida.
+vi.mock("../../functions/_utils/wooviWebhookAuth", () => ({
+  WOOVI_SIGNATURE_HEADER: "x-webhook-signature",
+  verifyWooviSignature: vi.fn(async () => ({ ok: true, enforced: true })),
 }));
 
 import { handleRegister } from "../../functions/api/register";
@@ -321,16 +334,15 @@ class InMemoryD1 {
       return { success: true };
     }
 
-    // Webhook: marca como PAID com número de inscrição.
-    if (query.includes("SET status = 'PAID', paid_at = ?, registration_number = ?")) {
+    // Webhook: marca como PAID com número de inscrição (só se ainda sem número).
+    if (query.includes("SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ?")) {
       const [paid_at, registration_number, id] = args;
-      const row = this.registrations.find((r) => r.id === id);
-      if (row) {
-        row.status = "PAID";
-        row.paid_at = String(paid_at);
-        row.registration_number = registration_number;
-      }
-      return { success: true };
+      const row = this.registrations.find((r) => r.id === id && !r.registration_number);
+      if (!row) return { success: true, meta: { changes: 0 } };
+      row.status = "PAID";
+      row.paid_at = row.paid_at ?? String(paid_at);
+      row.registration_number = registration_number;
+      return { success: true, meta: { changes: 1 } };
     }
 
     // Sincronização via status (por telefone).
@@ -482,6 +494,7 @@ function validBody(overrides: Record<string, any> = {}) {
     number: "123",
     city: "São Paulo",
     state: "SP",
+    gender: "NAO_INFORMADO",
     ...overrides,
   };
 }
