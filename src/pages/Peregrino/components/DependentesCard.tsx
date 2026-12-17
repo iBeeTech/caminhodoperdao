@@ -1,6 +1,8 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
 import CredencialQr from "./CredencialQr";
+import { keepOnlyDependents, readMyQr } from "../../../utils/checkin/myQrCache";
+import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSession";
 import DependenteFormModal from "./DependenteFormModal";
 import { RegistrationPayment, SessionExpiredError } from "../api";
 import {
@@ -380,6 +382,22 @@ const DependentesCard: React.FC<Props> = ({ onSessionExpired }) => {
     return () => window.clearInterval(id);
   }, [hasOpenPix, reload]);
 
+  // A cópia sem sinal (/meu-qr) de cada dependente só vale enquanto a
+  // inscrição dele estiver paga: quem cancelou, transferiu ou saiu da lista e
+  // nunca mais abriu /meu-qr com internet não pode aparecer lá com QR velho.
+  const paidKey = data
+    ? data.dependents
+        .filter(dep => dep.registration?.status === "PAID" && dep.registration.checkinToken)
+        .map(dep => dep.id)
+        .join(",")
+    : null;
+  React.useEffect(() => {
+    if (paidKey === null) return;
+    const saved = readMyQr();
+    if (!saved || saved.email !== emailFromUserToken(getUserToken())) return;
+    keepOnlyDependents(new Set(paidKey ? paidKey.split(",") : []));
+  }, [paidKey]);
+
   if (loadError) {
     return (
       <section style={styles.card}>
@@ -391,6 +409,8 @@ const DependentesCard: React.FC<Props> = ({ onSessionExpired }) => {
   if (!data) return null;
 
   const edition = `${data.walkLabel} ${data.eventYear}`;
+  // Dono das cópias sem sinal dos QRs (ver myQrCache).
+  const ownerEmail = emailFromUserToken(getUserToken());
   const isActive = (dep: Dependent) =>
     dep.registration !== null && dep.registration.status !== "CANCELED";
   const eligible = data.dependents.filter(dep => !isActive(dep));
@@ -535,7 +555,25 @@ const DependentesCard: React.FC<Props> = ({ onSessionExpired }) => {
                   </p>
                 )}
                 {reg.checkinToken && (
-                  <CredencialQr token={reg.checkinToken} editionLabel={edition} personName={dep.name} />
+                  <CredencialQr
+                    token={reg.checkinToken}
+                    editionLabel={edition}
+                    personName={dep.name}
+                    fullPageHref={`/meu-qr?pessoa=${encodeURIComponent(dep.id)}`}
+                    offlineCopy={
+                      ownerEmail
+                        ? {
+                            email: ownerEmail,
+                            personId: dep.id,
+                            name: dep.name,
+                            registrationNumber: reg.registrationNumber,
+                            walk: data.walk,
+                            walkLabel: data.walkLabel,
+                            eventYear: data.eventYear,
+                          }
+                        : undefined
+                    }
+                  />
                 )}
               </>
             )}

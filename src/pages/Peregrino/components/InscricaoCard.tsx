@@ -3,7 +3,7 @@ import { theme } from "../../../styles/theme";
 import ProfileForm from "./ProfileForm";
 import PagamentoInscricao from "./PagamentoInscricao";
 import CredencialQr from "./CredencialQr";
-import { clearMyQr, readMyQr } from "../../../utils/checkin/myQrCache";
+import { OWNER_PERSON, forgetMyQr, readMyQr } from "../../../utils/checkin/myQrCache";
 import {
   AcolhimentoFields,
   AcolhimentoResumo,
@@ -502,8 +502,9 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
   const registrationStatus = data?.registration?.status ?? null;
   React.useEffect(() => {
     if (!hasData || registrationStatus === "PAID") return;
+    // Só o QR do titular: os dos dependentes são cuidados no cartão deles.
     const saved = readMyQr();
-    if (saved && saved.email === me.email.trim().toLowerCase()) clearMyQr();
+    if (saved && saved.email === me.email.trim().toLowerCase()) forgetMyQr(OWNER_PERSON);
   }, [hasData, registrationStatus, me.email]);
 
   if (!data) return null;
@@ -616,6 +617,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
               editionLabel={`${data.walkLabel} ${data.eventYear}`}
               offlineCopy={{
                 email: me.email.trim().toLowerCase(),
+                personId: OWNER_PERSON,
                 name: me.profile.name || me.email,
                 registrationNumber: registration.registrationNumber,
                 walk: data.walk,

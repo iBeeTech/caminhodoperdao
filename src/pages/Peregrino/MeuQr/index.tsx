@@ -1,9 +1,9 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Header } from "../../../components";
 import { theme } from "../../../styles/theme";
 import { WalkKey, getWalk } from "../../../data/walks";
-import { qrFileName, useCheckinQrImage } from "../components/CredencialQr";
+import { drawCheckinQr, qrFileName, useCheckinQrImage } from "../components/CredencialQr";
 import {
   Me,
   MyRegistration,
@@ -11,7 +11,17 @@ import {
   fetchMe,
   fetchMyRegistration,
 } from "../api";
-import { SavedQr, clearMyQr, readMyQr, rememberQrOffline } from "../../../utils/checkin/myQrCache";
+import { fetchDependents } from "../dependentesApi";
+import { peopleFrom } from "../../../utils/checkin/qrPeople";
+import {
+  OWNER_PERSON,
+  SavedQr,
+  clearMyQr,
+  forgetMyQr,
+  keepOnlyDependents,
+  readMyQrs,
+  rememberQrOffline,
+} from "../../../utils/checkin/myQrCache";
 import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSession";
 
 /**
@@ -30,6 +40,10 @@ import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSessio
  *   e a página usa a cópia guardada no celular (`myQrCache`). Sair da conta
  *   apaga essa cópia.
  * - **Sem inscrição paga, diz por quê e o que fazer**, em vez de uma tela vazia.
+ * - **Escolhe a pessoa** quando a conta inscreveu dependentes (migration 046):
+ *   o titular e cada dependente com inscrição paga têm o seu QR, e cada um
+ *   fica guardado no celular para abrir sem sinal. `?pessoa=<id>` abre direto
+ *   no QR de um dependente (link do cartão dele no Meu Caminho).
  */
 
 const c = theme.colors;
@@ -134,6 +148,38 @@ const s: Record<string, React.CSSProperties> = {
     textDecoration: "underline",
     cursor: "pointer",
   },
+  picker: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 8,
+    justifyContent: "center",
+    margin: "0 0 16px",
+  },
+  chip: {
+    maxWidth: "100%",
+    padding: "0.5rem 0.9rem",
+    borderRadius: 999,
+    border: `1px solid ${c.border}`,
+    background: c.surface,
+    color: c.text,
+    fontWeight: 700,
+    fontSize: 14,
+    cursor: "pointer",
+    overflowWrap: "anywhere",
+  },
+  chipOn: {
+    maxWidth: "100%",
+    padding: "0.5rem 0.9rem",
+    borderRadius: 999,
+    border: `1px solid ${c.primary}`,
+    background: c.primary,
+    color: c.surface,
+    fontWeight: 800,
+    fontSize: 14,
+    cursor: "pointer",
+    overflowWrap: "anywhere",
+  },
+  pickerHint: { color: c.muted, fontSize: 13, margin: "0 0 8px" },
   messageTitle: { color: c.primary, fontSize: 18, fontWeight: 800, margin: "0 0 8px" },
   messageText: { color: c.text, fontSize: 15, lineHeight: 1.6, margin: 0 },
   poster: {
@@ -171,7 +217,12 @@ type CopyReason = "offline" | "session";
 
 type View =
   | { kind: "loading" }
-  | { kind: "qr"; qr: SavedQr; copy: CopyReason | null }
+  | {
+      kind: "qr";
+      /** Titular primeiro, depois os dependentes. Nunca vazio. */
+      people: SavedQr[];
+      copy: CopyReason | null;
+    }
   | {
       kind: "message";
       title: string;
@@ -182,16 +233,18 @@ type View =
     }
   | { kind: "error" };
 
-/** O que mostrar a partir da inscrição da caminhada em andamento. */
-function viewFor(me: Me, data: MyRegistration): View {
+type OwnerView = Exclude<View, { kind: "qr" | "loading" | "error" }> | { kind: "qr"; qr: SavedQr };
+
+/** O que mostrar a partir da inscrição do titular na caminhada em andamento. */
+function viewFor(me: Me, data: MyRegistration): OwnerView {
   const reg = data.registration;
   const edition = `${data.walkLabel} ${data.eventYear}`;
   if (reg?.status === "PAID" && reg.checkinToken) {
     return {
       kind: "qr",
-      copy: null,
       qr: {
         email: me.email.trim().toLowerCase(),
+        personId: OWNER_PERSON,
         imageDataUrl: null,
         token: reg.checkinToken,
         name: me.profile.name || me.email,
@@ -237,36 +290,42 @@ function viewFor(me: Me, data: MyRegistration): View {
   };
 }
 
+/** Primeiro nome, para o título "QR Code de Maria". */
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name;
+}
+
 /** Sinal fraco: depois disto sem resposta, avisa que o QR na tela é o guardado. */
 const SLOW_NETWORK_MS = 6_000;
 
 const MeuQr: React.FC = () => {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   // Com cópia guardada DESTA conta, o QR aparece NA HORA, sem esperar a
   // internet: na fila do mosteiro, uma requisição pendurada no sinal fraco não
   // pode segurar a tela. Quando a resposta chega, ela substitui a cópia.
   const [view, setView] = React.useState<View>(() => {
-    const saved = readMyQr();
+    const saved = readMyQrs();
     const owner = emailFromUserToken(getUserToken());
-    return saved && owner && saved.email === owner
-      ? { kind: "qr", qr: saved, copy: null }
+    return saved.length && owner && saved[0].email === owner
+      ? { kind: "qr", people: saved, copy: null }
       : { kind: "loading" };
   });
 
   React.useEffect(() => {
     let alive = true;
     const token = getUserToken();
-    const saved = readMyQr();
+    const saved = readMyQrs();
 
     if (!token) {
       // Sessão vencida (o "Sair" apaga a cópia; o vencimento, não): sem token
-      // não dá para perguntar ao servidor, mas o QR guardado continua valendo.
-      if (saved) setView({ kind: "qr", qr: saved, copy: "session" });
+      // não dá para perguntar ao servidor, mas os QRs guardados continuam valendo.
+      if (saved.length) setView({ kind: "qr", people: saved, copy: "session" });
       else navigate("/entrar?voltar=/meu-qr", { replace: true });
       return;
     }
-    const owner = emailFromUserToken(token);
-    const mine = saved && saved.email === owner ? saved : null;
+    const ownerEmail = emailFromUserToken(token);
+    const mine = saved.length && saved[0].email === ownerEmail ? saved : [];
 
     const slow = setTimeout(() => {
       if (!alive) return;
@@ -276,25 +335,46 @@ const MeuQr: React.FC = () => {
     }, SLOW_NETWORK_MS);
     (async () => {
       try {
-        const [me, data] = await Promise.all([fetchMe(), fetchMyRegistration()]);
+        const [me, data, deps] = await Promise.all([
+          fetchMe(),
+          fetchMyRegistration(),
+          // A lista de dependentes é um extra: se só ela falhar, o QR do
+          // titular aparece do mesmo jeito (sessão vencida continua valendo).
+          fetchDependents().catch((error: unknown) => {
+            if (error instanceof SessionExpiredError) throw error;
+            return null;
+          }),
+        ]);
         clearTimeout(slow);
         if (!alive) return;
-        const next = viewFor(me, data);
+        const owner = viewFor(me, data);
+        const email = me.email.trim().toLowerCase();
         // Sem QR válido agora (vaga transferida, cancelada): a cópia velha
         // não pode continuar aparecendo sem sinal. Com QR, a cópia é gravada
         // quando a imagem fica pronta (efeito abaixo).
-        if (next.kind === "message" && !next.keepCopy) clearMyQr();
-        setView(next);
+        if (owner.kind === "message" && !owner.keepCopy) forgetMyQr(OWNER_PERSON);
+        const people = peopleFrom({
+          ownerQr: owner.kind === "qr" ? owner.qr : null,
+          keepSavedOwner: owner.kind === "message" && Boolean(owner.keepCopy),
+          ownerEmail: email,
+          deps,
+          saved: mine,
+        });
+        if (deps) {
+          keepOnlyDependents(new Set(people.filter((q) => q.personId !== OWNER_PERSON).map((q) => q.personId)));
+        }
+        if (people.length) setView({ kind: "qr", people, copy: null });
+        else setView(owner.kind === "qr" ? { kind: "qr", people: [owner.qr], copy: null } : owner);
       } catch (error) {
         clearTimeout(slow);
         if (!alive) return;
         if (error instanceof SessionExpiredError) {
-          if (mine) setView({ kind: "qr", qr: mine, copy: "session" });
+          if (mine.length) setView({ kind: "qr", people: mine, copy: "session" });
           else navigate("/entrar?voltar=/meu-qr", { replace: true });
           return;
         }
-        // Sem sinal (ou servidor fora): mostra o QR guardado da última vez.
-        setView(mine ? { kind: "qr", qr: mine, copy: "offline" } : { kind: "error" });
+        // Sem sinal (ou servidor fora): mostra os QRs guardados da última vez.
+        setView(mine.length ? { kind: "qr", people: mine, copy: "offline" } : { kind: "error" });
       }
     })();
     return () => {
@@ -303,20 +383,40 @@ const MeuQr: React.FC = () => {
     };
   }, [navigate]);
 
-  const qr = view.kind === "qr" ? view.qr : null;
+  const people = view.kind === "qr" ? view.people : [];
+  const wanted = params.get("pessoa") ?? OWNER_PERSON;
+  const qr = people.find((q) => q.personId === wanted) ?? people[0] ?? null;
+  const isOwner = qr?.personId === OWNER_PERSON;
+  const hideNames = view.kind === "qr" && view.copy === "session";
+  const choose = (personId: string) =>
+    setParams(personId === OWNER_PERSON ? {} : { pessoa: personId }, { replace: true });
+
   const generated = useCheckinQrImage(qr?.token ?? null);
   // A imagem guardada vale para o MESMO token; sem sinal, a biblioteca que
   // desenha o QR pode não estar no cache, e é ela que salva a fila.
   const dataUrl = generated.dataUrl ?? qr?.imageDataUrl ?? null;
   const failed = generated.failed && !qr?.imageDataUrl;
 
-  // QR novo do servidor, já desenhado: grava a cópia (com a imagem) e pede ao
-  // service worker a casca do app, para a página abrir sem sinal.
-  const freshQr = view.kind === "qr" && view.copy === null && qr?.imageDataUrl === null ? qr : null;
+  // QRs novos do servidor: desenha e grava a cópia de CADA pessoa (não só da
+  // que está na tela), e pede ao service worker a casca do app, para a página
+  // abrir sem sinal com qualquer um deles.
+  const freshPeople = view.kind === "qr" && view.copy === null ? view.people : null;
   React.useEffect(() => {
-    if (!freshQr || !generated.dataUrl) return;
-    rememberQrOffline({ ...freshQr, imageDataUrl: generated.dataUrl, savedAt: Date.now() });
-  }, [freshQr, generated.dataUrl]);
+    if (!freshPeople) return;
+    let alive = true;
+    freshPeople
+      .filter((person) => person.imageDataUrl === null)
+      .forEach((person) => {
+        drawCheckinQr(person.token)
+          .then((imageDataUrl) => {
+            if (alive) rememberQrOffline({ ...person, imageDataUrl, savedAt: Date.now() });
+          })
+          .catch(() => undefined);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [freshPeople]);
   const walkKey = qr && isWalkKey(qr.walk) ? qr.walk : null;
   const walkInfo = walkKey ? getWalk(walkKey) : null;
   const sameEdition = walkInfo?.next?.year === qr?.eventYear;
@@ -329,7 +429,9 @@ const MeuQr: React.FC = () => {
       <div style={s.page}>
         <div style={s.shell}>
           <p style={s.eyebrow}>Credenciamento</p>
-          <h1 style={s.title}>Meu QR Code</h1>
+          <h1 style={s.title}>
+            {qr && !isOwner && !hideNames ? `QR Code de ${firstName(qr.name)}` : "Meu QR Code"}
+          </h1>
 
           {view.kind === "loading" && (
             <div style={s.card}>
@@ -363,6 +465,33 @@ const MeuQr: React.FC = () => {
 
           {view.kind === "qr" && qr && (
             <div style={s.card}>
+              {people.length > 1 && (
+                <>
+                  <p style={s.pickerHint}>De quem é o QR?</p>
+                  <div role="group" aria-label="Escolha a pessoa" style={s.picker}>
+                    {people.map((person, index) => {
+                      const on = person === qr;
+                      const label = hideNames
+                        ? `QR ${index + 1}`
+                        : person.personId === OWNER_PERSON
+                          ? `${firstName(person.name)} (você)`
+                          : firstName(person.name);
+                      return (
+                        <button
+                          key={person.personId}
+                          type="button"
+                          aria-pressed={on}
+                          title={hideNames ? undefined : person.name}
+                          style={on ? s.chipOn : s.chip}
+                          onClick={() => choose(person.personId)}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
               {view.copy === "offline" && (
                 <p style={s.offline} role="status">
                   Sem resposta da internet: este é o QR guardado neste celular em{" "}
@@ -393,7 +522,15 @@ const MeuQr: React.FC = () => {
 
               <div style={s.qrBox}>
                 {dataUrl ? (
-                  <img src={dataUrl} alt="QR code de credenciamento da sua inscrição" style={s.qrImage} />
+                  <img
+                    src={dataUrl}
+                    alt={
+                      isOwner || hideNames
+                        ? "QR code de credenciamento da sua inscrição"
+                        : `QR code de credenciamento de ${qr.name}`
+                    }
+                    style={s.qrImage}
+                  />
                 ) : (
                   <div style={s.qrPlaceholder} role="status">
                     {failed ? "Não foi possível desenhar o QR code. Recarregue a página." : "Gerando QR code…"}
@@ -403,8 +540,8 @@ const MeuQr: React.FC = () => {
 
               {/* Sem sessão, não dá para saber quem está com o celular: o QR
                   fica (é o que a pessoa precisa na fila), mas nome e número não. */}
-              {view.copy !== "session" && <p style={s.name}>{qr.name}</p>}
-              {view.copy !== "session" && qr.registrationNumber && (
+              {!hideNames && <p style={s.name}>{qr.name}</p>}
+              {!hideNames && qr.registrationNumber && (
                 <p style={s.number}>Inscrição nº {qr.registrationNumber}</p>
               )}
               <p style={s.walk}>
@@ -425,7 +562,11 @@ const MeuQr: React.FC = () => {
                 ou baixar a imagem: no local o sinal de celular pode ser fraco.
               </p>
               {dataUrl && (
-                <a href={dataUrl} download={qrFileName(editionLabel)} style={s.button}>
+                <a
+                  href={dataUrl}
+                  download={qrFileName(editionLabel, isOwner || hideNames ? undefined : qr.name)}
+                  style={s.button}
+                >
                   Baixar imagem do QR code
                 </a>
               )}
