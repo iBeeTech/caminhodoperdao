@@ -20,7 +20,11 @@ import logo from "../../../assets/logo.png";
  * servidor, que é quem decide de verdade.
  */
 
-type Step = "login" | "signup" | "confirm";
+/**
+ * `forgot` e `reset` (desde 17/12/2026): "Esqueci minha senha" — pede o
+ * código por e-mail e, no passo seguinte, código + senha nova numa tela só.
+ */
+type Step = "login" | "signup" | "confirm" | "forgot" | "reset";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -45,6 +49,8 @@ const PeregrinoEntrar: React.FC = () => {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
+  const [challengeId, setChallengeId] = React.useState("");
+  const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [isBusy, setIsBusy] = React.useState(false);
   const { isEnabled: isEnrollmentOpen } = useFeatureFlags("enrollment");
@@ -161,10 +167,114 @@ const PeregrinoEntrar: React.FC = () => {
     }
   };
 
+  /**
+   * Manda outro código de confirmação. O servidor, ao receber o cadastro de
+   * novo para uma conta ainda não confirmada, gera um código novo (e fica com
+   * a senha digitada agora) — antes disso, quem perdia o código ficava preso.
+   */
+  const handleResendConfirmation = async () => {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError("Volte, digite seu e-mail e a senha de novo, e peça outro código.");
+      return;
+    }
+    setIsBusy(true);
+    setError(null);
+    try {
+      await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+      setCode("");
+      setNotice("Mandamos outro código. Ele substitui o anterior.");
+    } catch {
+      setError("Falha de conexão. Tente de novo.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleForgot = async () => {
+    setIsBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        challengeId?: string;
+        error?: string;
+      };
+      if (response.status === 429) {
+        setError("Muitos pedidos seguidos. Espere alguns minutos e tente de novo.");
+        return;
+      }
+      if (!response.ok || !data.challengeId) {
+        setError("Não foi possível pedir o código. Confira o e-mail e tente de novo.");
+        return;
+      }
+      // A resposta é a mesma exista a conta ou não (de propósito). Por isso a
+      // frase diz "se houver conta", e não "enviamos".
+      setChallengeId(data.challengeId);
+      setCode("");
+      setPassword("");
+      setStep("reset");
+    } catch {
+      setError("Falha de conexão. Tente de novo.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleReset = async () => {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+      return;
+    }
+    setIsBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId, code, newPassword: password }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+        loginBlocked?: boolean;
+      };
+      if (response.ok && data.token) {
+        goToDashboard(data.token);
+        return;
+      }
+      if (response.ok && data.loginBlocked) {
+        // Senha trocada, mas a entrada está fechada (inscrições encerradas).
+        backToLogin();
+        setError(`Sua senha nova foi salva. ${CLOSED_MESSAGE}`);
+        return;
+      }
+      setError(
+        data.error === "too_many_attempts"
+          ? "Muitas tentativas erradas. Peça um código novo."
+          : data.error === "password_too_short"
+            ? `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`
+            : "Código inválido ou expirado. Confira os números ou peça um código novo."
+      );
+    } catch {
+      setError("Falha de conexão. Tente de novo.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const emailOk = email.includes("@") && email.includes(".");
   const canLogin = emailOk && password.length > 0;
   const canSignup = emailOk && password.length >= MIN_PASSWORD_LENGTH;
   const canConfirm = code.length === OTP_LENGTH;
+  const canReset = code.length === OTP_LENGTH && password.length >= MIN_PASSWORD_LENGTH;
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -172,6 +282,16 @@ const PeregrinoEntrar: React.FC = () => {
     if (step === "login" && canLogin) handleLogin();
     if (step === "signup" && canSignup) handleSignup();
     if (step === "confirm" && canConfirm) handleConfirm();
+    if (step === "forgot" && emailOk) handleForgot();
+    if (step === "reset" && canReset) handleReset();
+  };
+
+  const backToLogin = () => {
+    setStep("login");
+    setError(null);
+    setNotice(null);
+    setCode("");
+    setPassword("");
   };
 
   return (
@@ -207,15 +327,102 @@ const PeregrinoEntrar: React.FC = () => {
             >
               {isBusy ? "Confirmando..." : "Confirmar"}
             </button>
+            {notice && <p style={s.help}>{notice}</p>}
+            <button type="button" style={s.linkButton} onClick={handleResendConfirmation} disabled={isBusy}>
+              Não chegou? Mandar outro código
+            </button>
+            <button type="button" style={s.linkButton} onClick={backToLogin}>
+              Voltar
+            </button>
+          </>
+        ) : step === "forgot" ? (
+          <>
+            <h1 style={s.title}>Esqueci minha senha</h1>
+            <p style={s.help}>
+              Digite o e-mail da sua conta. Se ele estiver cadastrado, mandamos um código de 6
+              dígitos para você criar uma senha nova.
+            </p>
+            {error && <div style={s.error}>{error}</div>}
+            <div style={s.field}>
+              <label style={s.label} htmlFor="forgot-email">
+                E-mail
+              </label>
+              <input
+                id="forgot-email"
+                style={s.input}
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                autoComplete="email"
+                placeholder="seu@email.com"
+              />
+            </div>
+            <button
+              type="submit"
+              style={{ ...s.primaryButton, ...(emailOk && !isBusy ? {} : s.buttonOff) }}
+              disabled={!emailOk || isBusy}
+            >
+              {isBusy ? "Enviando..." : "Mandar código"}
+            </button>
+            <button type="button" style={s.linkButton} onClick={backToLogin}>
+              Voltar
+            </button>
+          </>
+        ) : step === "reset" ? (
+          <>
+            <h1 style={s.title}>Crie uma senha nova</h1>
+            <p style={s.help}>
+              Se <strong>{email}</strong> tiver conta, o código chegou por e-mail e vale por 10
+              minutos. Não achou? Confira o lixo eletrônico.
+            </p>
+            {error && <div style={s.error}>{error}</div>}
+            <div style={s.field}>
+              <label style={s.label} htmlFor="reset-otp">
+                Código
+              </label>
+              <input
+                id="reset-otp"
+                style={s.otpInput}
+                value={code}
+                onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
+              />
+            </div>
+            <div style={s.field}>
+              <label style={s.label} htmlFor="reset-password">
+                Senha nova
+              </label>
+              <input
+                id="reset-password"
+                style={s.input}
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="new-password"
+                placeholder={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`}
+              />
+            </div>
+            <button
+              type="submit"
+              style={{ ...s.primaryButton, ...(canReset && !isBusy ? {} : s.buttonOff) }}
+              disabled={!canReset || isBusy}
+            >
+              {isBusy ? "Salvando..." : "Salvar senha e entrar"}
+            </button>
             <button
               type="button"
               style={s.linkButton}
               onClick={() => {
-                setStep("login");
+                setStep("forgot");
                 setError(null);
                 setCode("");
               }}
             >
+              Pedir outro código
+            </button>
+            <button type="button" style={s.linkButton} onClick={backToLogin}>
               Voltar
             </button>
           </>
@@ -295,6 +502,19 @@ const PeregrinoEntrar: React.FC = () => {
             >
               {step === "login" ? "Não tenho conta — criar agora" : "Já tenho conta — entrar"}
             </button>
+            {step === "login" && (
+              <button
+                type="button"
+                style={s.linkButton}
+                onClick={() => {
+                  setStep("forgot");
+                  setError(null);
+                  setPassword("");
+                }}
+              >
+                Esqueci minha senha
+              </button>
+            )}
           </>
         )}
       </form>

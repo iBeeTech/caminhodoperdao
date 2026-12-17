@@ -10,6 +10,7 @@ import {
 import {
   closeResetRequests,
   constantTimeEquals,
+  challengeBelongsTo,
   getChallenge,
   hmacHex,
   markUsed,
@@ -57,6 +58,7 @@ export const onRequestPost: PagesFunction<AdminAuthEnv> = async context => {
 
   if (
     !challenge ||
+    !challengeBelongsTo(challenge, "admin") ||
     challenge.used_at ||
     !challenge.reset_token_hash ||
     !challenge.reset_expires_at ||

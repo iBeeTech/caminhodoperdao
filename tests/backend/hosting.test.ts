@@ -67,7 +67,11 @@ class HostingD1 {
 
   private runFirst(query: string, args: any[]): any {
     if (query.includes("FROM hosting_offers WHERE user_id")) {
-      return this.offers.find(o => o.user_id === args[0] && o.event_year === args[1]) ?? null;
+      return (
+        this.offers.find(
+          o => o.user_id === args[0] && o.event_year === args[1] && o.walk === args[2]
+        ) ?? null
+      );
     }
     if (query.includes("FROM users WHERE id")) {
       return this.users.find(u => u.id === args[0]) ?? null;
@@ -78,7 +82,7 @@ class HostingD1 {
   private runAll(query: string, args: any[]): any[] {
     if (query.includes("FROM hosting_offers o")) {
       return this.offers
-        .filter(o => o.event_year === args[0])
+        .filter(o => o.event_year === args[0] && o.walk === args[1])
         .map(o => {
           const host = this.users.find(u => u.id === o.user_id);
           return {
@@ -111,12 +115,13 @@ class HostingD1 {
         contactPhone,
         notes,
         now,
+        walk,
       ] = args;
 
-      // O UNIQUE (user_id, event_year) do banco, imitado: o segundo INSERT vira
-      // UPDATE da mesma linha, nunca uma linha nova.
+      // O UNIQUE (user_id, event_year, walk) do banco, imitado: o segundo
+      // INSERT vira UPDATE da mesma linha, nunca uma linha nova.
       const existing = this.offers.find(
-        o => o.user_id === userId && o.event_year === eventYear
+        o => o.user_id === userId && o.event_year === eventYear && o.walk === walk
       );
       if (existing) {
         Object.assign(existing, {
@@ -139,6 +144,7 @@ class HostingD1 {
         id,
         user_id: userId,
         event_year: eventYear,
+        walk,
         city,
         spots,
         gender_preference: genderPreference,
@@ -156,7 +162,9 @@ class HostingD1 {
     }
 
     if (query.includes("UPDATE hosting_offers SET status = 'CANCELADO'")) {
-      const offer = this.offers.find(o => o.user_id === args[0] && o.event_year === args[1]);
+      const offer = this.offers.find(
+        o => o.user_id === args[0] && o.event_year === args[1] && o.walk === args[3]
+      );
       if (offer) {
         offer.status = "CANCELADO";
         offer.updated_at = args[2];
@@ -164,6 +172,8 @@ class HostingD1 {
     }
   }
 }
+
+const AGOSTO_2027 = { year: 2027, walk: "agosto" as const };
 
 const VALID_INPUT = {
   spots: 2,
@@ -256,7 +266,7 @@ describe("acolhimento — gravação", () => {
     return saveHostingOffer(db as unknown as D1Database, {
       id: `offer-${userId}`,
       userId,
-      eventYear: 2027,
+      edition: AGOSTO_2027,
       city: "claraval",
       input: validation.value,
       now,
@@ -281,7 +291,7 @@ describe("acolhimento — gravação", () => {
 
   it("grava a oferta do ano e devolve o que a tela mostra", async () => {
     await save("u1");
-    const row = await getHostingOffer(db as unknown as D1Database, "u1", 2027);
+    const row = await getHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027);
     expect(row).not.toBeNull();
 
     const view = toHostingView(row!);
@@ -298,34 +308,43 @@ describe("acolhimento — gravação", () => {
     await save("u1", { spots: 5 }, 2000);
 
     expect(db.offers).toHaveLength(1);
-    const row = await getHostingOffer(db as unknown as D1Database, "u1", 2027);
+    const row = await getHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027);
     expect(row?.spots).toBe(5);
     expect(row?.updated_at).toBe(2000);
   });
 
   it("cancelar não apaga a linha: vira CANCELADO", async () => {
     await save("u1");
-    await cancelHostingOffer(db as unknown as D1Database, "u1", 2027, 3000);
+    await cancelHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027, 3000);
 
     expect(db.offers).toHaveLength(1);
-    const row = await getHostingOffer(db as unknown as D1Database, "u1", 2027);
+    const row = await getHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027);
     expect(row?.status).toBe("CANCELADO");
   });
 
   it("gravar depois de cancelar reativa a oferta", async () => {
     await save("u1");
-    await cancelHostingOffer(db as unknown as D1Database, "u1", 2027, 3000);
+    await cancelHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027, 3000);
     await save("u1", { spots: 3 }, 4000);
 
-    const row = await getHostingOffer(db as unknown as D1Database, "u1", 2027);
+    const row = await getHostingOffer(db as unknown as D1Database, "u1", AGOSTO_2027);
     expect(row?.status).toBe("ATIVO");
     expect(row?.spots).toBe(3);
   });
 
   it("a oferta é por edição: o ano seguinte começa vazio", async () => {
     await save("u1");
-    const nextYear = await getHostingOffer(db as unknown as D1Database, "u1", 2028);
+    const nextYear = await getHostingOffer(db as unknown as D1Database, "u1", { year: 2028, walk: "agosto" });
     expect(nextYear).toBeNull();
+  });
+
+  it("a oferta é por caminhada: a Quaresma do mesmo ano começa vazia (migration 040)", async () => {
+    await save("u1");
+    const quaresma = await getHostingOffer(db as unknown as D1Database, "u1", {
+      year: 2027,
+      walk: "quaresma",
+    });
+    expect(quaresma).toBeNull();
   });
 });
 
@@ -349,13 +368,13 @@ describe("acolhimento — a lista da organização", () => {
     await saveHostingOffer(db as unknown as D1Database, {
       id: "offer-1",
       userId: "u1",
-      eventYear: 2027,
+      edition: AGOSTO_2027,
       city: "claraval",
       input: validation.value,
       now: 1000,
     });
 
-    const rows = await listHostingOffers(db as unknown as D1Database, 2027);
+    const rows = await listHostingOffers(db as unknown as D1Database, AGOSTO_2027);
     expect(rows).toHaveLength(1);
     expect(rows[0].host_name).toBe("Maria de Claraval");
     expect(rows[0].host_email).toBe("maria@exemplo.com");

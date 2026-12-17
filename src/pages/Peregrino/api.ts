@@ -1,4 +1,5 @@
 import { clearUserToken, getUserToken } from "../../utils/auth/userSession";
+import type { WalkKey } from "../../data/walks";
 
 /**
  * Conversa da área do peregrino com a API.
@@ -195,14 +196,39 @@ export async function fetchPhoto(): Promise<string | null> {
   }
 }
 
+/**
+ * A cobrança da inscrição (desde 17/12/2026). PIX da Woovi (QR na tela) ou
+ * cartão pelo gateway (link para a página dele), conforme o checkout
+ * escolhido no servidor.
+ */
+export interface RegistrationPayment {
+  provider: string;
+  amountCents: number;
+  pix: { brcode: string; qrCodeImage: string | null; expiresAt: number } | null;
+  checkoutUrl: string | null;
+}
+
 export interface MyRegistration {
   eventYear: number;
+  /** Caminhada da edição em andamento (ver src/data/walks.ts). */
+  walk: WalkKey;
+  walkLabel: string;
   /** Epoch ms da abertura das inscrições. */
   opensAt: number;
+  /** Epoch ms do fim das inscrições, ou null sem data de fim. */
+  closesAt: number | null;
   isOpen: boolean;
+  isClosed: boolean;
   /** true = aberta antes da data por chave de teste. */
   isForced: boolean;
   capacity: { taken: number; limit: number };
+  /** Pernoite no mosteiro nesta caminhada. `offered: false` esconde a opção. */
+  monastery: { offered: boolean; taken: number; limit: number };
+  checkout: {
+    mode: "woovi" | "cartao";
+    priceCents: number | null;
+    monasteryPriceCents: number | null;
+  };
   needsInviteCode: boolean;
   /** Campos do cadastro que faltam para a inscrição existir. */
   missingProfileFields: string[];
@@ -216,6 +242,8 @@ export interface MyRegistration {
     usedInviteCode: boolean;
     createdAt: string;
     paidAt: string | null;
+    /** Cobrança em aberto da inscrição pendente (null se venceu ou não há). */
+    payment: RegistrationPayment | null;
   } | null;
 }
 
@@ -233,8 +261,30 @@ export function createRegistration(input: {
    * uma oferta anterior, se houver); ausente = não perguntamos.
    */
   hosting?: HostingInput | null;
-}): Promise<{ id: string; status: string; paymentPending: boolean }> {
+}): Promise<{
+  id: string;
+  status: string;
+  paymentPending: boolean;
+  payment: RegistrationPayment | null;
+  paymentError: string | null;
+}> {
   return request("/api/me/registration", { method: "POST", body: JSON.stringify(input) });
+}
+
+/** Gera (ou devolve, se ainda vale) a cobrança da inscrição pendente. */
+export function requestRegistrationPayment(): Promise<{
+  payment: RegistrationPayment | null;
+  paymentError: string | null;
+}> {
+  return request("/api/me/registration/payment", { method: "POST" });
+}
+
+/** Troca a senha de dentro da conta. Pede a senha atual. */
+export function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ success: boolean }> {
+  return request("/api/me/password", { method: "POST", body: JSON.stringify(input) });
 }
 
 /**
@@ -373,6 +423,21 @@ export function messageForError(error: unknown): string {
     invalid_pix_email: "A chave PIX de e-mail está inválida.",
     cpf_already_used: "Este CPF já está em outra conta. Fale com a organização.",
     registration_not_open: "As inscrições ainda não abriram.",
+    registration_closed: "As inscrições desta caminhada já foram encerradas.",
+    monastery_not_offered: "Esta caminhada não tem pernoite no mosteiro.",
+    monastery_full: "As vagas de pernoite no mosteiro acabaram.",
+    price_not_configured:
+      "O pagamento desta caminhada ainda não foi liberado. Sua vaga está guardada; tente de novo mais tarde.",
+    payment_provider_not_configured:
+      "O pagamento ainda não está disponível. Sua vaga está guardada; tente de novo mais tarde.",
+    payment_creation_failed: "Não conseguimos gerar o pagamento agora. Tente de novo em instantes.",
+    card_gateway_not_configured:
+      "O pagamento com cartão ainda não está disponível. Sua vaga está guardada; tente de novo mais tarde.",
+    already_paid: "Esta inscrição já está paga.",
+    registration_not_pending: "Esta inscrição não está aguardando pagamento.",
+    no_registration: "Você não tem inscrição nesta caminhada.",
+    invalid_current_password: "A senha atual não confere.",
+    password_too_short: "A senha nova precisa ter pelo menos 8 caracteres.",
     already_registered: "Você já tem inscrição nesta edição.",
     cpf_already_registered: "Já existe inscrição com este CPF nesta edição.",
     cpf_belongs_to_another_account:

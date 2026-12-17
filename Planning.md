@@ -750,6 +750,67 @@ renderizadas. Não quebra nada — só para de gerar evento.
 
 ---
 
+## 12. Três caminhadas por ano (17/12/2026)
+
+### O que foi decidido
+
+Conversado com o Padre em 16–17/12/2026: pela rota do Caminho do Perdão passam
+a existir **três caminhadas por ano**, com intenções diferentes:
+
+- **Caminhada Quaresmal** — a 1ª em **06/03/2027**, "Rota de Espiritualidade,
+  Oração e Evangelização contemplando a Via Sacra". Credenciamento no Mosteiro
+  de Claraval às 23h, **saída à meia-noite** (caminhada noturna), **sem
+  pernoite**. Inscrições de **05/01 a 05/02/2027**, **130 vagas**.
+- **Agosto** — a de sempre, perto de 02/08. A 20ª é em 01/08/2027.
+- **Advento** — sem data nem detalhes ainda. O site diz "em preparação".
+
+Checkout: **PIX pela Woovi por enquanto**; o cartão será de um gateway de uma
+empresa de um amigo do organizador (ainda sem API), e fica pronto atrás de uma
+interface para entrar trocando a env `PAYMENT_CHECKOUT`.
+
+### O que foi feito (branch `feat/tres-caminhadas`)
+
+- **Migration 040**: `walk` em `registrations`, `registration_transfers` e
+  `hosting_offers`; índice único vira (CPF, ano, caminhada); `scope` em
+  `password_otp_challenges` (admin × peregrino). Só aditiva — aplicar ANTES do
+  deploy do código.
+- **Edição = (EVENT_YEAR, EVENT_WALK)** em toda consulta da inscrição logada,
+  transferência, acolhimento, contagens de vaga e regra de lotação.
+- **REGISTRATION_CLOSE_AT**: data de fim da inscrição (a chave de teste não
+  reabre depois do fim).
+- **Número da inscrição por edição**: agosto "001-2027", Quaresma
+  "001-2027-Q", Advento "001-2027-A" (staff e manual seguem o mesmo sufixo).
+- **Histórico de agosto separado**: `getHistoryYear` mantém a estrada, as
+  medalhas e os anos declaráveis contando só agostos que já podem ter
+  acontecido (durante a Quaresma de 2027, o último é 2026).
+- **Cobrança na inscrição logada** (antes nascia `A_DEFINIR`, sem cobrança):
+  PIX Woovi com QR na tela, ou cartão pelo adaptador de
+  `functions/_utils/cardGateway.ts` (vazio até o gateway ter API; webhook
+  genérico em `/api/webhooks/cartao`). Sem a secret `REGISTRATION_COST` a
+  cobrança é recusada — não há mais valor padrão de R$ 10.
+- **Login**: "Esqueci minha senha" do peregrino (código por e-mail, já sai
+  logado; respeita a porta fechada da flag `enrollment`), "Trocar senha" no
+  `/perfil`, e reenvio do código de confirmação (antes, quem perdia o código
+  ficava preso numa conta que nunca abria).
+- **Home**: seção "As caminhadas do ano" (`src/data/walks.ts`).
+
+### Pendente
+
+- **Textos da Quaresma** são rascunho (`draft: true` em `src/data/walks.ts`):
+  revisar com os áudios do Padre.
+- **Valor da inscrição da Quaresma**: secret `REGISTRATION_COST` (manual).
+- **Gateway de cartão**: escrever o adaptador quando houver API (roteiro no
+  fim de `cardGateway.ts`).
+- **Admin**: a lista de inscritos, relatórios e credenciamento filtram por ano,
+  não por caminhada. Só vira problema quando a Quaresma e agosto de 2027
+  conviverem na tabela (a partir da abertura de agosto). O campo `walk` já vem
+  em `/api/admin/registrations`.
+- **Virada para agosto de 2027**: trocar EVENT_WALK, janela, MAX_REGISTRATIONS
+  (500) e MAX_REGISTRATIONS_SLEEP (80) no wrangler.toml.
+- `schema.sql` continua divergente (já não tinha `event_year`).
+
+---
+
 ## Bloqueios que atravessam tudo
 
 ### Não existe envio de e-mail

@@ -57,6 +57,31 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     const now = Date.now();
     const existing = await getUserByEmail(context.env.DB, email);
 
+    if (existing && !existing.email_confirmed_at) {
+      /**
+       * Cadastro começado e nunca confirmado: manda um código NOVO e fica com a
+       * senha de AGORA (corrigido em 17/12/2026).
+       *
+       * Antes, refazer o cadastro caía no "você já tem conta" — e quem perdeu
+       * o código (30 min) ficava preso numa conta que nunca abria. Trocar a
+       * senha aqui é seguro: a conta só passa a valer quando alguém confirma o
+       * código, e o código vai para a caixa do dono do e-mail. Isso também
+       * desarma quem cadastra o e-mail de outra pessoa com uma senha própria: a
+       * senha que vale é a de quem confirmar.
+       */
+      const code = generateOtpCode();
+      await context.env.DB.prepare(
+        `UPDATE users
+            SET password_hash = ?2, confirm_code_hash = ?3, confirm_expires_at = ?4,
+                confirm_attempts = 0, updated_at = ?5
+          WHERE id = ?1 AND email_confirmed_at IS NULL`
+      )
+        .bind(existing.id, await hashPassword(password), await hmacHex(code, secret), now + CONFIRM_TTL_MS, now)
+        .run();
+      context.waitUntil(sendConfirmationEmail(context.env, email, code));
+      return json(201, { created: true });
+    }
+
     if (existing) {
       // Não confirmar nem negar. Quem for o dono do e-mail recebe o aviso; quem
       // estiver sondando vê a mesma resposta de um cadastro novo.

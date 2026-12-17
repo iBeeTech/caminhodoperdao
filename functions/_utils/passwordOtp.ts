@@ -43,7 +43,14 @@ export interface OtpChallengeRow {
   reset_token_hash: string | null;
   reset_expires_at: number | null;
   used_at: number | null;
+  /**
+   * De quem é o desafio (migration 040): 'admin' (painel) ou 'peregrino'
+   * (conta do site). Cada tela só aceita o seu — ver o comentário da migration.
+   */
+  scope?: string | null;
 }
+
+export type OtpScope = "admin" | "peregrino";
 
 /**
  * Código decimal de 6 dígitos por CSPRNG, com rejeição de amostra.
@@ -154,8 +161,36 @@ export async function closeResetRequests(
 
 export async function createChallenge(
   DB: D1Database,
-  input: { id: string; email: string; codeHash: string; requestIp: string; now: number }
+  input: {
+    id: string;
+    email: string;
+    codeHash: string;
+    requestIp: string;
+    now: number;
+    /** Ausente = 'admin', o default da coluna e o que sempre foi. */
+    scope?: OtpScope;
+  }
 ): Promise<void> {
+  if (input.scope && input.scope !== "admin") {
+    await DB.prepare(
+      `INSERT INTO password_otp_challenges
+         (id, email, code_hash, attempts, expires_at, request_ip, created_at, scope)
+       VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7)`
+    )
+      .bind(
+        input.id,
+        input.email,
+        input.codeHash,
+        input.now + OTP_TTL_MS,
+        input.requestIp,
+        input.now,
+        input.scope
+      )
+      .run();
+    return;
+  }
+  // Desafio de admin: o INSERT de sempre, sem citar `scope`. Assim o
+  // "esqueci minha senha" do painel não depende da migration 040 estar aplicada.
   await DB.prepare(
     `INSERT INTO password_otp_challenges
        (id, email, code_hash, attempts, expires_at, request_ip, created_at)
@@ -178,13 +213,17 @@ export async function getChallenge(
 ): Promise<OtpChallengeRow | null> {
   return (
     (await DB.prepare(
-      `SELECT id, email, code_hash, attempts, expires_at, verified_at,
-              reset_token_hash, reset_expires_at, used_at
+      `SELECT *
          FROM password_otp_challenges WHERE id = ?1`
     )
       .bind(id)
       .first<OtpChallengeRow>()) ?? null
   );
+}
+
+/** O desafio é deste público? Linha sem `scope` (banco sem a migration 040) é de admin. */
+export function challengeBelongsTo(challenge: OtpChallengeRow, scope: OtpScope): boolean {
+  return (challenge.scope ?? "admin") === scope;
 }
 
 export async function registerAttempt(DB: D1Database, id: string): Promise<void> {

@@ -10,9 +10,9 @@ import {
   isValidGender,
 } from "./registrations";
 import { getCapacityLimits, CapacityEnv } from "./capacity";
-import { getEventYear, EventYearEnv } from "./eventYear";
+import { getEventYear, getEventWalk, getCurrentEdition, EventWalkEnv, Edition } from "./eventYear";
 
-export interface StaffRegistrationEnv extends CapacityEnv, EventYearEnv {
+export interface StaffRegistrationEnv extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
   CPF_ENCRYPTION_KEY?: string;
   CPF_ENCRYPTION_IV?: string;
@@ -168,15 +168,18 @@ function validateEditable(
 
 // Gera um número de inscrição sequencial exclusivo para staff (S-001-2026),
 // contando apenas inscrições de staff já confirmadas do ano.
-async function generateStaffRegistrationNumber(DB: D1Database): Promise<string> {
-  const year = new Date().getFullYear();
+//
+// Desde a migration 040 a sequência é por edição (ano + caminhada): agosto
+// segue "S-001-2027"; Quaresma e Advento ganham sufixo ("S-001-2027-Q").
+async function generateStaffRegistrationNumber(DB: D1Database, edition: Edition): Promise<string> {
+  const suffix = edition.walk === "quaresma" ? "-Q" : edition.walk === "advento" ? "-A" : "";
   const result = await DB.prepare(
     "SELECT COUNT(*) as count FROM registrations WHERE registration_number LIKE ? AND status = 'PAID'"
   )
-    .bind(`S-%-${year}`)
+    .bind(`S-%-${edition.year}${suffix}`)
     .first<{ count: number }>();
   const next = (result?.count ?? 0) + 1;
-  return `S-${String(next).padStart(3, "0")}-${year}`;
+  return `S-${String(next).padStart(3, "0")}-${edition.year}${suffix}`;
 }
 
 // Cria (ou converte uma inscrição pendente do mesmo CPF em) uma inscrição de staff
@@ -211,7 +214,7 @@ export async function createStaffRegistration(
 
   await expirePending(env.DB);
 
-  const existing = await getByCpfEncrypted(env.DB, cpfEncrypted);
+  const existing = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (existing) {
     const isActive = existing.status === "PAID" || existing.status === "PENDING";
     // Validação cruzada: um CPF com inscrição ativa de peregrino não pode se
@@ -231,8 +234,8 @@ export async function createStaffRegistration(
   // exista, e checa apenas as vagas de staff. O staff dorme à parte: não disputa
   // o pool de camas dos peregrinos.
   const { maxRegistrationsStaff, maxRegistrationsTotal } = getCapacityLimits(env);
-  let total = await countActive(env.DB);
-  let staff = await countActiveStaff(env.DB);
+  let total = await countActive(env.DB, getCurrentEdition(env));
+  let staff = await countActiveStaff(env.DB, getCurrentEdition(env));
   if (existing && existing.status === "PENDING") {
     total = Math.max(0, total - 1);
     // Uma pendência prévia é de peregrino (is_staff=0) sendo convertida em staff:
@@ -246,7 +249,7 @@ export async function createStaffRegistration(
   if (total >= maxRegistrationsTotal) return fail(409, "registrations_full");
 
   const nowIso = new Date().toISOString();
-  const registrationNumber = await generateStaffRegistrationNumber(env.DB);
+  const registrationNumber = await generateStaffRegistrationNumber(env.DB, getCurrentEdition(env));
 
   try {
     if (existing) {
@@ -300,9 +303,9 @@ export async function createStaffRegistration(
          cpf_encrypted, date_of_birth, terms_accepted_at, emergency_contact_name,
          emergency_contact_phone, has_allergy_medication, allergy_medication_details,
          has_dietary_restriction, dietary_restriction_details, gender, is_staff,
-         registration_number, event_year, created_at, paid_at
+         registration_number, event_year, walk, created_at, paid_at
        ) VALUES (?1, ?2, ?3, 'PAID', 'cortesia', NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
-         ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, 1, ?23, ?25, datetime('now'), ?24)`
+         ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, 1, ?23, ?25, ?26, datetime('now'), ?24)`
     )
       .bind(
         id,
@@ -330,7 +333,9 @@ export async function createStaffRegistration(
         registrationNumber,
         nowIso,
         // Explícito: o DEFAULT 2026 da coluna é só rede contra NULL.
-        getEventYear(env)
+        getEventYear(env),
+        // Idem para a caminhada (migration 040).
+        getEventWalk(env)
       )
       .run();
 

@@ -21,6 +21,14 @@ export interface RegistrationWindowEnv {
   REGISTRATION_OPEN_AT?: string;
   /** "true" abre a inscrição antes da data. Só para teste. */
   REGISTRATION_FORCE_OPEN?: string;
+  /**
+   * ISO 8601, ex.: "2027-02-05T23:59:59-03:00". Fim das inscrições.
+   *
+   * Nasceu com a Caminhada Quaresmal (17/12/2026): inscrição de 05/01 a 05/02.
+   * Ausente = sem data de fim (o comportamento de antes, em que só o teto de
+   * vagas e a flag `enrollment` encerravam).
+   */
+  REGISTRATION_CLOSE_AT?: string;
 }
 
 /** Usada se a env sumir. 01/06/2027, meia-noite no horário de Brasília. */
@@ -32,6 +40,10 @@ export interface RegistrationWindow {
   isOpen: boolean;
   /** true quando está aberta só por causa da chave de teste. */
   isForced: boolean;
+  /** Epoch ms do fim das inscrições, ou null sem data de fim. */
+  closesAt: number | null;
+  /** true depois do fim. A chave de teste NÃO reabre: ela só antecipa. */
+  isClosed: boolean;
 }
 
 export function getRegistrationWindow(env: RegistrationWindowEnv): RegistrationWindow {
@@ -44,5 +56,27 @@ export function getRegistrationWindow(env: RegistrationWindowEnv): RegistrationW
   }
 
   const isForced = env.REGISTRATION_FORCE_OPEN?.trim().toLowerCase() === "true";
-  return { opensAt, isOpen: isForced || Date.now() >= opensAt, isForced };
+
+  const rawClose = env.REGISTRATION_CLOSE_AT?.trim();
+  let closesAt: number | null = null;
+  if (rawClose) {
+    const parsedClose = Date.parse(rawClose);
+    if (Number.isNaN(parsedClose)) {
+      // Data de fim ilegível não pode encerrar a inscrição por engano: segue
+      // sem fim e avisa no log.
+      console.warn(`REGISTRATION_CLOSE_AT inválido ("${rawClose}") — sem data de fim.`);
+    } else {
+      closesAt = parsedClose;
+    }
+  }
+
+  const now = Date.now();
+  const isClosed = closesAt !== null && now > closesAt;
+  return {
+    opensAt,
+    isOpen: !isClosed && (isForced || now >= opensAt),
+    isForced,
+    closesAt,
+    isClosed,
+  };
 }

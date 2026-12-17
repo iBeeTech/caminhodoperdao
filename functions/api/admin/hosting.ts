@@ -1,9 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 import { AdminAuthEnv, authorizeAdminRequest } from "../../_utils/adminAuth";
-import { EventYearEnv, getEventYear } from "../../_utils/eventYear";
+import { EventWalkEnv, getCurrentEdition, isWalk } from "../../_utils/eventYear";
 import { listHostingOffers, toHostingView } from "../../_utils/hosting";
 
-type Env = AdminAuthEnv & EventYearEnv & { DB: D1Database };
+type Env = AdminAuthEnv & EventWalkEnv & { DB: D1Database };
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -24,12 +24,17 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   const auth = await authorizeAdminRequest(context.request, context.env);
   if (auth instanceof Response) return auth;
 
-  const requestedYear = Number(new URL(context.request.url).searchParams.get("year"));
-  const eventYear = Number.isInteger(requestedYear) && requestedYear > 2000
-    ? requestedYear
-    : getEventYear(context.env);
+  const params = new URL(context.request.url).searchParams;
+  const current = getCurrentEdition(context.env);
+  const requestedYear = Number(params.get("year"));
+  const requestedWalk = params.get("walk");
+  const edition = {
+    year: Number.isInteger(requestedYear) && requestedYear > 2000 ? requestedYear : current.year,
+    walk: isWalk(requestedWalk) ? requestedWalk : current.walk,
+  };
+  const eventYear = edition.year;
 
-  const rows = await listHostingOffers(context.env.DB, eventYear);
+  const rows = await listHostingOffers(context.env.DB, edition);
 
   const offers = rows.map(row => ({
     ...toHostingView(row),

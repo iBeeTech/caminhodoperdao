@@ -1,6 +1,7 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
 import ProfileForm from "./ProfileForm";
+import PagamentoInscricao from "./PagamentoInscricao";
 import {
   AcolhimentoFields,
   AcolhimentoResumo,
@@ -26,7 +27,7 @@ import {
 } from "../api";
 
 /**
- * "Inscrição — {ano}", dentro do Meu Caminho.
+ * "Inscrição — {caminhada} {ano}", dentro do Meu Caminho.
  *
  * A inscrição saiu do site público e passou a acontecer aqui (Planning.md,
  * bloco 1): o e-mail do login É o e-mail da inscrição, por construção.
@@ -40,8 +41,12 @@ import {
  *    jeito mais rápido de perdê-la no meio do caminho.
  * 4. **Inscrita** — some o botão e aparece o status.
  *
- * ⚠️ **Ainda não dá para pagar.** A adquirente será trocada e não foi
- * escolhida; a inscrição nasce pendente e a tela diz isso.
+ * **Pagamento (desde 17/12/2026):** a inscrição nasce pendente e já com a
+ * cobrança — PIX da Woovi ou cartão pelo gateway, conforme a env
+ * PAYMENT_CHECKOUT do servidor. Ver `PagamentoInscricao.tsx`.
+ *
+ * **Caminhadas (desde 17/12/2026):** a inscrição é da edição em andamento —
+ * ano + caminhada (Quaresma, agosto ou Advento). O título diz qual.
  *
  * Cancelar e transferir vivem aqui, junto da inscrição, porque é onde a pessoa
  * vai procurar. Transferir tem TRÊS passos de propósito — indicar, liberar,
@@ -317,6 +322,9 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
   const [inviteCode, setInviteCode] = React.useState("");
   const [isBusy, setIsBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // Erro de gerar a cobrança logo depois de inscrever. A inscrição existe; o
+  // bloco de pagamento mostra o motivo e oferece tentar de novo.
+  const [paymentError, setPaymentError] = React.useState<string | null>(null);
 
   // Acolhimento (migration 038): mais uma pergunta do formulário, e só para
   // quem mora em Franca ou Claraval. `wantsHosting` é a caixinha marcada.
@@ -531,8 +539,8 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
     setIsBusy(true);
     setError(null);
     try {
-      await createRegistration({
-        sleepAtMonastery,
+      const created = await createRegistration({
+        sleepAtMonastery: data.monastery.offered && sleepAtMonastery,
         companionName,
         acceptsTerms,
         inviteCode: inviteCode.trim() || undefined,
@@ -542,6 +550,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
           ? { hosting: wantsHosting && hostingForm ? hostingForm : null }
           : {}),
       });
+      setPaymentError(created.paymentError);
       setData(await fetchMyRegistration());
       setIsModalOpen(false);
     } catch (submitError) {
@@ -561,7 +570,9 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
   return (
     <div style={styles.card}>
       <div style={styles.head}>
-        <h2 style={styles.title}>Inscrição — {data.eventYear}</h2>
+        <h2 style={styles.title}>
+          Inscrição — {data.walkLabel} {data.eventYear}
+        </h2>
         {registration && <span style={statusStyle(registration.status)}>{STATUS_LABEL[registration.status]}</span>}
       </div>
 
@@ -574,11 +585,12 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             {registration.usedInviteCode && " Sua vaga entrou por código de convite."}
           </p>
           {registration.status === "PENDING" && (
-            <div style={styles.warn}>
-              <strong>Sua vaga está reservada, mas ainda não há como pagar.</strong> A
-              organização está trocando a forma de pagamento e vai avisar por e-mail
-              assim que o pagamento abrir.
-            </div>
+            <PagamentoInscricao
+              payment={registration.payment}
+              initialError={paymentError}
+              onRegistrationChanged={setData}
+              onSessionExpired={onSessionExpired}
+            />
           )}
           {/* Já inscrita: o que ela combinou de acolhimento — e, para quem não
               marcou a caixinha na hora, a porta de quem se lembrou depois. */}
@@ -650,12 +662,20 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
       ) : (
         <>
           <p style={styles.help}>
-            {data.isOpen
-              ? "As inscrições estão abertas. Confira seus dados e garanta sua vaga."
-              : `As inscrições abrem em ${new Date(data.opensAt).toLocaleDateString("pt-BR")}.`}
+            {data.isClosed
+              ? `As inscrições desta caminhada foram encerradas${
+                  data.closesAt ? ` em ${new Date(data.closesAt).toLocaleDateString("pt-BR")}` : ""
+                }.`
+              : data.isOpen
+                ? `As inscrições estão abertas${
+                    data.closesAt
+                      ? ` até ${new Date(data.closesAt).toLocaleDateString("pt-BR")}`
+                      : ""
+                  }. Confira seus dados e garanta sua vaga.`
+                : `As inscrições abrem em ${new Date(data.opensAt).toLocaleDateString("pt-BR")}.`}
           </p>
 
-          {!data.isOpen && (
+          {!data.isOpen && !data.isClosed && (
             <div style={styles.countdown}>
               {[
                 { value: countdown.d, label: "dias" },
@@ -691,7 +711,11 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             onClick={openModal}
             disabled={!data.isOpen}
           >
-            {data.isOpen ? "Quero me inscrever" : "Inscrições ainda fechadas"}
+            {data.isOpen
+              ? "Quero me inscrever"
+              : data.isClosed
+                ? "Inscrições encerradas"
+                : "Inscrições ainda fechadas"}
           </button>
 
           {/* Recebeu uma vaga de alguém: o código entra aqui. Fica junto da
@@ -943,17 +967,20 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
 
                 {!transferCode && (
                   <>
-                <div style={styles.choiceRow}>
-                  <input
-                    id="ins-sleep"
-                    type="checkbox"
-                    checked={sleepAtMonastery}
-                    onChange={event => setSleepAtMonastery(event.target.checked)}
-                  />
-                  <label style={styles.choiceLabel} htmlFor="ins-sleep">
-                    Quero dormir no mosteiro (vagas limitadas)
-                  </label>
-                </div>
+                {/* Caminhada sem pernoite (teto 0 no servidor) nem mostra a opção. */}
+                {data.monastery.offered && (
+                  <div style={styles.choiceRow}>
+                    <input
+                      id="ins-sleep"
+                      type="checkbox"
+                      checked={sleepAtMonastery}
+                      onChange={event => setSleepAtMonastery(event.target.checked)}
+                    />
+                    <label style={styles.choiceLabel} htmlFor="ins-sleep">
+                      Quero dormir no mosteiro (vagas limitadas)
+                    </label>
+                  </div>
+                )}
 
                 <div style={styles.field}>
                   <label style={styles.label} htmlFor="ins-companion">

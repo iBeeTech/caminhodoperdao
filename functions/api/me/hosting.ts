@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, conflict, json, serverError } from "../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../_utils/eventYear";
+import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
 import {
   cancelHostingOffer,
   getHostingOffer,
@@ -12,7 +12,7 @@ import {
   validateHostingInput,
 } from "../../_utils/hosting";
 
-type Env = UserAuthEnv & EventYearEnv;
+type Env = UserAuthEnv & EventWalkEnv;
 
 /**
  * Acolhimento do peregrino logado (migration 038).
@@ -57,10 +57,11 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
-    const eventYear = getEventYear(context.env);
+    const edition = getCurrentEdition(context.env);
+    const eventYear = edition.year;
     const [profile, row] = await Promise.all([
       loadProfile(context.env, auth.sub),
-      getHostingOffer(context.env.DB, auth.sub, eventYear),
+      getHostingOffer(context.env.DB, auth.sub, edition),
     ]);
 
     const city = hostingCityFor(profile?.city);
@@ -68,6 +69,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
 
     return json(200, {
       eventYear,
+      walk: edition.walk,
       eligible: city !== null,
       city,
       cityLabel: city ? hostingCityLabel(city) : null,
@@ -98,7 +100,8 @@ export const onRequestPut: PagesFunction<Env> = async context => {
   }
 
   try {
-    const eventYear = getEventYear(context.env);
+    const edition = getCurrentEdition(context.env);
+    const eventYear = edition.year;
     const profile = await loadProfile(context.env, auth.sub);
     if (!profile) return serverError("user_not_found");
 
@@ -112,17 +115,17 @@ export const onRequestPut: PagesFunction<Env> = async context => {
     const validation = validateHostingInput(body);
     if (!validation.ok) return badRequest(validation.error);
 
-    const existing = await getHostingOffer(context.env.DB, auth.sub, eventYear);
+    const existing = await getHostingOffer(context.env.DB, auth.sub, edition);
     await saveHostingOffer(context.env.DB, {
       id: existing?.id ?? crypto.randomUUID(),
       userId: auth.sub,
-      eventYear,
+      edition,
       city,
       input: validation.value,
       now: Date.now(),
     });
 
-    const saved = await getHostingOffer(context.env.DB, auth.sub, eventYear);
+    const saved = await getHostingOffer(context.env.DB, auth.sub, edition);
     return json(existing ? 200 : 201, { offer: saved ? toHostingView(saved) : null });
   } catch (error) {
     console.error("PUT /api/me/hosting falhou:", error);
@@ -135,12 +138,13 @@ export const onRequestDelete: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
-    const eventYear = getEventYear(context.env);
-    const existing = await getHostingOffer(context.env.DB, auth.sub, eventYear);
+    const edition = getCurrentEdition(context.env);
+    const eventYear = edition.year;
+    const existing = await getHostingOffer(context.env.DB, auth.sub, edition);
     if (!existing) return conflict("no_hosting_offer");
 
-    await cancelHostingOffer(context.env.DB, auth.sub, eventYear, Date.now());
-    const canceled = await getHostingOffer(context.env.DB, auth.sub, eventYear);
+    await cancelHostingOffer(context.env.DB, auth.sub, edition, Date.now());
+    const canceled = await getHostingOffer(context.env.DB, auth.sub, edition);
     return json(200, { offer: canceled ? toHostingView(canceled) : null });
   } catch (error) {
     console.error("DELETE /api/me/hosting falhou:", error);

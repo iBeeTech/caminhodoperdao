@@ -1,0 +1,83 @@
+/// <reference types="@cloudflare/workers-types" />
+import type { Edition } from "./eventYear";
+import {
+  CheckoutEnv,
+  CheckoutError,
+  RegistrationCharge,
+  createRegistrationCharge,
+} from "./checkout";
+
+/**
+ * A inscrição de quem está logado e a cobrança dela.
+ *
+ * Compartilhado por `api/me/registration.ts` (inscrever) e
+ * `api/me/registration/payment.ts` (gerar o pagamento de novo).
+ */
+
+export interface RegistrationRow {
+  id: string;
+  status: string;
+  payment_provider: string | null;
+  payment_ref: string | null;
+  sleep_at_monastery: number;
+  companion_name: string | null;
+  invite_code: string | null;
+  event_year: number;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export async function loadMyRegistration(
+  env: { DB: D1Database },
+  userId: string,
+  edition: Edition
+): Promise<RegistrationRow | null> {
+  return (
+    (await env.DB.prepare(
+      `SELECT id, status, payment_provider, payment_ref, sleep_at_monastery,
+              companion_name, invite_code, event_year, created_at, paid_at
+         FROM registrations
+        WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3
+        ORDER BY created_at DESC
+        LIMIT 1`
+    )
+      .bind(userId, edition.year, edition.walk)
+      .first<RegistrationRow>()) ?? null
+  );
+}
+
+/**
+ * Gera a cobrança da inscrição e amarra o pagamento a ela.
+ *
+ * Falhar aqui NÃO desfaz a inscrição: a vaga já está reservada e a pessoa
+ * tenta de novo pelo botão de pagamento. Devolve o código do erro para a tela
+ * explicar ("pagamento ainda não configurado", "tente de novo").
+ */
+export async function chargeRegistration(
+  env: CheckoutEnv,
+  input: { registrationId: string; name: string; email: string; sleepAtMonastery: boolean; edition: Edition }
+): Promise<{ charge: RegistrationCharge | null; paymentError: string | null }> {
+  try {
+    const charge = await createRegistrationCharge(env, input);
+    await env.DB.prepare(
+      "UPDATE registrations SET payment_provider = ?2, payment_ref = ?3 WHERE id = ?1"
+    )
+      .bind(input.registrationId, charge.provider, charge.paymentRef)
+      .run();
+    return { charge, paymentError: null };
+  } catch (error) {
+    const code = error instanceof CheckoutError ? error.code : "payment_creation_failed";
+    console.error(`cobrança da inscrição ${input.registrationId} falhou (${code}):`, error);
+    return { charge: null, paymentError: code };
+  }
+}
+
+export function chargeView(charge: RegistrationCharge | null) {
+  if (!charge) return null;
+  return {
+    provider: charge.provider,
+    amountCents: charge.amountCents,
+    pix: charge.pix ?? null,
+    checkoutUrl: charge.checkoutUrl ?? null,
+  };
+}

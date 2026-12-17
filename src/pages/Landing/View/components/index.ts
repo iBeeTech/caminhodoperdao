@@ -7,3 +7,4 @@ export { default as FeaturesSection } from "./Features/FeaturesSection";
 export { default as TestimonialsSection } from "./Testimonials/TestimonialsSection";
 export { default as CtaSection } from "./Cta/CtaSection";
 export { default as FooterSection } from "./Footer/FooterSection";
+export { default as WalksSection } from "./Walks/WalksSection";

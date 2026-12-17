@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { nextRegistrationNumber } from "../../_utils/registrationNumber";
 import {
   AdminAuthEnv,
   authorizeAdminRequest,
@@ -41,19 +42,6 @@ interface ReconcileItemResult {
   detail?: string;
 }
 
-// Mesma regra do webhook: número de inscrição sequencial por ano, contando só PAGAS.
-async function generateRegistrationNumber(db: D1Database): Promise<string> {
-  const year = new Date().getFullYear();
-  const result = (await db
-    .prepare(
-      "SELECT COUNT(*) as count FROM registrations WHERE registration_number LIKE ? AND status = 'PAID'"
-    )
-    .bind(`%-${year}`)
-    .first()) as { count?: number } | null;
-
-  const nextNumber = (result?.count || 0) + 1;
-  return `${String(nextNumber).padStart(3, "0")}-${year}`;
-}
 
 /**
  * Reconciliação de pagamentos PIX com a Woovi.
@@ -121,7 +109,7 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
       const status = woovi.charge?.status;
 
       if (status === "COMPLETED") {
-        const registrationNumber = await generateRegistrationNumber(db);
+        const registrationNumber = await nextRegistrationNumber(db, reg.id);
         await db
           .prepare(
             "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ?"
@@ -223,7 +211,7 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
 
         if (matched) {
           usedCharges.add(chargeKey(matched));
-          const registrationNumber = await generateRegistrationNumber(db);
+          const registrationNumber = await nextRegistrationNumber(db, reg.id);
           await db
             .prepare(
               "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ? AND status = 'PENDING'"

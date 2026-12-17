@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { json, badRequest, conflict, notFound, serverError } from "../_utils/responses";
+import { EventWalkEnv, getCurrentEdition } from "../_utils/eventYear";
 import { getPaymentProvider, parseRegistrationCostCents } from "../_utils/payment";
 import { getCapacityLimits, CapacityEnv } from "../_utils/capacity";
 import { encryptCpf } from "../_utils/cpfCrypto";
@@ -18,7 +19,7 @@ import {
 } from "../_utils/registrations";
 import { createRefundRequest } from "../_utils/refunds";
 
-interface Env extends CapacityEnv {
+interface Env extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
   REGISTRATION_COST?: string;
@@ -173,7 +174,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
 
   // Precisa haver cama disponível (vagas pagas de pernoite abaixo do teto).
   const { maxRegistrationsSleep } = getCapacityLimits(env);
-  const paidSleepers = await countPaidSleepNonStaff(env.DB);
+  const paidSleepers = await countPaidSleepNonStaff(env.DB, getCurrentEdition(env));
   if (paidSleepers >= maxRegistrationsSleep) {
     return conflict("monastery_full");
   }

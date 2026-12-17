@@ -156,7 +156,20 @@ class InMemoryD1 {
       return { total: paid.length };
     }
 
-    // generateRegistrationNumber (webhook).
+    // nextRegistrationNumber (webhook, desde a migration 040): edição da inscrição...
+    if (query.startsWith("SELECT event_year, walk FROM registrations WHERE id = ?1")) {
+      const r = this.registrations.find((x) => x.id === args[0]);
+      return r ? { event_year: (r as any).event_year ?? 2026, walk: (r as any).walk ?? "agosto" } : null;
+    }
+    // ...e quantas já foram pagas e numeradas nela.
+    if (query.includes("FROM registrations") && query.includes("registration_number IS NOT NULL")) {
+      const count = this.registrations.filter(
+        (r) => r.status === "PAID" && r.registration_number
+      ).length;
+      return { count };
+    }
+
+    // Staff e inscrição manual: número por prefixo (S-/M-).
     if (query.includes("SELECT COUNT(*) as count FROM registrations WHERE registration_number LIKE ?")) {
       const count = this.registrations.filter(
         (r) => r.status === "PAID" && r.registration_number
@@ -220,12 +233,18 @@ class InMemoryD1 {
       return [...this.refunds];
     }
     // listPendingNonStaff: pendentes de peregrino a cancelar quando um pool lota.
-    if (query.startsWith("SELECT id, payment_ref FROM registrations WHERE status = 'PENDING' AND is_staff = 0")) {
+    // Desde a migration 040 também traz payment_provider e pode vir com o
+    // filtro da edição (ano + caminhada), que este banco de mentira ignora.
+    if (query.startsWith("SELECT id, payment_ref, payment_provider FROM registrations WHERE status = 'PENDING' AND is_staff = 0")) {
       let rows = this.registrations.filter((r) => r.status === "PENDING" && r.is_staff === 0);
       if (query.includes("sleep_at_monastery = 1")) {
         rows = rows.filter((r) => r.sleep_at_monastery === 1);
       }
-      return rows.map((r) => ({ id: r.id, payment_ref: r.payment_ref }));
+      return rows.map((r) => ({
+        id: r.id,
+        payment_ref: r.payment_ref,
+        payment_provider: (r as any).payment_provider ?? "woovi",
+      }));
     }
     const single = this.runFirst(query, args);
     return single ? [single] : [];

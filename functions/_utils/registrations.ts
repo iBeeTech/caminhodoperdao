@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import type { Edition, Walk } from "./eventYear";
 export type Gender = "MASCULINO" | "FEMININO" | "NAO_INFORMADO";
 
 /** Aceitos no cadastro. Inscrições antigas ficam com gender nulo. */
@@ -74,10 +75,20 @@ export async function getByPaymentRef(DB: D1Database, paymentRef: string): Promi
   return (await stmt.first<Registration>()) ?? null;
 }
 
-export async function getByCpfEncrypted(DB: D1Database, cpfEncrypted: string): Promise<Registration | null> {
+/**
+ * Com `edition`, procura só na edição (ano + caminhada): o mesmo CPF pode ter
+ * uma inscrição na Quaresma e outra em agosto. Sem `edition`, o comportamento
+ * antigo (qualquer edição) para quem ainda não passa a edição.
+ */
+export async function getByCpfEncrypted(
+  DB: D1Database,
+  cpfEncrypted: string,
+  edition?: Edition
+): Promise<Registration | null> {
+  const filter = editionFilter(edition);
   const stmt = DB.prepare(
-    "SELECT id, email, name, status, payment_provider, payment_ref, sleep_at_monastery, companion_name, phone, cep, address, number, complement, city, state, cpf_encrypted, date_of_birth, terms_accepted_at, emergency_contact_name, emergency_contact_phone, has_allergy_medication, allergy_medication_details, has_dietary_restriction, dietary_restriction_details, is_staff, monastery_upgrade_ref, created_at, paid_at FROM registrations WHERE cpf_encrypted = ?"
-  ).bind(cpfEncrypted);
+    "SELECT id, email, name, status, payment_provider, payment_ref, sleep_at_monastery, companion_name, phone, cep, address, number, complement, city, state, cpf_encrypted, date_of_birth, terms_accepted_at, emergency_contact_name, emergency_contact_phone, has_allergy_medication, allergy_medication_details, has_dietary_restriction, dietary_restriction_details, is_staff, monastery_upgrade_ref, created_at, paid_at FROM registrations WHERE cpf_encrypted = ?" + filter.sql
+  ).bind(cpfEncrypted, ...filter.binds);
   return (await stmt.first<Registration>()) ?? null;
 }
 
@@ -113,10 +124,15 @@ export async function insertRegistration(
     gender?: string | null;
     /** Ano da edição. Obrigatório: ver getEventYear em _utils/eventYear.ts. */
     event_year: number;
+    /**
+     * Caminhada da edição (migration 040). Opcional só para não quebrar o fluxo
+     * antigo; ausente grava 'agosto', igual ao default da coluna.
+     */
+    walk?: Walk;
   }
 ): Promise<void> {
   const stmt = DB.prepare(
-    "INSERT INTO registrations (id, email, name, status, payment_provider, payment_ref, sleep_at_monastery, companion_name, phone, cep, address, number, complement, city, state, cpf_encrypted, date_of_birth, terms_accepted_at, emergency_contact_name, emergency_contact_phone, has_allergy_medication, allergy_medication_details, has_dietary_restriction, dietary_restriction_details, gender, event_year, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, datetime('now'))"
+    "INSERT INTO registrations (id, email, name, status, payment_provider, payment_ref, sleep_at_monastery, companion_name, phone, cep, address, number, complement, city, state, cpf_encrypted, date_of_birth, terms_accepted_at, emergency_contact_name, emergency_contact_phone, has_allergy_medication, allergy_medication_details, has_dietary_restriction, dietary_restriction_details, gender, event_year, walk, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, datetime('now'))"
   ).bind(
     input.id,
     input.email.toLowerCase(),
@@ -144,6 +160,7 @@ export async function insertRegistration(
     input.dietary_restriction_details,
     input.gender ?? null,
     input.event_year,
+    input.walk ?? "agosto",
   );
   await stmt.run();
 }
@@ -228,30 +245,46 @@ export async function markAsPaid(DB: D1Database, phone: string, paymentRef: stri
   await stmt.run();
 }
 
+
+/**
+ * Filtro da edição (ano + caminhada) para as contagens de vaga.
+ *
+ * Até a migration 040 as contagens olhavam a tabela inteira: depois de
+ * arquivar 2026 (migration 027) só havia uma edição viva. Com a Quaresma e
+ * agosto no mesmo ano, contar sem filtro somaria as vagas das duas caminhadas.
+ * Sem `edition`, o comportamento antigo continua (quem ainda não sabe a edição).
+ */
+function editionFilter(edition?: Edition): { sql: string; binds: unknown[] } {
+  if (!edition) return { sql: "", binds: [] };
+  return { sql: " AND event_year = ? AND walk = ?", binds: [edition.year, edition.walk] };
+}
+
+async function countWhere(DB: D1Database, where: string, edition?: Edition): Promise<number> {
+  const filter = editionFilter(edition);
+  const row = await DB.prepare(`SELECT COUNT(*) as total FROM registrations WHERE ${where}${filter.sql}`)
+    .bind(...filter.binds)
+    .first<{ total: number }>();
+  return row?.total ?? 0;
+}
+
 export async function expirePending(DB: D1Database): Promise<void> {
   await DB.prepare(
     "UPDATE registrations SET status = 'CANCELED' WHERE status = 'PENDING' AND created_at <= datetime('now', '-1 day')"
   ).run();
 }
 
-export async function countActive(DB: D1Database): Promise<number> {
+export async function countActive(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status IN ('PENDING','PAID')"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status IN ('PENDING','PAID')", edition);
   } catch (error) {
     console.error("Error counting active registrations:", error);
     return 0;
   }
 }
 
-export async function countActiveSleep(DB: D1Database): Promise<number> {
+export async function countActiveSleep(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status IN ('PENDING','PAID') AND sleep_at_monastery = 1"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status IN ('PENDING','PAID') AND sleep_at_monastery = 1", edition);
   } catch (error) {
     console.error("Error counting active sleep registrations:", error);
     return 0;
@@ -261,12 +294,9 @@ export async function countActiveSleep(DB: D1Database): Promise<number> {
 // Conta apenas peregrinos (não-staff) dormindo no mosteiro. É esse número que
 // disputa o pool de camas dos peregrinos (MAX_REGISTRATIONS_SLEEP); o staff que
 // dorme não entra nessa conta.
-export async function countActiveSleepNonStaff(DB: D1Database): Promise<number> {
+export async function countActiveSleepNonStaff(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status IN ('PENDING','PAID') AND sleep_at_monastery = 1 AND is_staff = 0"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status IN ('PENDING','PAID') AND sleep_at_monastery = 1 AND is_staff = 0", edition);
   } catch (error) {
     console.error("Error counting active non-staff sleep registrations:", error);
     return 0;
@@ -276,12 +306,9 @@ export async function countActiveSleepNonStaff(DB: D1Database): Promise<number> 
 // Conta apenas as inscrições PAGAS de peregrinos (não-staff) que dormem no
 // mosteiro. O pool do mosteiro tranca somente quando as PAGAS atingem o teto
 // (pendentes não reservam vaga).
-export async function countPaidSleepNonStaff(DB: D1Database): Promise<number> {
+export async function countPaidSleepNonStaff(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status = 'PAID' AND sleep_at_monastery = 1 AND is_staff = 0"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status = 'PAID' AND sleep_at_monastery = 1 AND is_staff = 0", edition);
   } catch (error) {
     console.error("Error counting paid non-staff sleep registrations:", error);
     return 0;
@@ -291,12 +318,9 @@ export async function countPaidSleepNonStaff(DB: D1Database): Promise<number> {
 // Conta as inscrições PAGAS de peregrinos (não-staff), dormindo no mosteiro ou não.
 // É esse número que tranca o pool geral (MAX_REGISTRATIONS): a vaga só é considerada
 // ocupada quando paga, e ao bater o teto os pendentes são cancelados.
-export async function countPaidNonStaff(DB: D1Database): Promise<number> {
+export async function countPaidNonStaff(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status = 'PAID' AND is_staff = 0"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status = 'PAID' AND is_staff = 0", edition);
   } catch (error) {
     console.error("Error counting paid non-staff registrations:", error);
     return 0;
@@ -308,14 +332,18 @@ export async function countPaidNonStaff(DB: D1Database): Promise<number> {
 // lota); sem ele, pega todos os pendentes de peregrino (quando o pool geral lota).
 export async function listPendingNonStaff(
   DB: D1Database,
-  onlySleep: boolean
-): Promise<Array<{ id: string; payment_ref: string | null }>> {
+  onlySleep: boolean,
+  edition?: Edition
+): Promise<Array<{ id: string; payment_ref: string | null; payment_provider: string | null }>> {
   // invite_code IS NULL: inscrições por convite são vagas extras autorizadas de propósito,
   // então não entram na varredura que cancela pendentes quando um pool lota.
-  const sql = onlySleep
-    ? "SELECT id, payment_ref FROM registrations WHERE status = 'PENDING' AND is_staff = 0 AND sleep_at_monastery = 1 AND invite_code IS NULL"
-    : "SELECT id, payment_ref FROM registrations WHERE status = 'PENDING' AND is_staff = 0 AND invite_code IS NULL";
-  const result = await DB.prepare(sql).all<{ id: string; payment_ref: string | null }>();
+  const base = onlySleep
+    ? "SELECT id, payment_ref, payment_provider FROM registrations WHERE status = 'PENDING' AND is_staff = 0 AND sleep_at_monastery = 1 AND invite_code IS NULL"
+    : "SELECT id, payment_ref, payment_provider FROM registrations WHERE status = 'PENDING' AND is_staff = 0 AND invite_code IS NULL";
+  const filter = editionFilter(edition);
+  const result = await DB.prepare(base + filter.sql)
+    .bind(...filter.binds)
+    .all<{ id: string; payment_ref: string | null; payment_provider: string | null }>();
   return result.results ?? [];
 }
 
@@ -420,12 +448,9 @@ export async function setRegistrationInviteCode(
     .run();
 }
 
-export async function countActiveStaff(DB: D1Database): Promise<number> {
+export async function countActiveStaff(DB: D1Database, edition?: Edition): Promise<number> {
   try {
-    const row = await DB.prepare(
-      "SELECT COUNT(*) as total FROM registrations WHERE status IN ('PENDING','PAID') AND is_staff = 1"
-    ).first<{ total: number }>();
-    return row?.total ?? 0;
+    return await countWhere(DB, "status IN ('PENDING','PAID') AND is_staff = 1", edition);
   } catch (error) {
     console.error("Error counting active staff registrations:", error);
     return 0;

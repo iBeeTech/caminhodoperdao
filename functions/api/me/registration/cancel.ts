@@ -1,11 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 import { conflict, json, notFound, serverError } from "../../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
-import { EventYearEnv, getEventYear } from "../../../_utils/eventYear";
+import { EventWalkEnv, getCurrentEdition } from "../../../_utils/eventYear";
 import { createRefundRequest } from "../../../_utils/refunds";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 
-type Env = UserAuthEnv & EventYearEnv & { REGISTRATION_COST?: string };
+type Env = UserAuthEnv & EventWalkEnv & { REGISTRATION_COST?: string };
 
 /**
  * Cancelamento da própria inscrição, de dentro da conta.
@@ -42,14 +42,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
-    const eventYear = getEventYear(context.env);
+    const edition = getCurrentEdition(context.env);
 
     const registration = await context.env.DB.prepare(
       `SELECT id, status, name, phone, email
          FROM registrations
-        WHERE user_id = ?1 AND event_year = ?2 AND status IN ('PAID','PENDING')`
+        WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3 AND status IN ('PAID','PENDING')`
     )
-      .bind(auth.sub, eventYear)
+      .bind(auth.sub, edition.year, edition.walk)
       .first<{ id: string; status: string; name: string; phone: string | null; email: string | null }>();
 
     if (!registration) return notFound("no_active_registration");
