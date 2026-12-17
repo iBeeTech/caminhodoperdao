@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { theme } from "../../../styles/theme";
 import { clearUserToken, getUserToken } from "../../../utils/auth/userSession";
 import { useUserSession } from "../../../utils/auth/useUserSession";
+import MapaSwitch from "./MapaSwitch";
 
 /**
  * O canto da conta, no cabeçalho.
@@ -27,16 +28,34 @@ const styles: Record<string, React.CSSProperties> = {
     display: "block",
     borderRadius: "50%",
   },
-  avatarButton: {
+  // O botão é a foto + a setinha. A setinha diz que a foto abre um menu: sem
+  // ela, o círculo parecia só um enfeite e ninguém achava "Perfil" e "Sair".
+  accountButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    padding: 0,
+    background: "none",
+    border: "none",
+    cursor: "pointer",
+    color: c.text,
+    fontFamily: "inherit",
+    flexShrink: 0,
+  },
+  chevron: { display: "block", transition: "transform 0.2s ease" },
+  chevronOpen: { transform: "rotate(180deg)" },
+  avatarCircle: {
     width: 40,
     height: 40,
+    flexShrink: 0,
+    overflow: "hidden",
+    boxSizing: "border-box",
     borderRadius: "50%",
     border: `2px solid ${c.goldDark}`,
     background: `linear-gradient(150deg, ${c.goldSoft} 0%, ${c.gold} 100%)`,
     color: "#4a3105",
     fontWeight: 800,
     fontSize: 15,
-    cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -52,6 +71,9 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 12,
     boxShadow: "0 12px 28px rgba(0,0,0,0.16)",
     minWidth: 220,
+    // Mais largo com o interruptor do mapa, mas sem passar da tela do celular
+    // (o menu cresce para a esquerda a partir da foto).
+    width: "min(260px, calc(100vw - 80px))",
     overflow: "hidden",
     zIndex: 1100,
   },
@@ -254,18 +276,26 @@ const AccountMenu: React.FC = () => {
     <div style={styles.wrap} ref={wrapRef}>
       <button
         type="button"
-        style={styles.avatarButton}
+        style={styles.accountButton}
         onClick={() => setIsOpen(open => !open)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Minha conta"
         title={email ?? "Minha conta"}
       >
-        {photoUrl ? (
-          <img src={photoUrl} alt="" style={styles.avatarImage} />
-        ) : (
-          initial
-        )}
+        <span style={styles.avatarCircle}>
+          {photoUrl ? <img src={photoUrl} alt="" style={styles.avatarImage} /> : initial}
+        </span>
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+          focusable="false"
+          style={{ ...styles.chevron, ...(isOpen ? styles.chevronOpen : {}) }}
+        >
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
 
       {isOpen && (
@@ -288,6 +318,13 @@ const AccountMenu: React.FC = () => {
             Perfil
             <span style={styles.itemHint}>Seus dados, sua foto e seus anos</span>
           </a>
+          <MapaSwitch
+            onSessionExpired={() => {
+              clearUserToken();
+              sessionStorage.removeItem(PHOTO_CACHE_KEY);
+              window.location.assign("/entrar");
+            }}
+          />
           <button
             type="button"
             role="menuitem"

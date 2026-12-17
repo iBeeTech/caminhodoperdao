@@ -230,13 +230,16 @@ const Peregrinos: React.FC = () => {
         )}
 
         <div style={s.privacy}>
-          <strong>Sua privacidade.</strong> Só aparece aqui quem escolheu aparecer, no próprio perfil. O mapa
-          mostra apenas quantas pessoas são de cada cidade: nenhum nome, foto ou endereço. Quer entrar no mapa
-          (ou sair dele)?{" "}
+          <strong>Sua privacidade.</strong> Só aparece aqui quem escolheu aparecer. O mapa mostra apenas
+          quantas pessoas são de cada cidade: nenhum nome, foto ou endereço. Quer entrar no mapa (ou sair
+          dele)?{" "}
           {isLoggedIn ? (
-            <Link to="/perfil#mapa">Mude no seu perfil</Link>
+            <>Clique na sua foto, no alto da página, e use o interruptor “Minha cidade no mapa”</>
           ) : (
-            <Link to="/entrar?voltar=/perfil">Entre na sua conta</Link>
+            <>
+              <Link to="/entrar?voltar=/peregrinos">Entre na sua conta</Link> e use o interruptor “Minha
+              cidade no mapa”, no menu da sua foto
+            </>
           )}
           .
         </div>
