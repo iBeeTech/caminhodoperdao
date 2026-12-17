@@ -145,7 +145,7 @@ const Header: React.FC<HeaderProps> = ({ title, showNavigation = true }) => {
         {
           label: t("nav.schedule") as string,
           href: `${anchorBase}#schedule`,
-          hint: "Horários e paradas do dia da caminhada",
+          hint: "Horários do Caminho do Perdão de agosto",
         },
         {
           label: t("nav.about") as string,

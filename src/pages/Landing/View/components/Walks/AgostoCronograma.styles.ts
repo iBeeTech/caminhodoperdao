@@ -1,28 +1,29 @@
 import styled from "styled-components";
-import { SectionContainer } from "../shared";
 
-export const ScheduleSectionWrapper = styled.section`
-  background: #f8fafc;
-  padding: 72px 0;
+export const Details = styled.details`
+  border-top: 1px solid ${({ theme }) => theme.colors.border};
+  padding-top: 12px;
+  /* O menu leva a #schedule; sem isso o cabeçalho fixo cobre o título. */
+  scroll-margin-top: 96px;
 `;
 
-export const Container = styled(SectionContainer)``;
+export const Summary = styled.summary`
+  cursor: pointer;
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.primary};
 
-export const ScheduleCard = styled.div`
-  background: #fff;
-  border-radius: 16px;
-  padding: 28px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
-  max-width: 900px;
-  margin: 0 auto;
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.secondary};
+    outline-offset: 2px;
+  }
+`;
+
+export const Body = styled.div`
   display: grid;
-  gap: 18px;
-`;
-
-export const ScheduleTitle = styled.h2`
-  font-size: 2rem;
-  margin: 0;
-  color: #1f2937;
+  gap: 4px;
+  margin-top: 12px;
+  /* Linhas longas do cronograma quebram dentro do cartão, sem rolagem lateral. */
+  overflow-wrap: anywhere;
 `;
 
 export const ScheduleNote = styled.p`
@@ -64,7 +65,7 @@ export const ScheduleBlock = styled.div`
   }
 `;
 
-export const BlockTitle = styled.h3`
+export const BlockTitle = styled.h4`
   display: flex;
   align-items: center;
   gap: 10px;

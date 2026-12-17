@@ -116,7 +116,9 @@ const LandingController: React.FC = () => {
       setIsEnrollmentClosedModalOpen(true);
       return;
     }
-    window.location.assign("/entrar");
+    // Os botões da home dizem "Criar conta" (17/12/2026): levam direto ao
+    // passo de cadastro, não ao formulário de login.
+    window.location.assign("/entrar?cadastro=1");
   };
 
   const existingDataRef = useRef<RegistrationStatusResponse | null>(null);

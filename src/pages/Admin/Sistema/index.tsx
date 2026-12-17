@@ -219,7 +219,7 @@ const AdminSistema: React.FC = () => {
       <section style={s.card}>
         <h2 style={s.cardTitle}>Inscrições</h2>
         <p style={s.cardHelp}>
-          Quando estão <strong>encerradas</strong>, o botão "Fazer inscrição" da home abre
+          Quando estão <strong>encerradas</strong>, os botões "Criar conta" da home abrem
           um aviso em vez de levar ao login, e ninguém cria conta nem entra no site — só
           os e-mails da lista de exceção aqui embaixo.
         </p>

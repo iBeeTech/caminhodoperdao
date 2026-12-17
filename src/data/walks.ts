@@ -16,6 +16,8 @@
  * sem inventar mês ou programação.
  */
 
+import cartazQuaresma2027 from "../assets/cartaz-quaresma-2027.webp";
+
 export type WalkKey = "quaresma" | "agosto" | "advento";
 
 export interface WalkInfo {
@@ -47,6 +49,8 @@ export interface WalkInfo {
   motto: string | null;
   /** true = texto provisório, a revisar com a organização. */
   draft: boolean;
+  /** Cartaz oficial da próxima edição, quando houver. */
+  poster: { src: string; alt: string } | null;
 }
 
 export const WALKS: WalkInfo[] = [
@@ -78,15 +82,24 @@ export const WALKS: WalkInfo[] = [
     },
     motto: "Caminhar na fé é renovar o nosso encontro com Deus!",
     draft: true,
+    // Cartaz enviado pelo organizador em 17/12/2026 (WebP, 768 px de largura).
+    poster: {
+      src: cartazQuaresma2027,
+      alt:
+        "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: dia 6 de março de 2027, " +
+        "chegada ao Mosteiro de Claraval às 23 horas para credenciamento. Peregrinos caminham ao " +
+        "amanhecer diante de uma cruz com manto roxo e coroa de espinhos, com o mosteiro ao fundo. " +
+        "Lema: Caminhar na fé é renovar o nosso encontro com Deus!",
+    },
   },
   {
     key: "agosto",
     name: "Caminho do Perdão",
     shortName: "Agosto",
     season: "Festa do Perdão de Assis",
-    tagline: "A caminhada de sempre, perto de 2 de agosto, dia do Perdão de Assis.",
+    tagline: "O Caminho de sempre, perto de 2 de agosto, dia do Perdão de Assis.",
     description:
-      "A caminhada que deu origem ao Caminho do Perdão, feita todos os anos desde 2008.",
+      "O Caminho que deu origem a tudo, feito todos os anos desde 2008.",
     next: {
       editionLabel: "20ª",
       year: 2027,
@@ -98,6 +111,7 @@ export const WALKS: WalkInfo[] = [
     },
     motto: null,
     draft: false,
+    poster: null,
   },
   {
     key: "advento",
@@ -110,6 +124,7 @@ export const WALKS: WalkInfo[] = [
     next: null,
     motto: null,
     draft: false,
+    poster: null,
   },
 ];
 
