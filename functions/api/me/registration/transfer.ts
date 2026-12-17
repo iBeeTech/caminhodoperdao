@@ -5,7 +5,7 @@ import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_util
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 import { newCheckinToken } from "../../../_utils/checkin";
 import { generateTransferCode } from "../../../_utils/transferCode";
-import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
+import { blockedRegistration, isPastWalkDay } from "../../../_utils/transferRules";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -28,6 +28,11 @@ type Env = UserAuthEnv & EventWalkEnv;
  *
  * O aceite dos termos é REFEITO por quem recebe: o aceite da pessoa anterior
  * não vale para ela.
+ *
+ * Prazo (decisão de 17/12/2026): a transferência vale até o fim do DIA da
+ * caminhada, mesmo com as inscrições encerradas. Não é inscrição nova: a vaga
+ * já existe e só muda de dono, então nem a chave de inscrições nem a janela de
+ * datas se aplicam. Depois do dia, `transfer_closed`.
  */
 
 const generateCode = generateTransferCode;
@@ -119,6 +124,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const action = typeof body.action === "string" ? body.action : "";
 
   try {
+    // Depois do dia da caminhada não há mais vaga para passar adiante.
+    if (
+      (action === "create" || action === "release") &&
+      isPastWalkDay(eventYear, edition.walk, edition, Date.now())
+    ) {
+      return conflict("transfer_closed");
+    }
+
     if (action === "create") {
       const toName = typeof body.toName === "string" ? body.toName.trim().slice(0, 120) : "";
       if (toName.length < 3) return badRequest("invalid_to_name");
@@ -130,6 +143,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         .bind(auth.sub, eventYear, edition.walk)
         .first<{ id: string; name: string }>();
       if (!registration) return notFound("no_active_registration");
+      const createBlocked = await blockedRegistration(context.env.DB, registration.id);
+      if (createBlocked) return conflict(createBlocked);
 
       const existing = await loadMyTransfer(context.env, auth.sub, edition);
       if (existing) return conflict("transfer_already_open");
@@ -172,6 +187,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (action === "release") {
       const transfer = await loadMyTransfer(context.env, auth.sub, edition);
       if (!transfer) return notFound("no_open_transfer");
+      const releaseBlocked = await blockedRegistration(context.env.DB, transfer.registration_id);
+      if (releaseBlocked) return conflict(releaseBlocked);
       if (transfer.status === "LIBERADA") {
         return json(200, { status: "LIBERADA", code: transfer.transfer_code });
       }
@@ -206,13 +223,6 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     if (action === "accept") {
-      // Receber uma vaga é ganhar uma inscrição nova: com a chave de
-      // inscrições fechada, só passa quem está na lista de exceção. Antes de
-      // o login ficar aberto o ano todo, a porta fechada já impedia isso.
-      // 409 e não 403: a tela trata 403 como sessão vencida.
-      if (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) {
-        return conflict("enrollment_closed");
-      }
       if (body.acceptsTerms !== true) return badRequest("terms_not_accepted");
       const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
       if (!code) return badRequest("missing_code");
@@ -235,6 +245,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
           .first<{ registered_by_user_id: string | null }>();
         if (source?.registered_by_user_id !== auth.sub) return conflict("cannot_accept_own");
       }
+      // O prazo é o da caminhada DA VAGA (um código antigo de outra edição
+      // não vale depois do dia dela). 409 e não 403: a tela trata 403 como
+      // sessão vencida.
+      if (
+        isPastWalkDay(
+          transfer.event_year ?? eventYear,
+          isWalk(transfer.walk) ? transfer.walk : edition.walk,
+          edition,
+          Date.now()
+        )
+      ) {
+        return conflict("transfer_closed");
+      }
+      const acceptBlocked = await blockedRegistration(context.env.DB, transfer.registration_id);
+      if (acceptBlocked) return conflict(acceptBlocked);
 
       const profile = await context.env.DB.prepare(
         `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`

@@ -153,12 +153,13 @@ describe("inscrições encerradas", () => {
     expect(data).toMatchObject({ isOpen: false, isClosed: true, isForced: false, closesAt: null });
   });
 
-  it("receber uma vaga por transferência é barrado com 409", async () => {
+  it("receber uma vaga por transferência NÃO depende da chave (vale até o dia da caminhada)", async () => {
+    // Código inexistente: se passou da chave, a recusa é a do código.
     const res = await transfer(
       ctx(db, { action: "accept", code: "ABC123", acceptsTerms: true }, await tokenFor(maria))
     );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "enrollment_closed" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "transfer_not_found" });
     expect(db.writes).toHaveLength(0);
   });
 

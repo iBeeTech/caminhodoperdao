@@ -3,6 +3,7 @@ import { badRequest, conflict, json, notFound, serverError } from "../../../../_
 import { authorizeUserRequest } from "../../../../_utils/userAuth";
 import { getCurrentEdition } from "../../../../_utils/eventYear";
 import { generateTransferCode } from "../../../../_utils/transferCode";
+import { blockedRegistration, isPastWalkDay } from "../../../../_utils/transferRules";
 import { getDependentRegistration } from "../../../../_utils/dependents";
 import { DependentsEnv } from "../../../../_utils/dependentsView";
 
@@ -45,6 +46,16 @@ export const onRequestPost: PagesFunction<DependentsEnv> = async context => {
         .first<{ id: string; status: string; transfer_code: string | null }>();
 
     const action = typeof body.action === "string" ? body.action : "";
+
+    // Mesmos prazos e travas da transferência do titular: vale até o dia da
+    // caminhada, e quem já passou pelo credenciamento não passa a vaga adiante.
+    if (action === "create" || action === "release") {
+      if (isPastWalkDay(edition.year, edition.walk, edition, Date.now())) {
+        return conflict("transfer_closed");
+      }
+      const blocked = await blockedRegistration(env.DB, registration.id);
+      if (blocked) return conflict(blocked);
+    }
 
     if (action === "create") {
       const toName = typeof body.toName === "string" ? body.toName.trim().slice(0, 120) : "";

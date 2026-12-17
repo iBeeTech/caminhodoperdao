@@ -2,8 +2,10 @@
 import { badRequest, json, serverError } from "../../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { evaluateInvite, normalizeInviteCode } from "../../../_utils/inviteCodes";
+import { EventWalkEnv, getCurrentEdition, isWalk } from "../../../_utils/eventYear";
+import { blockedRegistration, isPastWalkDay } from "../../../_utils/transferRules";
 
-type Env = UserAuthEnv;
+type Env = UserAuthEnv & EventWalkEnv;
 
 /**
  * Descobre que tipo de código a pessoa tem em mãos.
@@ -33,13 +35,33 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     // Transferência primeiro: é o código mais "quente" (alguém está esperando
     // do outro lado) e o que tem prazo social, não só regra de sistema.
     const transfer = await context.env.DB.prepare(
-      `SELECT from_name FROM registration_transfers
+      `SELECT from_name, registration_id, event_year, walk FROM registration_transfers
         WHERE transfer_code = ?1 AND status = 'LIBERADA'`
     )
       .bind(code)
-      .first<{ from_name: string }>();
+      .first<{
+        from_name: string;
+        registration_id: string;
+        event_year: number | null;
+        walk: string | null;
+      }>();
 
     if (transfer) {
+      // Mesmas regras do aceite (transfer.ts), aqui para a pessoa saber já no
+      // código, e não depois de conferir os dados e aceitar os termos.
+      const edition = getCurrentEdition(context.env);
+      if (
+        isPastWalkDay(
+          transfer.event_year ?? edition.year,
+          isWalk(transfer.walk) ? transfer.walk : edition.walk,
+          edition,
+          Date.now()
+        )
+      ) {
+        return json(200, { kind: "unusable", reason: "transfer_closed" });
+      }
+      const blocked = await blockedRegistration(context.env.DB, transfer.registration_id);
+      if (blocked) return json(200, { kind: "unusable", reason: blocked });
       return json(200, { kind: "transfer", fromName: transfer.from_name });
     }
 
