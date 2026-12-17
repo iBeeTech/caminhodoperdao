@@ -113,6 +113,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
       let charge;
       try {
         charge = await provider.createCharge({
+          expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
           name: registration.name || registration.email.split("@")[0],
           email: registration.email,
           amountCents: generalCents,
@@ -128,7 +129,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
           brcode: charge.qrCodeText,
           qr_code_image: charge.qrCodeImageUrl || null,
           qr_code_url: charge.qrCodeImageUrl || null,
-          expires_at: now + 86400 * 1000,
+          expires_at: now + getPaymentDeadlineHours(env) * 3600 * 1000,
           created_at: now,
           updated_at: now,
         });
@@ -194,6 +195,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
     let charge;
     try {
       charge = await provider.createCharge({
+        expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
         name: registration.name || registration.email.split("@")[0],
         email: registration.email,
         amountCents: monasteryCents,
@@ -209,7 +211,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
         brcode: charge.qrCodeText,
         qr_code_image: charge.qrCodeImageUrl || null,
         qr_code_url: charge.qrCodeImageUrl || null,
-        expires_at: now + 86400 * 1000,
+        expires_at: now + getPaymentDeadlineHours(env) * 3600 * 1000,
         created_at: now,
         updated_at: now,
       });
@@ -254,6 +256,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
   let charge;
   try {
     charge = await provider.createCharge({
+      expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
       name: registration.name || registration.email.split("@")[0],
       email: registration.email,
       amountCents: diffCents,
@@ -269,7 +272,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
       brcode: charge.qrCodeText,
       qr_code_image: charge.qrCodeImageUrl || null,
       qr_code_url: charge.qrCodeImageUrl || null,
-      expires_at: now + 86400 * 1000,
+      expires_at: now + getPaymentDeadlineHours(env) * 3600 * 1000,
       created_at: now,
       updated_at: now,
     });

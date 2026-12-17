@@ -28,6 +28,7 @@ export async function handleReissue(env: Env, body: unknown): Promise<Response> 
 
   const provider = getPaymentProvider(env);
   const charge = await provider.createCharge({
+    expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
     email: registration.email,
     name: name || registration.name,
   });

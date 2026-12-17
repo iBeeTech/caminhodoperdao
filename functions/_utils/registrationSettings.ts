@@ -476,7 +476,8 @@ export function validateGeneralSettings(
     ],
     max_registrations_staff: [
       v => {
-        const n = intIn(0, MAX_SPOTS)(v);
+        // 999999 é o "sem limite" que a env usa para a equipe.
+        const n = intIn(0, 999_999)(v);
         return n === null ? null : String(n);
       },
       "invalid_max_registrations_staff",

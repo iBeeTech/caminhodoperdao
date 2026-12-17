@@ -285,6 +285,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
   let correlationId;
   try {
     charge = await provider.createCharge({
+      expiresInSeconds: getPaymentDeadlineHours(env) * 3600,
       name: name?.trim() || email.split('@')[0],
       email,
       amountCents: registrationCostCents,
@@ -305,7 +306,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
       brcode: charge.qrCodeText,
       qr_code_image: charge.qrCodeImageUrl || null,
       qr_code_url: charge.qrCodeImageUrl || null,
-      expires_at: now + 86400 * 1000,
+      expires_at: now + getPaymentDeadlineHours(env) * 3600 * 1000,
       created_at: now,
       updated_at: now,
     });

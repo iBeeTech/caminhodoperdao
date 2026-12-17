@@ -19,9 +19,9 @@ export const WALK_DAYS: Record<string, string> = {
  */
 /**
  * Datas do `/admin/caminhadas` (migration 045), postas aqui pelo middleware a
- * cada requisição. Com o banco legível, ele é a fonte: edição que existe lá
- * sem data volta a "sem data"; edição que não existe lá cai no mapa acima.
- * Banco ilegível (ou 045 não aplicada): só o mapa acima.
+ * cada requisição. Data preenchida lá vale; sem data lá (ou sem a linha, ou
+ * com o banco ilegível), vale o mapa acima — apagar a data no admin não pode
+ * deixar a transferência aberta para sempre.
  */
 let fromAdmin: Record<string, string | null> | null = null;
 
@@ -39,7 +39,7 @@ export function setWalkDays(
 
 export function walkDayEndsAt(year: number, walk: Walk): number | null {
   const key = `${year}-${walk}`;
-  const isoDate = fromAdmin && key in fromAdmin ? fromAdmin[key] : WALK_DAYS[key];
+  const isoDate = fromAdmin?.[key] ?? WALK_DAYS[key];
   if (!isoDate) return null;
   return Date.parse(`${isoDate}T23:59:59.999-03:00`);
 }

@@ -327,17 +327,23 @@ describe("ajustes gerais e prazos", () => {
   it("a pendente é cancelada pelo prazo do PIX configurado", async () => {
     const sqlite = openSqlite();
     sqlite.exec(
-      "CREATE TABLE registrations (id TEXT PRIMARY KEY, status TEXT, created_at TEXT)"
+      "CREATE TABLE registrations (id TEXT PRIMARY KEY, status TEXT, created_at TEXT, payment_ref TEXT)"
     );
+    sqlite.exec("CREATE TABLE payments (correlation_id TEXT, expires_at INTEGER)");
+    const later = Date.now() + 60 * 60 * 1000;
     sqlite.exec(`INSERT INTO registrations VALUES
-      ('a', 'PENDING', datetime('now', '-30 hours')),
-      ('b', 'PENDING', datetime('now', '-50 hours'))`);
+      ('a', 'PENDING', datetime('now', '-30 hours'), 'pa'),
+      ('b', 'PENDING', datetime('now', '-50 hours'), 'pb'),
+      ('c', 'PENDING', datetime('now', '-50 hours'), 'pc')`);
+    // c recebeu um PIX que ainda vale (prazo antigo, mais longo): não cancela.
+    sqlite.exec(`INSERT INTO payments VALUES ('pb', 1), ('pc', ${later})`);
     const DB = d1(sqlite);
     await expirePending(DB, 48);
     const rows = sqlite.prepare("SELECT id, status FROM registrations ORDER BY id").all();
     expect(rows).toEqual([
       { id: "a", status: "PENDING" },
       { id: "b", status: "CANCELED" },
+      { id: "c", status: "PENDING" },
     ]);
   });
 
@@ -350,7 +356,12 @@ describe("ajustes gerais e prazos", () => {
     await saveWalkSettings(DB, valid({ ...quaresmaInput, eventDate: "2027-03-13" }), "admin@x");
     await applyRegistrationSettings(env as never);
     expect(walkDayEndsAt(2027, "quaresma")).toBe(Date.parse("2027-03-13T23:59:59.999-03:00"));
-    // Advento existe no banco sem data: segue sem data.
+    // Advento existe no banco sem data e o código também não tem: sem data.
     expect(walkDayEndsAt(2027, "advento")).toBeNull();
+    // Apagar a data no admin não abre a transferência para sempre: volta à do código.
+    await saveWalkSettings(DB, valid({ ...quaresmaInput, eventDate: null }), "admin@x");
+    clearSettingsCache();
+    await applyRegistrationSettings(env as never);
+    expect(walkDayEndsAt(2027, "quaresma")).toBe(Date.parse("2027-03-06T23:59:59.999-03:00"));
   });
 });
