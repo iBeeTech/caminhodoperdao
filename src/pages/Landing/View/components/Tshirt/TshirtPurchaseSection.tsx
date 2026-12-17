@@ -208,7 +208,7 @@ const TshirtPurchaseSection: React.FC = () => {
             <OrdersList>
               {orders.map(order => (
                 <OrderItem key={order.id}>
-                  <OrderHeader>
+                  <OrderHeader type="button" $collapsible={false}>
                     <OrderHeaderText>
                       <OrderDescription>{describeSizes(order.sizes)}</OrderDescription>
                       <OrderMeta>{formatBRL(order.amountCents)}</OrderMeta>

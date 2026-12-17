@@ -33,7 +33,9 @@ export const onRequestPost: PagesFunction<PhotoUploadEnv> = async (context) => {
   }
 
   const token = String(form.get("t") ?? "");
-  const file = form.get("file");
+  // Os tipos padrão do Workers dizem que get() só devolve string, mas com a
+  // compatibility_date do projeto o runtime entrega File para upload.
+  const file: unknown = form.get("file");
 
   if (!(file instanceof File)) {
     return json(400, { error: "missing_file" });

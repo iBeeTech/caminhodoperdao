@@ -1,5 +1,6 @@
 import { CreatePixRequest, CreatePixResponse, PaymentRecord, WooviChargePayload } from '../../../types/woovi';
 import { createWooviCharge, hashEmailForLogging } from '../../_utils/woovi';
+import { savePayment } from '../../_utils/payments';
 
 // Validação básica de email
 function validateEmail(email: string): boolean {

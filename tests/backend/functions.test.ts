@@ -41,6 +41,7 @@ interface RegRow {
   id: string;
   email: string;
   name: string;
+  gender?: string | null;
   status: "PENDING" | "PAID" | "CANCELED";
   payment_provider: string | null;
   payment_ref: string | null;
@@ -302,7 +303,8 @@ class InMemoryD1 {
     }
 
     if (query.startsWith("UPDATE registrations SET name = ?1")) {
-      const id = args[22];
+      // ?23 = gender, ?24 = id (gender entrou depois; ver updateRegistration).
+      const id = args[23];
       const row = this.registrations.find((r) => r.id === id);
       if (row) {
         row.name = args[0]; row.status = args[1]; row.payment_provider = args[2];
@@ -313,6 +315,7 @@ class InMemoryD1 {
         row.emergency_contact_name = args[16]; row.emergency_contact_phone = args[17];
         row.has_allergy_medication = args[18]; row.allergy_medication_details = args[19];
         row.has_dietary_restriction = args[20]; row.dietary_restriction_details = args[21];
+        row.gender = args[22];
         row.paid_at = null;
       }
       return { success: true };
@@ -463,6 +466,7 @@ function validBody(overrides: Record<string, any> = {}) {
     phone: "11999999999",
     cpf: CPF_A,
     dateOfBirth: "1990-01-01",
+    gender: "FEMININO",
     termsAccepted: true,
     emergencyContactName: "Maria",
     emergencyContactPhone: "11888888888",
@@ -582,6 +586,7 @@ function staffBody(overrides: Record<string, any> = {}) {
     phone: "11977777777",
     cpf: CPF_B,
     dateOfBirth: "1985-05-05",
+    gender: "FEMININO",
     termsAccepted: true,
     emergencyContactName: "Joana",
     emergencyContactPhone: "11866666666",

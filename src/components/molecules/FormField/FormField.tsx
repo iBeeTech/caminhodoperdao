@@ -7,17 +7,23 @@ type SupportedFieldElement = React.ReactElement<
   React.TextareaHTMLAttributes<HTMLTextAreaElement>
 >;
 
+// Um único controle (input/select/textarea) recebe id, aria-* e required.
+// Vários filhos (ex.: grupo de radios + texto de ajuda) são renderizados como
+// vieram — o próprio grupo cuida dos seus ids.
+
 interface FormFieldProps {
   label: string;
   htmlFor?: string;
   error?: string;
   required?: boolean;
-  children: SupportedFieldElement;
+  children: SupportedFieldElement | React.ReactNode;
 }
 
 const FormField: React.FC<FormFieldProps> = ({ label, htmlFor, error, required = false, children }) => {
   const generatedId = useId();
-  const childProps = children.props as Record<string, unknown>;
+  const childProps: Record<string, unknown> = React.isValidElement(children)
+    ? (children.props as Record<string, unknown>)
+    : {};
   const rawId = htmlFor ?? (typeof childProps.id === "string" ? childProps.id : undefined);
   const controlId = rawId ?? generatedId;
   const controlIdString = String(controlId);
@@ -35,7 +41,7 @@ const FormField: React.FC<FormFieldProps> = ({ label, htmlFor, error, required =
               ? true
               : undefined;
 
-        return React.cloneElement(children, {
+        return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
           id: controlIdString,
           "aria-invalid": error ? true : undefined,
           "aria-describedby": describedBy,

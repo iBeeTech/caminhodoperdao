@@ -131,7 +131,6 @@ describe('CA003 - Error Page - Error Handling', () => {
         cy.wrap($link).then($el => {
           const hasText = $el.text().trim().length > 0;
           const hasAriaLabel = $el.attr('aria-label');
-          // @ts-expect-error - Cypress assertion chain
           expect(hasText || hasAriaLabel).to.be.true;
         });
       });
@@ -166,7 +165,6 @@ describe('CA003 - Error Page - Error Handling', () => {
 
     it('should have no horizontal scrollbar', () => {
       cy.window().then(win => {
-        // @ts-expect-error - Cypress assertion chain
         expect(win.innerWidth).to.equal(win.document.documentElement.clientWidth);
       });
     });
@@ -241,3 +239,5 @@ describe('CA003 - Error Page - Error Handling', () => {
     });
   });
 });
+
+export {};

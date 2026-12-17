@@ -192,7 +192,6 @@ describe('CA001 - Landing Page - Happy Path', () => {
         cy.wrap($link).then($el => {
           const hasText = $el.text().trim().length > 0;
           const hasAriaLabel = $el.attr('aria-label');
-          // @ts-expect-error - Cypress assertion chain
           expect(hasText || hasAriaLabel).to.be.true;
         });
       });
@@ -208,7 +207,6 @@ describe('CA001 - Landing Page - Happy Path', () => {
 
     it('should display content without horizontal scrollbar', () => {
       cy.window().then(win => {
-        // @ts-expect-error - Cypress assertion chain
         expect(win.innerWidth).to.equal(win.document.documentElement.clientWidth);
       });
     });
@@ -447,10 +445,11 @@ describe('CA001 - Landing Page - Happy Path', () => {
         const computedStyle = window.getComputedStyle($status[0]);
         
         if (statusText.includes('confirmed') || statusText.includes('confirmado')) {
-          // @ts-expect-error - Cypress assertion chain
           expect(computedStyle.color).to.not.equal('rgb(0, 0, 0)'); // Should have a color
         }
       });
     });
   });
 });
+
+export {};
