@@ -50,7 +50,13 @@
       manifest.json provides metadata used when your web app is installed on a
       user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
     -->
-  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+  <!--
+      use-credentials: sem ele o Chrome busca o manifest SEM cookies. Nos
+      previews (*.pages.dev, atrás do Cloudflare Access) isso devolvia a tela de
+      login do Access no lugar do manifest, e o site deixava de ser instalável.
+      Em produção é a mesma origem e não muda nada.
+    -->
+  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" crossorigin="use-credentials" />
 
   <!-- Structured data e metadados por rota sao gerenciados em src/components/seo/SeoManager.tsx -->
   <!--

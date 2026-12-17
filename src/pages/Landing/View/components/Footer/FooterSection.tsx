@@ -10,6 +10,7 @@ import {
   FooterColumn,
   FooterContent,
   FooterHeading,
+  FooterLink,
   FooterSectionWrapper,
   FooterSocial,
   FooterSocialItem,
@@ -47,6 +48,11 @@ const FooterSection: React.FC<FooterSectionProps> = ({ getNextWhatsappUrl }) => 
           <FooterColumn>
             <FooterHeading>{t("footer.heading")}</FooterHeading>
             <p>{t("footer.description")}</p>
+            <p>
+              <FooterLink href="/instalar" style={{ textDecoration: "underline" }}>
+                {t("footer.installApp")}
+              </FooterLink>
+            </p>
           </FooterColumn>
           <FooterColumn>
             <FooterSubheading>{t("footer.contactHeading")}</FooterSubheading>

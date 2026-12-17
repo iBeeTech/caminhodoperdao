@@ -36,3 +36,4 @@ export { default as PedidoDeFotos } from "./Gallery/Pedido";
 export { default as Loja } from "./Loja";
 export { default as Peregrinos } from "./Peregrinos";
 export { default as AdminLoja } from "./Admin/Loja";
+export { default as Instalar } from "./Instalar";
