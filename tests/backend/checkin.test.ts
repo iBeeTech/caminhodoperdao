@@ -1,8 +1,19 @@
 /// <reference types="@cloudflare/workers-types" />
 import { describe, it, expect, beforeEach } from "vitest";
 
-import { checkInRegistration, undoCheckIn } from "../../functions/_utils/checkin";
-import { onRequestPost as checkinPost } from "../../functions/api/admin/checkin";
+import {
+  checkInByToken,
+  checkInRegistration,
+  ensureCheckinToken,
+  newCheckinToken,
+  offlineCheckinTime,
+  parseCheckinToken,
+  undoCheckIn,
+} from "../../functions/_utils/checkin";
+import {
+  onRequestGet as checkinGet,
+  onRequestPost as checkinPost,
+} from "../../functions/api/admin/checkin";
 import { createJwt } from "../../functions/_utils/adminAuth";
 
 const JWT_SECRET = "segredo-de-teste";
@@ -17,7 +28,18 @@ interface RegRow {
   status: "PENDING" | "PAID" | "CANCELED";
   checked_in_at: string | null;
   checked_in_by: string | null;
+  checkin_token?: string | null;
+  event_year?: number;
+  walk?: string;
+  is_staff?: number;
+  sleep_at_monastery?: number;
+  allergy_medication_details?: string | null;
+  dietary_restriction_details?: string | null;
 }
+
+const TOKEN_PAGA = "0123456789abcdef0123456789abcdef";
+const TOKEN_PENDENTE = "fedcba9876543210fedcba9876543210";
+const TOKEN_AGOSTO = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 // Mock mínimo do D1: só as três queries do fluxo de credenciamento. O que
 // importa aqui é reproduzir o UPDATE condicional e o meta.changes, que é o
@@ -44,20 +66,30 @@ class CheckinD1 {
   }
 
   private runFirst(query: string, args: any[]): any {
-    if (query.includes("FROM registrations WHERE id = ?")) {
+    if (query.includes("WHERE checkin_token = ?1")) {
+      return this.registrations.find((r) => r.checkin_token === args[0]) ?? null;
+    }
+    if (/FROM registrations\s+WHERE id = \?/.test(query)) {
       return this.registrations.find((r) => r.id === args[0]) ?? null;
     }
     return null;
   }
 
   private runExec(query: string, args: any[]) {
-    if (query.includes("SET checked_in_at = datetime('now')")) {
-      const [by, id] = args;
+    if (query.includes("SET checkin_token = ?1 WHERE id = ?2 AND checkin_token IS NULL")) {
+      const [token, id] = args;
+      const row = this.registrations.find((r) => r.id === id && !r.checkin_token);
+      if (!row) return { success: true, meta: { changes: 0 } };
+      row.checkin_token = token;
+      return { success: true, meta: { changes: 1 } };
+    }
+    if (query.includes("SET checked_in_at = COALESCE(?3, datetime('now'))")) {
+      const [by, id, at] = args;
       const row = this.registrations.find(
         (r) => r.id === id && r.status === "PAID" && r.checked_in_at === null
       );
       if (!row) return { success: true, meta: { changes: 0 } };
-      row.checked_in_at = NOW;
+      row.checked_in_at = at ?? NOW;
       row.checked_in_by = by;
       return { success: true, meta: { changes: 1 } };
     }
@@ -82,6 +114,13 @@ function makeDb(): CheckinD1 {
       status: "PAID",
       checked_in_at: null,
       checked_in_by: null,
+      checkin_token: TOKEN_PAGA,
+      event_year: 2027,
+      walk: "quaresma",
+      is_staff: 0,
+      sleep_at_monastery: 0,
+      allergy_medication_details: "Dipirona",
+      dietary_restriction_details: null,
     },
     {
       id: "reg-pendente",
@@ -89,6 +128,29 @@ function makeDb(): CheckinD1 {
       status: "PENDING",
       checked_in_at: null,
       checked_in_by: null,
+      checkin_token: TOKEN_PENDENTE,
+      event_year: 2027,
+      walk: "quaresma",
+    },
+    {
+      id: "reg-agosto",
+      name: "José Prado",
+      status: "PAID",
+      checked_in_at: null,
+      checked_in_by: null,
+      checkin_token: TOKEN_AGOSTO,
+      event_year: 2026,
+      walk: "agosto",
+    },
+    {
+      id: "reg-sem-token",
+      name: "Rita Alves",
+      status: "PAID",
+      checked_in_at: null,
+      checked_in_by: null,
+      checkin_token: null,
+      event_year: 2027,
+      walk: "quaresma",
     },
   ];
   return db;
@@ -98,6 +160,8 @@ function makeEnv(db: CheckinD1) {
   return {
     DB: db as unknown as D1Database,
     ADMIN_JWT_SECRET: JWT_SECRET,
+    EVENT_YEAR: "2027",
+    EVENT_WALK: "quaresma",
   };
 }
 
@@ -241,6 +305,162 @@ describe("POST /api/admin/checkin", () => {
     const res = await checkinPost(postContext(makeEnv(db), token, { id: "reg-paga" }));
 
     expect(res.status).toBe(400);
+    expect(db.registrations[0].checked_in_at).toBeNull();
+  });
+});
+
+const QUARESMA_2027 = { year: 2027, walk: "quaresma" as const };
+
+describe("QR code do credenciamento (util)", () => {
+  let db: CheckinD1;
+
+  beforeEach(() => {
+    db = makeDb();
+  });
+
+  it("gera tokens de 32 hex, diferentes a cada chamada", () => {
+    const a = newCheckinToken();
+    const b = newCheckinToken();
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(a).not.toBe(b);
+  });
+
+  it("lê o token puro ou a URL do QR, e recusa qualquer outra coisa", () => {
+    expect(parseCheckinToken(TOKEN_PAGA)).toBe(TOKEN_PAGA);
+    expect(parseCheckinToken(TOKEN_PAGA.toUpperCase())).toBe(TOKEN_PAGA);
+    expect(
+      parseCheckinToken(`https://caminhodoperdao.com.br/admin/credenciamento/qr?t=${TOKEN_PAGA}`)
+    ).toBe(TOKEN_PAGA);
+    // Um PIX copia-e-cola, um link qualquer, CPF: nada disso é QR de credenciamento.
+    expect(parseCheckinToken("00020126580014br.gov.bcb.pix0136")).toBeNull();
+    expect(parseCheckinToken("https://exemplo.com/?t=123")).toBeNull();
+    expect(parseCheckinToken("123.456.789-09")).toBeNull();
+    expect(parseCheckinToken(undefined)).toBeNull();
+  });
+
+  it("dá token a quem não tem e não troca o de quem já tem", async () => {
+    const novo = await ensureCheckinToken(db as unknown as D1Database, "reg-sem-token");
+    expect(novo).toMatch(/^[0-9a-f]{32}$/);
+    expect(await ensureCheckinToken(db as unknown as D1Database, "reg-sem-token")).toBe(novo);
+    expect(await ensureCheckinToken(db as unknown as D1Database, "reg-paga")).toBe(TOKEN_PAGA);
+  });
+
+  it("baixa pelo QR devolve os alertas que a equipe precisa ver", async () => {
+    const result = await checkInByToken(
+      db as unknown as D1Database,
+      TOKEN_PAGA,
+      ADMIN_A,
+      QUARESMA_2027
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("esperava sucesso");
+    expect(result.card.name).toBe("Maria de Souza");
+    expect(result.card.allergy_medication_details).toBe("Dipirona");
+    expect(result.card.checked_in_by).toBe(ADMIN_A);
+  });
+
+  it("QR de outra caminhada não credencia", async () => {
+    const result = await checkInByToken(
+      db as unknown as D1Database,
+      TOKEN_AGOSTO,
+      ADMIN_A,
+      QUARESMA_2027
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("esperava falha");
+    expect(result.reason).toBe("other_edition");
+    expect(db.registrations[2].checked_in_at).toBeNull();
+  });
+
+  it("QR lido duas vezes: a segunda diz quem já credenciou", async () => {
+    await checkInByToken(db as unknown as D1Database, TOKEN_PAGA, ADMIN_A, QUARESMA_2027);
+    const second = await checkInByToken(
+      db as unknown as D1Database,
+      TOKEN_PAGA,
+      ADMIN_B,
+      QUARESMA_2027
+    );
+    expect(second.ok).toBe(false);
+    if (second.ok) throw new Error("esperava conflito");
+    expect(second.reason).toBe("already_checked_in");
+    expect(second.card?.checked_in_by).toBe(ADMIN_A);
+  });
+
+  it("hora da leitura offline: aceita até 24h atrás, recusa futuro e lixo", () => {
+    const now = Date.parse("2027-03-07T02:30:00Z");
+    expect(offlineCheckinTime(Date.parse("2027-03-07T02:04:10Z"), now)).toBe("2027-03-07 02:04:10");
+    expect(offlineCheckinTime(now + 60 * 60 * 1000, now)).toBeNull();
+    expect(offlineCheckinTime(now - 2 * 24 * 60 * 60 * 1000, now)).toBeNull();
+    expect(offlineCheckinTime("ontem", now)).toBeNull();
+  });
+});
+
+describe("POST /api/admin/checkin com QR", () => {
+  let db: CheckinD1;
+
+  beforeEach(() => {
+    db = makeDb();
+  });
+
+  it("credencia pela URL do QR e devolve o cartão da pessoa", async () => {
+    const token = await makeToken(ADMIN_A);
+    const res = await checkinPost(
+      postContext(makeEnv(db), token, {
+        token: `https://caminhodoperdao.com.br/admin/credenciamento/qr?t=${TOKEN_PAGA}`,
+      })
+    );
+    const body = (await res.json()) as any;
+
+    expect(res.status).toBe(200);
+    expect(body.registration.name).toBe("Maria de Souza");
+    expect(body.registration.checked_in_by).toBe(ADMIN_A);
+  });
+
+  it("leitura feita sem sinal grava a hora em que o QR foi lido", async () => {
+    const token = await makeToken(ADMIN_A);
+    const lidoEm = Date.now() - 10 * 60 * 1000;
+    await checkinPost(postContext(makeEnv(db), token, { token: TOKEN_PAGA, at: lidoEm }));
+
+    expect(db.registrations[0].checked_in_at).toBe(
+      new Date(lidoEm).toISOString().slice(0, 19).replace("T", " ")
+    );
+  });
+
+  it("pendente responde 409 not_paid; QR de agosto, 409 other_edition", async () => {
+    const token = await makeToken(ADMIN_A);
+    const pend = await checkinPost(postContext(makeEnv(db), token, { token: TOKEN_PENDENTE }));
+    expect(pend.status).toBe(409);
+    expect(((await pend.json()) as any).error).toBe("not_paid");
+
+    const ago = await checkinPost(postContext(makeEnv(db), token, { token: TOKEN_AGOSTO }));
+    expect(ago.status).toBe(409);
+    expect(((await ago.json()) as any).error).toBe("other_edition");
+  });
+
+  it("QR desconhecido responde 404 e lixo responde 400", async () => {
+    const token = await makeToken(ADMIN_A);
+    const unknown = await checkinPost(
+      postContext(makeEnv(db), token, { token: "0".repeat(32) })
+    );
+    expect(unknown.status).toBe(404);
+
+    const lixo = await checkinPost(postContext(makeEnv(db), token, { token: "PIX-123" }));
+    expect(lixo.status).toBe(400);
+  });
+
+  it("GET ?t= mostra a pessoa sem dar baixa", async () => {
+    const token = await makeToken(ADMIN_A);
+    const res = await checkinGet({
+      request: new Request(`https://exemplo.test/api/admin/checkin?t=${TOKEN_PAGA}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      env: makeEnv(db),
+    } as any);
+    const body = (await res.json()) as any;
+
+    expect(res.status).toBe(200);
+    expect(body.registration.name).toBe("Maria de Souza");
+    expect(body.sameEdition).toBe(true);
     expect(db.registrations[0].checked_in_at).toBeNull();
   });
 });
