@@ -26,6 +26,7 @@ import type { CapacityEnv } from "../_utils/capacity";
 import { getEventYear, getEventWalk, getCurrentEdition } from "../_utils/eventYear";
 import type { EventWalkEnv } from "../_utils/eventYear";
 import { getRegistrationWindow, RegistrationWindowEnv } from "../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../_utils/enrollmentGate";
 
 interface Env extends CapacityEnv, EventWalkEnv, RegistrationWindowEnv {
   DB: D1Database;
@@ -113,6 +114,13 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
 
   if (!email || !isValidEmail(email)) {
     return badRequest("invalid_email");
+  }
+
+  // Mesma chave de inscrições da inscrição logada (/admin/sistema). Esta rota
+  // pública saiu da tela, mas segue no ar; sem isto, chamá-la direto furava a
+  // chave quando ela está fechada.
+  if (await blockWhenEnrollmentClosed(env.DB, email.trim().toLowerCase())) {
+    return conflict("enrollment_closed");
   }
 
   if (!phone || !isValidPhone(phone)) {

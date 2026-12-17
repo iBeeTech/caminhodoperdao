@@ -17,7 +17,6 @@ import {
   markUsed,
   registerAttempt,
 } from "../../_utils/passwordOtp";
-import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -98,13 +97,8 @@ export const onRequestPost: PagesFunction<UserAuthEnv> = async context => {
     // Queimar o desafio é o que garante o uso único.
     await markUsed(context.env.DB, challengeId, now);
 
-    // Com as inscrições encerradas, a porta de entrada fica fechada (mesma
-    // regra do login, `_utils/enrollmentGate.ts`): a senha é trocada, mas a
-    // sessão não é aberta. Sem isto, "esqueci minha senha" viraria um jeito
-    // de entrar com a porta fechada.
-    if (await blockWhenEnrollmentClosed(context.env.DB, user.email)) {
-      return json(200, { passwordChanged: true, loginBlocked: true });
-    }
+    // Abre a sessão mesmo com as inscrições encerradas: entrar não depende
+    // mais da chave (ver login.ts).
 
     // LIMITAÇÃO CONHECIDA (a mesma do painel): o JWT não tem versão, então
     // sessões abertas com a senha antiga seguem válidas até expirar.
