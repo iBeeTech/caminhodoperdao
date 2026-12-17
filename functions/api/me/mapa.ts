@@ -115,17 +115,26 @@ export const onRequestPut: PagesFunction<UserAuthEnv> = async context => {
       ? agora
       : atual.map_profile_consent_at
     : null;
-  const idPublico = querPerfil ? atual.map_public_id ?? newMapPublicId() : null;
+  const gravar = (idPublico: string | null) =>
+    context.env.DB.prepare(
+      `UPDATE users
+          SET show_on_map = ?1, map_consent_at = ?2,
+              map_show_profile = ?3, map_profile_consent_at = ?4, map_public_id = ?5,
+              updated_at = ?6
+        WHERE id = ?7`
+    )
+      .bind(body.showOnMap ? 1 : 0, mapaConsent, querPerfil ? 1 : 0, perfilConsent, idPublico, agora, auth.sub)
+      .run();
 
-  await context.env.DB.prepare(
-    `UPDATE users
-        SET show_on_map = ?1, map_consent_at = ?2,
-            map_show_profile = ?3, map_profile_consent_at = ?4, map_public_id = ?5,
-            updated_at = ?6
-      WHERE id = ?7`
-  )
-    .bind(body.showOnMap ? 1 : 0, mapaConsent, querPerfil ? 1 : 0, perfilConsent, idPublico, agora, auth.sub)
-    .run();
+  const idAtual = querPerfil ? atual.map_public_id : null;
+  try {
+    await gravar(querPerfil ? idAtual ?? newMapPublicId() : null);
+  } catch (erro) {
+    // Id novo repetido (índice único): sorteia outro uma vez. Com 64 bits
+    // aleatórios isso quase nunca acontece, mas não deve virar erro 500.
+    if (!querPerfil || idAtual || !/UNIQUE/i.test(String(erro))) throw erro;
+    await gravar(newMapPublicId());
+  }
 
   const row = await load(context.env.DB, auth.sub);
   return json(200, view(row as ConsentRow));

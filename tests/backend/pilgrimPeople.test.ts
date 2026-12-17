@@ -200,3 +200,24 @@ describe("GET /api/peregrinos/foto/:id", () => {
     expect((await getFoto(ctx(new Request("https://x"), { id: "0000000000000001" }))).status).toBe(404);
   });
 });
+
+describe("dados simulados do mapa", () => {
+  it("só abrem no preview, nunca nos endereços da produção", async () => {
+    const { isDemoRequested, demoPilgrimMap } = await import("../../src/pages/Peregrinos/demo");
+    expect(isDemoRequested("?demo=1", "feat-mapa-fotos.caminhodoperdao.pages.dev")).toBe(true);
+    expect(isDemoRequested("?demo=1", "localhost")).toBe(true);
+    for (const prod of ["caminhodoperdao.com.br", "www.caminhodoperdao.com", "caminhodoperdao.pages.dev",
+                        "main.caminhodoperdao.pages.dev"]) {
+      expect(isDemoRequested("?demo=1", prod)).toBe(false);
+    }
+    expect(isDemoRequested("", "feat-x.caminhodoperdao.pages.dev")).toBe(false);
+
+    const demo = demoPilgrimMap();
+    const total = demo.points.reduce((soma, p) => soma + p.count, 0);
+    expect(demo.total).toBe(total);
+    for (const p of demo.people) {
+      const ponto = demo.points.find(q => `${q.state}|${q.city}` === p.pointKey);
+      expect(ponto).toBeDefined();
+    }
+  });
+});

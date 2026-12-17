@@ -16,8 +16,8 @@ import PersonCard, { Avatar, initials } from "./PersonCard";
  * - quem aceitou o texto novo (044) aparece com foto, nome curto e medalhas.
  *   Ao tocar na foto, abre o cartão com o nome e as medalhas.
  *
- * O ponto é sempre o centro da cidade, nunca o endereço. Com `?demo=1`, fora
- * dos domínios de produção, a página usa dados simulados (ver demo.ts).
+ * O ponto é sempre o centro da cidade, nunca o endereço. Com `?demo=1`,
+ * no preview do Cloudflare, a página usa dados simulados (ver demo.ts).
  *
  * O Leaflet vem de CDN, sob demanda, só nesta rota (com SRI): a landing não
  * paga pelo peso do mapa, e o projeto não ganha dependência nova. Se o CDN
@@ -363,8 +363,8 @@ const Peregrinos: React.FC = () => {
                       </ul>
                       {pontoAberto.count > pessoasAbertas.length && (
                         <p style={s.more}>
-                          E mais {plural(pontoAberto.count - pessoasAbertas.length, "peregrino", "peregrinos")} que
-                          preferiram aparecer só na contagem.
+                          E mais {plural(pontoAberto.count - pessoasAbertas.length, "peregrino", "peregrinos")} nesta
+                          cidade, sem foto no mapa.
                         </p>
                       )}
                       {pessoaAberta && <PersonCard person={pessoaAberta} onClose={() => setPessoaAberta(null)} />}

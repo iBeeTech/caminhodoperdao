@@ -3,20 +3,24 @@ import { MapPerson, MapPoint, PilgrimMap, PublicBadge, pointKey } from "./api";
 /**
  * Dados SIMULADOS do mapa, para ver como a página fica com gente nela.
  *
- * Só ligam com `?demo=1` e fora dos domínios de produção (no preview do
- * Cloudflare, por exemplo). Ninguém aqui existe: os nomes são inventados e as
+ * Só ligam com `?demo=1` no preview do Cloudflare (ver isDemoRequested).
+ * Ninguém aqui existe: os nomes são inventados e as
  * "fotos" são iniciais desenhadas na hora, sem imagem de pessoa real.
  */
 
-const DOMINIOS_DE_PRODUCAO = [
-  "caminhodoperdao.com.br",
-  "www.caminhodoperdao.com.br",
-  "caminhodoperdao.com",
-  "www.caminhodoperdao.com",
-];
-
+/**
+ * Só no preview de um PR (`<algo>.caminhodoperdao.pages.dev`) ou na máquina de
+ * quem desenvolve. O endereço `caminhodoperdao.pages.dev`, sem nada antes,
+ * também serve a produção, e `main.` é o apelido da produção; os dois ficam de
+ * fora.
+ */
 export function isDemoRequested(search: string, hostname: string): boolean {
-  return new URLSearchParams(search).get("demo") === "1" && !DOMINIOS_DE_PRODUCAO.includes(hostname);
+  if (new URLSearchParams(search).get("demo") !== "1") return false;
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    (/^[a-z0-9-]+\.caminhodoperdao\.pages\.dev$/.test(hostname) && !hostname.startsWith("main."))
+  );
 }
 
 const CIDADES: Array<{ city: string; state: string; lat: number; lng: number; extras: number }> = [
