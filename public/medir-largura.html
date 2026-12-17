@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>medir</title>
+<style>body{font:12px sans-serif;margin:4px} .row{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap} iframe{border:1px solid #c00;height:300px} pre{white-space:pre-wrap;font-size:13px}</style></head>
+<body><pre id="out">medindo...</pre><div class="row" id="frames"></div>
+<script>
+var widths=[320,360,390,412], paths=['/','/entrar','/dashboard'], res={}, total=widths.length*paths.length;
+paths.forEach(function(p){widths.forEach(function(w){
+  var f=document.createElement('iframe'); f.width=w; f.src=p; f.title=p+' '+w;
+  document.getElementById('frames').appendChild(f);
+  f.onload=function(){ setTimeout(function(){
+    try{ var d=f.contentDocument, e=d.documentElement, cw=e.clientWidth, sw=Math.max(e.scrollWidth,d.body.scrollWidth);
+      var bad=[]; d.querySelectorAll('body *').forEach(function(el){var r=el.getBoundingClientRect(); if(r.width>0&&r.right>cw+1) bad.push((el.tagName+'.'+(el.className&&el.className.baseVal===undefined?String(el.className).slice(0,30):'')).trim()+' right='+Math.round(r.right));});
+      var hdr=d.querySelector('header'); var hr=hdr?Math.round(Math.max.apply(null,[].map.call(hdr.querySelectorAll('*'),function(x){return x.getBoundingClientRect().right}))):-1;
+      res[p+' @'+w]=(sw>cw?'ROLA':'OK')+' client='+cw+' scroll='+sw+' headerRight='+hr+(bad.length?' | '+bad.slice(0,4).join(' ; '):'');
+    }catch(x){res[p+' @'+w]='erro '+x;}
+    var keys=Object.keys(res).sort(); document.getElementById('out').textContent=(keys.length<total?'PARCIAL ':'FIM ')+'\n'+keys.map(function(k){return k+' => '+res[k]}).join('\n');
+  },4000);};
+});});
+</script></body></html>
