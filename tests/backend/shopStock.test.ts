@@ -1,50 +1,13 @@
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ShopOrderRow, cancelPendingOrder, markShopOrderPaid } from "../../functions/_utils/shop";
+import { d1, lojaSchema, openSqlite } from "./helpers/sqliteD1";
 
 /**
- * Estoque da Loja sob avisos repetidos e simultâneos (migration 042).
- *
- * Roda contra um SQLite de verdade (node:sqlite), com um adaptador mínimo no
- * formato do D1: `batch` é uma transação, como no D1. Um mock que só registra
- * chamadas não pegaria o problema, que mora justamente na ordem das escritas.
+ * Estoque da Loja sob avisos repetidos e simultâneos (migration 042), contra um
+ * SQLite de verdade: um mock que só registra chamadas não pegaria o problema,
+ * que mora justamente na ordem das escritas.
  */
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
-
-function d1(sqlite: any): D1Database {
-  const stmt = (sql: string, params: unknown[] = []) => ({
-    bind: (...values: unknown[]) => stmt(sql, values),
-    first: async () => sqlite.prepare(sql).get(...params) ?? null,
-    all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
-    run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...params).changes) } }),
-    _exec: () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...params).changes) } }),
-  });
-  return {
-    prepare: (sql: string) => stmt(sql),
-    batch: async (stmts: any[]) => {
-      sqlite.exec("BEGIN");
-      try {
-        const out = stmts.map(s => s._exec());
-        sqlite.exec("COMMIT");
-        return out;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  } as unknown as D1Database;
-}
-
-/** Só a parte da Loja da migration 042 (a do mapa precisa da tabela users). */
-function lojaSchema(): string {
-  const sql = readFileSync(join(__dirname, "../../migrations/042_shop_and_pilgrim_map.sql"), "utf8");
-  return sql.slice(0, sql.indexOf("-- MAPA /peregrinos"));
-}
 
 let sqlite: any;
 let DB: D1Database;
@@ -58,7 +21,7 @@ function pedido(): ShopOrderRow {
 }
 
 beforeEach(() => {
-  sqlite = new DatabaseSync(":memory:");
+  sqlite = openSqlite();
   sqlite.exec(lojaSchema());
   sqlite.exec(`
     INSERT INTO shop_product (id, slug, name, price_cents, is_active) VALUES ('p1', 'p1', 'Caneca', 500, 1);

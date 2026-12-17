@@ -8,6 +8,7 @@ import {
   MAX_PEDIDOS_PENDENTES,
   SHOP_ORDER_COLUMNS,
   ShopOrderRow,
+  cancelOrderByCustomer,
   expireStaleOrders,
   itemsOfOrders,
   normalizeCart,
@@ -102,7 +103,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const preco = await priceCart(DB, carrinho);
   if (!preco.ok) return conflict(preco.error, { variantId: preco.variantId });
 
-  const reserva = await reserveStock(DB, carrinho);
+  let reserva;
+  try {
+    reserva = await reserveStock(DB, carrinho);
+  } catch (erro) {
+    // reserveStock já devolveu o que tinha descontado antes de lançar.
+    console.error("Loja: falha ao reservar estoque:", erro);
+    return serverError("order_persistence_failed");
+  }
   if (!reserva.ok) return conflict("out_of_stock", { variantId: reserva.variantId });
 
   const edicao = getCurrentEdition(context.env);
@@ -172,6 +180,24 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
     await releaseStock(DB, carrinho);
     return serverError("order_persistence_failed");
+  }
+
+  // O limite de pendentes foi conferido antes de reservar, mas duas requisições
+  // simultâneas da mesma conta passam juntas por aquela conferência. Aqui,
+  // com o pedido já gravado, a contagem é a real: quem passou do limite
+  // desfaz o próprio pedido (apaga o PIX e devolve o estoque).
+  const depois = await DB.prepare(
+    `SELECT COUNT(*) AS n FROM shop_order
+      WHERE user_id = ?1 AND status = 'PENDING' AND datetime(created_at) <= datetime(?2)`
+  )
+    .bind(auth.sub, agora)
+    .first<{ n: number }>();
+  if ((depois?.n ?? 0) > MAX_PEDIDOS_PENDENTES) {
+    const criado = await DB.prepare(`SELECT ${SHOP_ORDER_COLUMNS} FROM shop_order WHERE id = ?1`)
+      .bind(pedidoId)
+      .first<ShopOrderRow>();
+    if (criado) await cancelOrderByCustomer(context.env, criado).catch(() => undefined);
+    return conflict("too_many_pending_orders");
   }
 
   const pedido = await DB.prepare(`SELECT ${SHOP_ORDER_COLUMNS} FROM shop_order WHERE id = ?1`)

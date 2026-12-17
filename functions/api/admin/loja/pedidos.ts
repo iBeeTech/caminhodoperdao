@@ -32,14 +32,17 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     await expireStaleOrders(DB);
 
     const filtroStatus = STATUS.includes(status) ? status : null;
-    const filtroBusca = busca ? `%${busca}%` : null;
+    // % e _ são curingas no LIKE: e-mail com "_" casaria pedidos de outras
+    // pessoas. Escapados, a busca é literal.
+    const filtroBusca = busca ? `%${busca.replace(/[\\%_]/g, c => `\\${c}`)}%` : null;
     const filtroAno = Number.isInteger(ano) && ano > 2000 ? ano : null;
     const filtroWalk = isWalk(walk) ? walk : null;
 
     const { results } = await DB.prepare(
       `SELECT ${SHOP_ORDER_COLUMNS} FROM shop_order
         WHERE (?1 IS NULL OR status = ?1)
-          AND (?2 IS NULL OR lower(customer_name) LIKE ?2 OR lower(email) LIKE ?2 OR lower(id) LIKE ?2)
+          AND (?2 IS NULL OR lower(customer_name) LIKE ?2 ESCAPE '\\' OR lower(email) LIKE ?2 ESCAPE '\\'
+               OR lower(id) LIKE ?2 ESCAPE '\\')
           AND (?3 IS NULL OR event_year = ?3)
           AND (?4 IS NULL OR walk = ?4)
         ORDER BY datetime(created_at) DESC
@@ -115,27 +118,36 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   if (!id) return badRequest("invalid_order");
   if (body.action !== "pickup" && body.action !== "undo_pickup") return badRequest("invalid_action");
 
-  const pedido = await context.env.DB.prepare("SELECT status, picked_up_at FROM shop_order WHERE id = ?1")
+  const agora = new Date().toISOString();
+  const DB = context.env.DB;
+
+  // Conferência e gravação no MESMO UPDATE: duas mesas lendo o mesmo código ao
+  // mesmo tempo não marcam a entrega duas vezes (a segunda recebe 409).
+  const resultado =
+    body.action === "pickup"
+      ? await DB.prepare(
+          `UPDATE shop_order SET picked_up_at = ?1, picked_up_by = ?2, updated_at = ?1
+            WHERE id = ?3 AND status = 'PAID' AND picked_up_at IS NULL`
+        )
+          .bind(agora, auth.sub, id)
+          .run()
+      : await DB.prepare(
+          `UPDATE shop_order SET picked_up_at = NULL, picked_up_by = NULL, updated_at = ?1
+            WHERE id = ?2 AND status = 'PAID' AND picked_up_at IS NOT NULL`
+        )
+          .bind(agora, id)
+          .run();
+
+  if (resultado.meta?.changes) {
+    return json(200, { pickedUpAt: body.action === "pickup" ? agora : null });
+  }
+
+  // Não mudou nada: diz por quê.
+  const pedido = await DB.prepare("SELECT status, picked_up_at FROM shop_order WHERE id = ?1")
     .bind(id)
     .first<{ status: string; picked_up_at: string | null }>();
   if (!pedido) return notFound("order_not_found");
   if (pedido.status !== "PAID") return conflict("order_not_paid");
-
-  const agora = new Date().toISOString();
-  if (body.action === "pickup") {
-    if (pedido.picked_up_at) return conflict("already_picked_up", { pickedUpAt: pedido.picked_up_at });
-    await context.env.DB.prepare(
-      "UPDATE shop_order SET picked_up_at = ?1, picked_up_by = ?2, updated_at = ?1 WHERE id = ?3"
-    )
-      .bind(agora, auth.sub, id)
-      .run();
-    return json(200, { pickedUpAt: agora });
-  }
-
-  await context.env.DB.prepare(
-    "UPDATE shop_order SET picked_up_at = NULL, picked_up_by = NULL, updated_at = ?1 WHERE id = ?2"
-  )
-    .bind(agora, id)
-    .run();
+  if (body.action === "pickup") return conflict("already_picked_up", { pickedUpAt: pedido.picked_up_at });
   return json(200, { pickedUpAt: null });
 };

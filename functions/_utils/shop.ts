@@ -206,20 +206,28 @@ export async function reserveStock(
 ): Promise<{ ok: true } | { ok: false; variantId: string }> {
   const reservadas: CartLine[] = [];
 
-  for (const line of cart) {
-    const result = await DB.prepare(
-      `UPDATE shop_variant
-          SET stock_qty = CASE WHEN stock_qty IS NULL THEN NULL ELSE stock_qty - ?1 END
-        WHERE id = ?2 AND (stock_qty IS NULL OR stock_qty >= ?1)`
-    )
-      .bind(line.qty, line.variantId)
-      .run();
+  try {
+    for (const line of cart) {
+      const result = await DB.prepare(
+        `UPDATE shop_variant
+            SET stock_qty = CASE WHEN stock_qty IS NULL THEN NULL ELSE stock_qty - ?1 END
+          WHERE id = ?2 AND (stock_qty IS NULL OR stock_qty >= ?1)`
+      )
+        .bind(line.qty, line.variantId)
+        .run();
 
-    if (!result.meta?.changes) {
-      await releaseStock(DB, reservadas);
-      return { ok: false, variantId: line.variantId };
+      if (!result.meta?.changes) {
+        await releaseStock(DB, reservadas);
+        return { ok: false, variantId: line.variantId };
+      }
+      reservadas.push(line);
     }
-    reservadas.push(line);
+  } catch (erro) {
+    // Falha do banco no meio do laço: sem isto, o que já foi descontado ficaria
+    // preso para sempre, porque ainda não existe pedido para a varredura de
+    // vencidos devolver.
+    await releaseStock(DB, reservadas).catch(e => console.error("Loja: falha ao devolver reserva:", e));
+    throw erro;
   }
 
   return { ok: true };

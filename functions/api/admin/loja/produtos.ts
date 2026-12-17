@@ -2,6 +2,7 @@
 import { AdminAuthEnv, authorizeAdminRequest } from "../../../_utils/adminAuth";
 import { badRequest, conflict, json, notFound, serverError } from "../../../_utils/responses";
 import { ProductRow, VariantRow, imageUrl, reaisParaCentavos, slugify } from "../../../_utils/shop";
+import { VariantInput, planoDasVariacoes, variacoesComPedidoPendente } from "../../../_utils/shopAdmin";
 
 type Env = AdminAuthEnv & { DB: D1Database };
 
@@ -24,12 +25,6 @@ const MAX_ROTULO = 30;
 const MAX_VARIACOES = 30;
 const MAX_ESTOQUE = 100000;
 
-interface VariantInput {
-  id: string | null;
-  label: string;
-  stock: number | null;
-  isActive: boolean;
-}
 
 interface ProductInput {
   name: string;
@@ -76,10 +71,19 @@ function validar(raw: unknown): { ok: true; value: ProductInput } | { ok: false;
       stock = n;
     }
 
+    let stockBase: number | null | undefined;
+    if (v.stockBase === null) stockBase = null;
+    else if (v.stockBase !== undefined) {
+      const n = Number(v.stockBase);
+      if (!Number.isInteger(n)) return { ok: false, error: "invalid_stock" };
+      stockBase = n;
+    }
+
     variants.push({
       id: typeof v.id === "string" && v.id ? v.id : null,
       label,
       stock,
+      stockBase,
       isActive: v.isActive !== false,
     });
   }
@@ -107,48 +111,6 @@ async function slugLivre(DB: D1Database, nome: string, ignorarId?: string): Prom
     if (!existe || existe.id === ignorarId) return candidato;
   }
   return `${base}-${crypto.randomUUID().slice(0, 8)}`;
-}
-
-/** Grava as variações. Retorna a lista de statements para ir num batch só. */
-function statementsDasVariacoes(
-  DB: D1Database,
-  productId: string,
-  variants: VariantInput[],
-  existentes: VariantRow[]
-): D1PreparedStatement[] {
-  const stmts: D1PreparedStatement[] = [];
-  const porId = new Map(existentes.map(v => [v.id, v]));
-  const porRotulo = new Map(existentes.map(v => [v.label.toLowerCase(), v]));
-  const mantidas = new Set<string>();
-
-  variants.forEach((v, ordem) => {
-    // Casa pelo id; sem id, pelo rótulo (reativar "M" não cria um segundo "M",
-    // que bateria no UNIQUE (product_id, label)).
-    const atual = (v.id && porId.get(v.id)) || porRotulo.get(v.label.toLowerCase());
-    if (atual) {
-      mantidas.add(atual.id);
-      stmts.push(
-        DB.prepare(
-          `UPDATE shop_variant SET label = ?1, stock_qty = ?2, sort_order = ?3, is_active = ?4
-            WHERE id = ?5 AND product_id = ?6`
-        ).bind(v.label, v.stock, ordem, v.isActive ? 1 : 0, atual.id, productId)
-      );
-    } else {
-      stmts.push(
-        DB.prepare(
-          `INSERT INTO shop_variant (id, product_id, label, stock_qty, sort_order, is_active)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
-        ).bind(crypto.randomUUID(), productId, v.label, v.stock, ordem, v.isActive ? 1 : 0)
-      );
-    }
-  });
-
-  for (const antiga of existentes) {
-    if (!mantidas.has(antiga.id)) {
-      stmts.push(DB.prepare("UPDATE shop_variant SET is_active = 0 WHERE id = ?1").bind(antiga.id));
-    }
-  }
-  return stmts;
 }
 
 export const onRequestGet: PagesFunction<Env> = async context => {
@@ -224,16 +186,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const validado = validar(body);
   if (!validado.ok) return badRequest(validado.error);
   const p = validado.value;
+  if (p.isActive && p.variants.every(v => !v.isActive)) {
+    return conflict("active_product_needs_variant");
+  }
 
   try {
     const id = crypto.randomUUID();
+    const plano = planoDasVariacoes(DB, id, p.variants.map(v => ({ ...v, id: null })), [], new Set());
+    if (!plano.ok) return conflict(plano.error);
     const slug = await slugLivre(DB, p.name);
     await DB.batch([
       DB.prepare(
         `INSERT INTO shop_product (id, slug, name, description, price_cents, is_active, sort_order)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
       ).bind(id, slug, p.name, p.description || null, p.priceCents, p.isActive ? 1 : 0, p.sortOrder),
-      ...statementsDasVariacoes(DB, id, p.variants, []),
+      ...plano.stmts,
     ]);
     return json(200, { id, slug });
   } catch (erro) {
@@ -276,6 +243,15 @@ export const onRequestPut: PagesFunction<Env> = async context => {
       .bind(id)
       .all<VariantRow>();
 
+    const plano = planoDasVariacoes(
+      DB,
+      id,
+      p.variants,
+      existentes ?? [],
+      await variacoesComPedidoPendente(DB, id)
+    );
+    if (!plano.ok) return conflict(plano.error);
+
     // O endereço só muda junto com o nome; editar preço não quebra link salvo.
     const slug = atual.name === p.name ? atual.slug : await slugLivre(DB, p.name, id);
 
@@ -286,7 +262,7 @@ export const onRequestPut: PagesFunction<Env> = async context => {
                 sort_order = ?6, updated_at = datetime('now')
           WHERE id = ?7`
       ).bind(slug, p.name, p.description || null, p.priceCents, p.isActive ? 1 : 0, p.sortOrder, id),
-      ...statementsDasVariacoes(DB, id, p.variants, existentes ?? []),
+      ...plano.stmts,
     ]);
     return json(200, { id, slug });
   } catch (erro) {

@@ -178,7 +178,7 @@ function variantName(product: ShopProduct, variantId: string): string {
 }
 
 /** Um produto da vitrine, com escolha de variação e quantidade. */
-const ProductCard: React.FC<{ product: ShopProduct; onAdd: (line: CartLine) => void }> = ({
+const ProductCard: React.FC<{ product: ShopProduct; onAdd: (line: CartLine, max: number) => void }> = ({
   product,
   onAdd,
 }) => {
@@ -187,7 +187,9 @@ const ProductCard: React.FC<{ product: ShopProduct; onAdd: (line: CartLine) => v
   const [qty, setQty] = React.useState(1);
   const chosen = product.variants.find(v => v.id === variantId);
   const hasChoice = product.variants.length > 1 || Boolean(product.variants[0]?.label);
-  const max = chosen?.available ?? 20;
+  // O servidor recusa mais de 20 por linha, e mais do que o saldo: a tela
+  // segue os dois limites para não montar carrinho que volta recusado.
+  const max = Math.min(20, chosen?.available ?? 20);
 
   return (
     <article style={s.card}>
@@ -227,7 +229,7 @@ const ProductCard: React.FC<{ product: ShopProduct; onAdd: (line: CartLine) => v
                 style={s.qty}
                 type="number"
                 min={1}
-                max={Math.min(20, max)}
+                max={max}
                 value={qty}
                 onChange={e => setQty(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
                 aria-label={`Quantidade de ${product.name}`}
@@ -242,7 +244,7 @@ const ProductCard: React.FC<{ product: ShopProduct; onAdd: (line: CartLine) => v
               type="button"
               style={s.button}
               disabled={!chosen}
-              onClick={() => chosen && onAdd({ variantId: chosen.id, qty: Math.min(qty, max) })}
+              onClick={() => chosen && onAdd({ variantId: chosen.id, qty: Math.min(qty, max) }, max)}
             >
               Adicionar ao carrinho
             </button>
@@ -374,13 +376,13 @@ const Loja: React.FC = () => {
 
   const total = priced.reduce((sum, l) => sum + l.subtotal, 0);
 
-  const addToCart = (line: CartLine) => {
+  const addToCart = (line: CartLine, max: number) => {
     setError(null);
     setCart(current => {
       const existing = current.find(l => l.variantId === line.variantId);
       if (existing) {
         return current.map(l =>
-          l.variantId === line.variantId ? { ...l, qty: Math.min(20, l.qty + line.qty) } : l
+          l.variantId === line.variantId ? { ...l, qty: Math.min(max, l.qty + line.qty) } : l
         );
       }
       return [...current, line];

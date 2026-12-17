@@ -55,7 +55,8 @@ interface Draft {
   price: string;
   isActive: boolean;
   sortOrder: number;
-  variants: Array<{ id: string | null; label: string; stock: string; isActive: boolean }>;
+  /** `stockBase`: o saldo que a tela mostrou ao abrir (ver PUT do produto). */
+  variants: Array<{ id: string | null; label: string; stock: string; stockBase?: number | null; isActive: boolean }>;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -165,6 +166,12 @@ const ERROS: Record<string, string> = {
   image_too_large: "Foto grande demais.",
   order_not_paid: "Só pedido pago pode ser retirado.",
   already_picked_up: "Este pedido já foi retirado.",
+  variant_label_in_use:
+    "Já existe uma variação com esse nome neste produto (talvez fora de venda). Reative-a em vez de criar outra.",
+  stock_mode_change_with_pending:
+    "Há pedidos aguardando PIX desta variação. Espere pagarem ou vencerem antes de trocar entre pré-venda e estoque.",
+  variant_not_found: "Uma variação não existe mais. Recarregue a página.",
+  product_not_found: "Produto não encontrado. Recarregue a página.",
 };
 
 function reais(cents: number): string {
@@ -228,6 +235,7 @@ function draftFrom(p: AdminProduct): Draft {
       id: v.id,
       label: v.label,
       stock: v.stock === null ? "" : String(v.stock),
+      stockBase: v.stock,
       isActive: v.isActive,
     })),
   };
@@ -258,7 +266,14 @@ const ProductEditor: React.FC<{ initial: Draft; onSaved: () => void; onCancel: (
         sortOrder: draft.sortOrder,
         variants: draft.variants
           .filter(v => v.id || v.label.trim() || draft.variants.length === 1)
-          .map(v => ({ id: v.id, label: v.label, stock: v.stock.trim() === "" ? null : Number(v.stock), isActive: v.isActive })),
+          .map(v => ({
+            id: v.id,
+            label: v.label,
+            stock: v.stock.trim() === "" ? null : Number(v.stock),
+            // Só nas que já existem: o servidor aplica a diferença sobre o saldo atual.
+            ...(v.id ? { stockBase: v.stockBase ?? null } : {}),
+            isActive: v.isActive,
+          })),
       };
       await api("/api/admin/loja/produtos", { method: draft.id ? "PUT" : "POST", body: JSON.stringify(body) });
       onSaved();
@@ -306,7 +321,8 @@ const ProductEditor: React.FC<{ initial: Draft; onSaved: () => void; onCancel: (
 
       <p style={{ ...s.meta, margin: "12px 0 6px" }}>
         Variações (tamanho, cor). Produto sem variação: deixe uma linha com o nome vazio. Estoque vazio = pré-venda,
-        sem limite.
+        sem limite. O estoque é o saldo disponível; se mudar o número, o sistema aplica a diferença sobre o saldo
+        atual, sem desfazer pedidos feitos enquanto esta tela estava aberta.
       </p>
       {draft.variants.map((v, i) => (
         <div key={v.id ?? `novo-${i}`} style={{ ...s.row, marginBottom: 6 }}>
