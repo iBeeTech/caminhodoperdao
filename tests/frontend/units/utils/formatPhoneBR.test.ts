@@ -21,12 +21,13 @@ describe("formatPhoneBR", () => {
     expect(formatPhoneBR("11999999999")).toBe("(11) 99999-9999");
   });
 
+  // Fixo (8 dígitos após o DDD) parte em 4+4; o formatador antigo forçava 5+4.
   it("deve formatar 10 dígitos corretamente (sem 9)", () => {
-    expect(formatPhoneBR("1133334444")).toBe("(11) 33334-444");
+    expect(formatPhoneBR("1133334444")).toBe("(11) 3333-4444");
   });
 
   it("deve remover caracteres não numéricos", () => {
-    expect(formatPhoneBR("(11) 9999-9999")).toBe("(11) 99999-999");
+    expect(formatPhoneBR("(11) 9999-9999")).toBe("(11) 9999-9999");
   });
 
   it("deve limitar a 11 dígitos", () => {

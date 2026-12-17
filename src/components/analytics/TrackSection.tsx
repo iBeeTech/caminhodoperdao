@@ -8,7 +8,7 @@ interface TrackSectionProps extends React.HTMLAttributes<HTMLElement> {
   sectionName: string;
   position?: string;
   threshold?: number;
-  as?: keyof JSX.IntrinsicElements;
+  as?: keyof React.JSX.IntrinsicElements;
   eventType?: "section" | "form_section";
   additionalProps?: Partial<AmplitudeEventProperties>;
 }
@@ -26,7 +26,7 @@ const TrackSection: React.FC<TrackSectionProps> = ({
   ...rest
 }) => {
   const ref = useSectionView({ pageName, sectionId, sectionName, position, threshold, eventType, additionalProps });
-  const Component = as as keyof JSX.IntrinsicElements;
+  const Component = as as React.ElementType;
 
   return (
     <Component ref={ref as React.Ref<any>} {...rest}>

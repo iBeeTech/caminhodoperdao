@@ -78,12 +78,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     await purgeExpiredChallenges(context.env.DB, now);
 
     const user = await getUserByEmail(context.env.DB, email);
-    if (!user) {
-      // Id descartável, com a mesma cara de um real: quem tentar usá-lo recebe
-      // exatamente o erro de código inválido.
-      return json(200, { challengeId: generateChallengeId() });
-    }
 
+    // O MESMO trabalho exista a conta ou não (code review de 17/12/2026): HMAC
+    // e gravação do desafio nos dois casos. Antes, e-mail desconhecido saía
+    // mais cedo, e o tempo de resposta denunciava quem tem cadastro. O desafio
+    // de e-mail sem conta nunca serve: reset-password não acha a conta e
+    // responde "código inválido".
     const challengeId = generateChallengeId();
     const code = generateOtpCode();
     await createChallenge(context.env.DB, {
@@ -94,6 +94,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       now,
       scope: "peregrino",
     });
+
+    if (!user) return json(200, { challengeId });
 
     context.waitUntil(sendResetEmail(context.env, email, code));
     return json(200, { challengeId });

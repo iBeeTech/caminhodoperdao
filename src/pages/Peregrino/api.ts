@@ -240,6 +240,11 @@ export interface MyRegistration {
     paidAt: string | null;
     /** Cobrança em aberto da inscrição pendente (null se venceu ou não há). */
     payment: RegistrationPayment | null;
+    /**
+     * Token do QR code de credenciamento (migration 041). Só vem com a
+     * inscrição PAGA; null nos outros casos.
+     */
+    checkinToken: string | null;
   } | null;
 }
 
@@ -431,6 +436,9 @@ export function messageForError(error: unknown): string {
     registration_not_pending: "Esta inscrição não está aguardando pagamento.",
     no_registration: "Você não tem inscrição nesta caminhada.",
     invalid_current_password: "A senha atual não confere.",
+    too_many_attempts: "Muitas tentativas erradas. Espere 15 minutos e tente de novo.",
+    payment_already_made:
+      "O pagamento desta inscrição acabou de ser confirmado, então ela não foi cancelada. Atualize a página.",
     password_too_short: "A senha nova precisa ter pelo menos 8 caracteres.",
     already_registered: "Você já tem inscrição nesta edição.",
     cpf_already_registered: "Já existe inscrição com este CPF nesta edição.",

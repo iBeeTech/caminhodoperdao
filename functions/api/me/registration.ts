@@ -26,6 +26,7 @@ import {
   registrationPriceCents,
 } from "../../_utils/checkout";
 import { chargeRegistration, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
+import { ensureCheckinToken } from "../../_utils/checkin";
 
 interface CpfEnv {
   CPF_ENCRYPTION_KEY?: string;
@@ -126,6 +127,13 @@ export const onRequestGet: PagesFunction<Env> = async context => {
           )
         : null;
 
+    // QR do credenciamento (migration 041): só para inscrição PAGA. Pendente não
+    // passa na portaria, e mostrar um código que "não vale" só gera fila.
+    const checkinToken =
+      registration?.status === "PAID"
+        ? await ensureCheckinToken(context.env.DB, registration.id)
+        : null;
+
     const profile = await context.env.DB.prepare(
       `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`
     )
@@ -198,6 +206,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             createdAt: registration.created_at,
             paidAt: registration.paid_at,
             payment: chargeView(pendingCharge),
+            checkinToken,
           }
         : null,
     });

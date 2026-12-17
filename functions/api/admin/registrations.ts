@@ -1,7 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 import { AdminAuthEnv, authorizeAdminRequest } from "../../_utils/adminAuth";
+import { ensureEditionCheckinTokens } from "../../_utils/checkin";
+import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
 
-type Env = AdminAuthEnv & { DB: D1Database };
+type Env = AdminAuthEnv & EventWalkEnv & { DB: D1Database };
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -29,6 +31,8 @@ interface Row {
   walk: string | null;
   /** 1 = veio de registrations_old (edição arquivada, somente leitura). */
   archived: number;
+  /** Token do QR (migration 041). Só vem com `?current=1`; null no arquivo. */
+  checkin_token?: string | null;
 }
 
 // As colunas pedidas às duas tabelas. registrations_old nasceu de um
@@ -64,8 +68,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const auth = await authorizeAdminRequest(context.request, context.env);
   if (auth instanceof Response) return auth;
 
-  const includeArchived =
-    new URL(context.request.url).searchParams.get("include_archived") === "1";
+  const params = new URL(context.request.url).searchParams;
+  const includeArchived = params.get("include_archived") === "1";
+
+  // `?current=1`: só a caminhada em andamento, com o token do QR. É o que o
+  // credenciamento usa — e o leitor guarda esta lista no celular para seguir
+  // funcionando se o sinal cair no mosteiro. Sem o filtro, uma inscrição de
+  // agosto apareceria na portaria da Quaresma.
+  if (params.get("current") === "1") {
+    const edition = getCurrentEdition(context.env);
+    await ensureEditionCheckinTokens(context.env.DB, edition);
+    const current = await context.env.DB.prepare(
+      `SELECT ${COLUMNS}, walk, 0 AS archived, checkin_token FROM registrations
+        WHERE event_year = ?1 AND walk = ?2
+        ORDER BY name COLLATE NOCASE`
+    )
+      .bind(edition.year, edition.walk)
+      .all<Row>();
+    return new Response(
+      JSON.stringify({ edition, registrations: current.results ?? [] }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS },
+      }
+    );
+  }
 
   // registrations_old só existe onde a migration 027 rodou. O deploy não aplica
   // migrations sozinho, então o banco de teste pode não ter a tabela — sem esta

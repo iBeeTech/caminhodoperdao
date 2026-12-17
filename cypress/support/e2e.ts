@@ -20,12 +20,5 @@ Cypress.Commands.add('fillForm', (formData: Record<string, string>) => {
   });
 });
 
-// Declare custom commands type
-declare global {
-  namespace Cypress {
-    interface Chainable {
-      login(email: string, password: string): Chainable<void>;
-      fillForm(formData: Record<string, string>): Chainable<void>;
-    }
-  }
-}
+// Os tipos destes comandos ficam em cypress/support/commands.d.ts.
+export {};

@@ -59,24 +59,26 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
     if (existing && !existing.email_confirmed_at) {
       /**
-       * Cadastro começado e nunca confirmado: manda um código NOVO e fica com a
-       * senha de AGORA (corrigido em 17/12/2026).
+       * Cadastro começado e nunca confirmado: manda um código NOVO (corrigido
+       * em 17/12/2026). Antes, refazer o cadastro caía no "você já tem conta"
+       * — e quem perdia o código (30 min) ficava preso numa conta que nunca
+       * abria.
        *
-       * Antes, refazer o cadastro caía no "você já tem conta" — e quem perdeu
-       * o código (30 min) ficava preso numa conta que nunca abria. Trocar a
-       * senha aqui é seguro: a conta só passa a valer quando alguém confirma o
-       * código, e o código vai para a caixa do dono do e-mail. Isso também
-       * desarma quem cadastra o e-mail de outra pessoa com uma senha própria: a
-       * senha que vale é a de quem confirmar.
+       * ⚠️ A SENHA NÃO É TROCADA aqui (code review de 17/12/2026). Se fosse,
+       * qualquer um que soubesse o e-mail de alguém poderia, nos 30 minutos
+       * do cadastro, trocar a senha pela sua e esperar a vítima confirmar o
+       * código. A confirmação agora exige a senha que está gravada
+       * (`confirm-email.ts`); quem não lembra dela usa "Esqueci minha senha",
+       * que também confirma o e-mail.
        */
       const code = generateOtpCode();
       await context.env.DB.prepare(
         `UPDATE users
-            SET password_hash = ?2, confirm_code_hash = ?3, confirm_expires_at = ?4,
-                confirm_attempts = 0, updated_at = ?5
+            SET confirm_code_hash = ?2, confirm_expires_at = ?3,
+                confirm_attempts = 0, updated_at = ?4
           WHERE id = ?1 AND email_confirmed_at IS NULL`
       )
-        .bind(existing.id, await hashPassword(password), await hmacHex(code, secret), now + CONFIRM_TTL_MS, now)
+        .bind(existing.id, await hmacHex(code, secret), now + CONFIRM_TTL_MS, now)
         .run();
       context.waitUntil(sendConfirmationEmail(context.env, email, code));
       return json(201, { created: true });
