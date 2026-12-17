@@ -113,7 +113,7 @@
             },
             "paymentReceipt": {
                 "title": "Confirmação em Meu Caminho",
-                "desc": "Quando o PIX cai, a inscrição aparece como confirmada em Meu Caminho, com o número. O comprovante do PIX fica no app do seu banco."
+                "desc": "Quando o PIX cai, a inscrição aparece como confirmada em Meu Caminho, e o número dela fica em \"Ver meu QR Code\". O comprovante do PIX fica no app do seu banco."
             },
             "checkinQr": {
                 "title": "QR code para o credenciamento",
@@ -129,7 +129,7 @@
             },
             "registrationCancel": {
                 "title": "Cancelar inscrição?",
-                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\". Para quem você inscreveu, toque em \"Cancelar inscrição\" no nome da pessoa. Se já estava paga, o pedido de devolução vai para a organização, com a chave PIX do seu cadastro."
+                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\". Para quem você inscreveu, toque em \"Cancelar inscrição\" no nome da pessoa. Se já estava paga, o pedido de devolução vai para a organização, com a chave PIX do seu Perfil (sem ela, a devolução é combinada pelo WhatsApp)."
             }
         },
         "whatsapp": "Conversar por WhatsApp",

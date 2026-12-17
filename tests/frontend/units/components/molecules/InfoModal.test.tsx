@@ -24,6 +24,12 @@ function renderModal() {
   );
 }
 
+const originalFetch = (global as any).fetch;
+
+afterEach(() => {
+  (global as any).fetch = originalFetch;
+});
+
 beforeEach(() => {
   (global as any).fetch = jest.fn().mockResolvedValue({
     ok: true,
@@ -56,5 +62,5 @@ it("não promete e-mail de comprovante e aponta o QR do credenciamento", async (
   await screen.findByText("Pague o PIX em até 48h");
   expect(screen.queryByText(/comprovante chega no e-mail/)).not.toBeInTheDocument();
   expect(screen.getByText("QR code para o credenciamento")).toBeInTheDocument();
-  expect(screen.getByText(/"Ver meu QR Code"/)).toBeInTheDocument();
+  expect(screen.getByText(/toque na sua foto.*"Ver meu QR Code"/)).toBeInTheDocument();
 });
