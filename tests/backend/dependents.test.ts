@@ -33,7 +33,12 @@ CREATE TABLE registrations (
   checkin_token TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), paid_at TEXT,
   event_year INTEGER NOT NULL DEFAULT 2026, walk TEXT NOT NULL DEFAULT 'agosto',
   user_id TEXT, registration_number TEXT, invite_code TEXT,
-  late_payment_ref TEXT, late_payment_at TEXT, late_payment_resolved_at TEXT
+  late_payment_ref TEXT, late_payment_at TEXT, late_payment_resolved_at TEXT,
+  group_invited_at TEXT, monastery_info_sent_at TEXT, monastery_upgrade_ref TEXT
+);
+CREATE TABLE registration_transfers (
+  id TEXT PRIMARY KEY, registration_id TEXT NOT NULL, status TEXT NOT NULL,
+  transfer_code TEXT
 );
 CREATE UNIQUE INDEX idx_registrations_cpf_encrypted
   ON registrations (cpf_encrypted, event_year, walk) WHERE cpf_encrypted IS NOT NULL;
@@ -232,9 +237,13 @@ describe("reserveDependentRegistration", () => {
 
   it("reativa a cancelada do mesmo CPF: sai da conta antiga, perde PIX e QR velhos", async () => {
     sqlite.exec(`INSERT INTO registrations (id, email, status, cpf_encrypted, event_year, walk, user_id,
-                   payment_provider, payment_ref, checkin_token, registration_number)
+                   payment_provider, payment_ref, checkin_token, registration_number, created_at,
+                   is_staff, group_invited_at, monastery_info_sent_at)
                  VALUES ('old', 'ana@x.com', 'CANCELED', 'enc-ana', 2027, 'quaresma', 'ana-account',
-                   'woovi', 'pix-velho', 'tok', '007-2027-Q')`);
+                   'woovi', 'pix-velho', 'tok', '007-2027-Q', '2020-01-01 00:00:00',
+                   1, '2027-01-02', '2027-01-03')`);
+    sqlite.exec(`INSERT INTO registration_transfers (id, registration_id, status, transfer_code)
+                 VALUES ('t1', 'old', 'LIBERADA', 'ABCD2345')`);
     const result = await reserve();
     expect(result).toMatchObject({ ok: true, registrationId: "old", reactivated: true });
     expect(row("old")).toMatchObject({
@@ -246,7 +255,15 @@ describe("reserveDependentRegistration", () => {
       checkin_token: null,
       email: "maria@email.com",
       registration_number: "007-2027-Q",
+      is_staff: 0,
+      group_invited_at: null,
+      monastery_info_sent_at: null,
     });
+    // created_at recomeça: senão expirePending cancelaria a vaga se o PIX falhar.
+    expect(String((row("old") as { created_at: string }).created_at) > "2020-01-02").toBe(true);
+    expect(
+      sqlite.prepare("SELECT status, transfer_code FROM registration_transfers WHERE id = 't1'").get()
+    ).toEqual({ status: "CANCELADA", transfer_code: null });
   });
 
   it("não reativa cancelada com pagamento em conferência manual", async () => {

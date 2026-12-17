@@ -32,7 +32,7 @@ export async function handleReissue(env: Env, body: unknown): Promise<Response> 
   });
 
   try {
-    await updatePaymentRef(env.DB, phone, "woovi", charge.payment_ref);
+    await updatePaymentRef(env.DB, registration.id, "woovi", charge.payment_ref);
   } catch (error) {
     return serverError();
   }

@@ -258,7 +258,11 @@ export async function createStaffRegistration(
            emergency_contact_phone = ?15, has_allergy_medication = ?16,
            allergy_medication_details = ?17, has_dietary_restriction = ?18,
            dietary_restriction_details = ?19, gender = ?20, is_staff = 1,
-           registration_number = ?21, paid_at = ?22
+           registration_number = ?21, paid_at = ?22,
+           -- Linha que era de um dependente (migration 046): vira cortesia de
+           -- staff e sai da conta de quem a tinha inscrito, que senão poderia
+           -- cancelá-la (com pedido de estorno) ou transferi-la.
+           registered_by_user_id = NULL, dependent_id = NULL
          WHERE id = ?23`
       )
         .bind(

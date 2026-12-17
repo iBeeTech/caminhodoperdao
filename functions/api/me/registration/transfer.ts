@@ -216,7 +216,17 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         .bind(code)
         .first<TransferRow>();
       if (!transfer) return notFound("transfer_not_found");
-      if (transfer.from_user_id === auth.sub) return conflict("cannot_accept_own");
+      if (transfer.from_user_id === auth.sub) {
+        // A vaga de um dependente (migration 046) sai com from_user_id = a
+        // conta que o inscreveu. Essa conta pode assumir a vaga (a avó não
+        // pode ir, o neto vai no lugar); só a PRÓPRIA inscrição é barrada.
+        const source = await context.env.DB.prepare(
+          "SELECT registered_by_user_id FROM registrations WHERE id = ?1"
+        )
+          .bind(transfer.registration_id)
+          .first<{ registered_by_user_id: string | null }>();
+        if (source?.registered_by_user_id !== auth.sub) return conflict("cannot_accept_own");
+      }
 
       const profile = await context.env.DB.prepare(
         `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`

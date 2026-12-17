@@ -228,15 +228,20 @@ export async function updateRegistration(
   await stmt.run();
 }
 
+/**
+ * Troca a cobrança de UMA inscrição, pelo id. Antes era pelo telefone, o que
+ * reescrevia todas as linhas com o mesmo número — e desde os dependentes
+ * (migration 046) o telefone do titular se repete nas inscrições que ele fez.
+ */
 export async function updatePaymentRef(
   DB: D1Database,
-  phone: string,
+  registrationId: string,
   provider: string,
   paymentRef: string
 ): Promise<void> {
   const stmt = DB.prepare(
-    "UPDATE registrations SET payment_ref = ?, payment_provider = ? WHERE phone = ?"
-  ).bind(paymentRef, provider, phone.replace(/\D/g, ""));
+    "UPDATE registrations SET payment_ref = ?, payment_provider = ? WHERE id = ? AND status = 'PENDING'"
+  ).bind(paymentRef, provider, registrationId);
   await stmt.run();
 }
 

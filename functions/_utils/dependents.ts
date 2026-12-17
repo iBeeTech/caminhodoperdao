@@ -541,13 +541,21 @@ export async function reserveDependentRegistration(
      * A referência de pagamento antiga é apagada: o PIX velho não pode
      * confirmar a inscrição nova. O token do QR também: quem tinha a linha
      * antes pode ter um print do código.
+     *
+     * `created_at` volta a "agora": se a cobrança falhar logo em seguida, a
+     * data antiga faria `expirePending` cancelar a vaga recém-reservada na
+     * próxima varredura. `is_staff`, os carimbos de aviso e a referência de
+     * troca para pernoite são da pessoa anterior e também recomeçam.
      */
     const result = await DB.prepare(
       `UPDATE registrations SET ${PERSON_SET_SQL},
          status = 'PENDING', user_id = NULL, registered_by_user_id = ?1,
          dependent_id = ?19, email = ?20, sleep_at_monastery = ?21,
          companion_name = NULL, terms_accepted_at = ?22, paid_at = NULL,
-         payment_provider = '', payment_ref = '', checkin_token = NULL
+         payment_provider = '', payment_ref = '', checkin_token = NULL,
+         created_at = datetime('now'), is_staff = 0,
+         group_invited_at = NULL, monastery_info_sent_at = NULL,
+         monastery_upgrade_ref = NULL
        WHERE id = ?2 AND status = 'CANCELED'`
     )
       .bind(
@@ -561,6 +569,15 @@ export async function reserveDependentRegistration(
       )
       .run();
     if (!result.meta?.changes) return { ok: false, error: "cpf_already_registered" };
+    // Uma transferência que ficou aberta quando a linha foi cancelada (pela
+    // lotação ou pelo vencimento do PIX) não pode passar a valer para a vaga
+    // nova: quem tem o código assumiria a inscrição que esta conta vai pagar.
+    await DB.prepare(
+      `UPDATE registration_transfers SET status = 'CANCELADA', transfer_code = NULL
+        WHERE registration_id = ?1 AND status IN ('PENDENTE','LIBERADA')`
+    )
+      .bind(sameCpf.id)
+      .run();
     return { ok: true, registrationId: sameCpf.id, reactivated: true, person };
   }
 
