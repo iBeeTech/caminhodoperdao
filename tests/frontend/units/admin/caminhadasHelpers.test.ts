@@ -2,6 +2,7 @@ import {
   brasiliaInputToIso,
   inputToCents,
   isoToBrasiliaInput,
+  keepOrConvert,
   suggestAgostoDates,
 } from "../../../../src/pages/Admin/Caminhadas/helpers";
 
@@ -21,6 +22,14 @@ describe("/admin/caminhadas", () => {
     expect(isoToBrasiliaInput("2027-02-05T23:59:59-03:00")).toBe("2027-02-05T23:59");
     expect(brasiliaInputToIso("2027-01-05T00:00")).toBe("2027-01-05T00:00:00-03:00");
     expect(brasiliaInputToIso("")).toBeNull();
+    expect(brasiliaInputToIso("2027-02-05T23:59", true)).toBe("2027-02-05T23:59:59-03:00");
+  });
+
+  it("salvar sem mexer na data não perde os segundos do encerramento", () => {
+    const stored = "2027-02-05T23:59:59-03:00";
+    expect(keepOrConvert("2027-02-05T23:59", stored, true)).toBe(stored);
+    expect(keepOrConvert("2027-02-06T12:00", stored, true)).toBe("2027-02-06T12:00:59-03:00");
+    expect(keepOrConvert("", stored, true)).toBeNull();
   });
 
   it("valor em reais vira centavos, e o ilegível é recusado", () => {

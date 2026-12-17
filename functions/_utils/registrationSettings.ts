@@ -187,11 +187,20 @@ export function originalEnv(env: object): Record<string, unknown> {
   return snapshot;
 }
 
+/**
+ * ⚠️ Escreve no `env` COMPARTILHADO. Só muda alguma coisa quando o banco muda
+ * (o admin salvou): no resto do tempo cada requisição reescreve os mesmos
+ * valores, e aqui nem isso — só se escreve a chave que mudou. A janela em que
+ * uma requisição já em andamento vê o valor novo no meio do caminho é a do
+ * salvar; por isso a tela pede para trocar a caminhada em andamento só depois
+ * do evento (com as inscrições fechadas).
+ */
 export function applyOverlay(env: object, overlay: Overlay): void {
   const originals = originalEnv(env);
   const target = env as Record<string, unknown>;
   for (const key of OVERLAY_KEYS) {
     const value = overlay[key] ?? originals[key];
+    if (target[key] === value) continue;
     if (value === undefined) delete target[key];
     else target[key] = value;
   }
@@ -266,7 +275,9 @@ type Check<T> = { ok: true; value: T } | { ok: false };
 function optional<T>(raw: unknown, parse: (value: unknown) => T | null): Check<T | null> {
   if (raw === undefined || raw === null || raw === "") return { ok: true, value: null };
   const value = parse(raw);
-  return value === null ? { ok: false } : { ok: true, value };
+  if (value === null) return { ok: false };
+  // Texto só com espaços ou linhas em branco = campo vazio, não inválido.
+  return { ok: true, value: (value as unknown) === "" ? null : value };
 }
 
 const intIn = (min: number, max: number) => (value: unknown): number | null =>
@@ -281,7 +292,7 @@ const text = (max: number) => (value: unknown): string | null => {
     .map(line => line.trim())
     .filter(Boolean)
     .join("\n");
-  return clean.length <= max ? clean || null : null;
+  return clean.length <= max ? clean : null;
 };
 
 const isoDate = (value: unknown): string | null => {

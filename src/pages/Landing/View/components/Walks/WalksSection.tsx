@@ -27,8 +27,9 @@ import {
  * próxima e se já dá para se inscrever.
  *
  * Datas, linhas do cartão e inscrição vêm do `/admin/caminhadas` (via
- * `useWalks`), com `src/data/walks.ts` como texto inicial. A palavra final é sempre do servidor: a tela de
- * inscrição dentro da conta lê a janela da env e recusa fora dela.
+ * `useWalks`), com `src/data/walks.ts` como texto inicial. A palavra final é
+ * do servidor: a inscrição dentro da conta usa a janela do admin, com as envs
+ * só como padrão.
  */
 
 function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info"; label: string } | null {

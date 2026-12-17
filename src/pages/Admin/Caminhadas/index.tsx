@@ -7,12 +7,12 @@ import {
   SettingsState,
   WALK_NAMES,
   WALKS_IN_YEAR_ORDER,
-  brasiliaInputToIso,
   centsToInput,
   formatMoney,
   formatWhen,
   inputToCents,
   isoToBrasiliaInput,
+  keepOrConvert,
   messageForError,
   suggestAgostoDates,
 } from "./helpers";
@@ -262,15 +262,15 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
       details: form.details,
       scheduleArrival: form.scheduleArrival,
       scheduleWalk: form.scheduleWalk,
-      opensAt: brasiliaInputToIso(form.opensAt),
-      closesAt: brasiliaInputToIso(form.closesAt),
+      opensAt: keepOrConvert(form.opensAt, row?.opensAt ?? null),
+      closesAt: keepOrConvert(form.closesAt, row?.closesAt ?? null, true),
       costCents: cost,
       monasteryCostCents: monasteryCost,
       maxRegistrations: toInt(form.maxRegistrations),
       maxRegistrationsSleep: toInt(form.maxRegistrationsSleep),
     });
     setIsBusy(false);
-    setResult(error ? { ok: false, text: error } : { ok: true, text: "Salvo. O site já usa os novos dados." });
+    setResult(error ? { ok: false, text: error } : { ok: true, text: "Salvo. O site mostra os novos dados em até 1 minuto." });
   };
 
   const suggest = () => {
@@ -531,6 +531,10 @@ const AdminCaminhadas: React.FC = () => {
       });
       if (res.status === 401 || res.status === 403) {
         setAuthError(true);
+        return;
+      }
+      if (!res.ok) {
+        setLoadError("Não foi possível carregar. Tente de novo.");
         return;
       }
       const data = (await res.json()) as SettingsState;

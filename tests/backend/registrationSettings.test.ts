@@ -110,6 +110,12 @@ describe("validação do que o admin manda", () => {
     ).toEqual({ ok: false, error: "arrival_after_event" });
   });
 
+  it("texto só com espaços ou linhas vazias é campo vazio, não erro", () => {
+    expect(
+      validateWalkSettings({ ...quaresmaInput, details: " \n \n", editionLabel: " " })
+    ).toMatchObject({ ok: true, value: { details: null, editionLabel: null } });
+  });
+
   it("caminhada só com data do evento (inscrição ainda não anunciada) é válida", () => {
     const result = validateWalkSettings({
       year: 2027,

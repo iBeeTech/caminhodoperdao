@@ -70,11 +70,20 @@ export function isoToBrasiliaInput(iso: string | null): string {
   return new Date(ms - BRASILIA_OFFSET_MS).toISOString().slice(0, 16);
 }
 
-/** "2027-01-05T00:00" (Brasília) → "2027-01-05T00:00:00-03:00". Vazio → null. */
-export function brasiliaInputToIso(value: string): string | null {
+/**
+ * "2027-01-05T00:00" (Brasília) → "2027-01-05T00:00:00-03:00". Vazio → null.
+ * O encerramento vai com :59 — "até 23:59" inclui o minuto inteiro.
+ */
+export function brasiliaInputToIso(value: string, endOfMinute = false): string | null {
   const clean = value.trim();
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(clean)) return null;
-  return `${clean}:00-03:00`;
+  return `${clean}:${endOfMinute ? "59" : "00"}-03:00`;
+}
+
+/** Campo não mexido: devolve o valor gravado como está (com os segundos). */
+export function keepOrConvert(input: string, stored: string | null, endOfMinute = false): string | null {
+  if (stored && isoToBrasiliaInput(stored) === input) return stored;
+  return brasiliaInputToIso(input, endOfMinute);
 }
 
 export function centsToInput(cents: number | null): string {
@@ -164,6 +173,8 @@ export function messageForError(code: string | undefined): string {
       return "Texto longo demais.";
     case "invalid_edition_label":
       return "Edição longa demais (até 20 letras).";
+    case "current_walk_incomplete":
+      return "Esta é a caminhada em andamento: ela precisa de abertura, encerramento e vagas.";
     case "walk_not_configured":
       return "Antes de trocar, salve as datas de inscrição e as vagas desta caminhada.";
     case "migration_045_missing":

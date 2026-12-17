@@ -157,7 +157,24 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (body.action === "saveWalk") {
       const result = validateWalkSettings(body);
       if (!result.ok) return badRequest(result.error);
-      await saveWalkSettings(context.env.DB, result.value, auth.sub);
+      // A caminhada escolhida aqui como "em andamento" não pode perder datas
+      // de inscrição nem vagas: sem elas a inscrição fecha em silêncio.
+      const stored = await readStoredSettings(context.env.DB);
+      const input = result.value;
+      const isAdminCurrent =
+        stored.current?.year === input.year && stored.current?.walk === input.walk;
+      if (
+        isAdminCurrent &&
+        !isReadyToBeCurrent({
+          registration_open_at: input.opensAt,
+          registration_close_at: input.closesAt,
+          max_registrations: input.maxRegistrations,
+          max_registrations_sleep: input.maxRegistrationsSleep,
+        } as WalkSettingsRow)
+      ) {
+        return conflict("current_walk_incomplete");
+      }
+      await saveWalkSettings(context.env.DB, input, auth.sub);
     } else if (body.action === "setCurrent") {
       const year = typeof body.year === "number" ? body.year : NaN;
       if (!Number.isInteger(year) || year < 2020 || year > 2100) return badRequest("invalid_year");
