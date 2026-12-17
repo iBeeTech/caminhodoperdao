@@ -91,12 +91,13 @@ interface Props {
   fullPageHref?: string;
 }
 
+/** Imagens já desenhadas nesta aba, por token (poucas: uma por pessoa). */
+const drawn = new Map<string, Promise<string>>();
+
 /**
  * Desenha o QR do token e devolve a imagem (data URL). Usado aqui e na página
  * /meu-qr, para o código ser igual nos dois lugares.
  */
-const drawn = new Map<string, Promise<string>>();
-
 export function drawCheckinQr(token: string): Promise<string> {
   // O mesmo token desenhado uma vez só: a página /meu-qr desenha o da tela e
   // grava a cópia de cada pessoa, e o celular simples não precisa repetir.

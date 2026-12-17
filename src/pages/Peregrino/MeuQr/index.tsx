@@ -341,7 +341,12 @@ const MeuQr: React.FC = () => {
     }, SLOW_NETWORK_MS);
     // A lista de dependentes vem à parte: o QR do titular não espera por ela
     // no sinal fraco, e se só ela falhar o QR do titular aparece igual.
-    const depsPromise: Promise<MyDependents | null> = fetchDependents().catch(() => null);
+    // Sem resposta a tempo conta como falha: na fila, os dependentes guardados
+    // aparecem com o aviso de cópia, em vez de "carregando" para sempre.
+    const depsPromise: Promise<MyDependents | null> = Promise.race([
+      fetchDependents().catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), SLOW_NETWORK_MS)),
+    ]);
     (async () => {
       try {
         const [me, data] = await Promise.all([fetchMe(), fetchMyRegistration()]);
@@ -364,7 +369,19 @@ const MeuQr: React.FC = () => {
           });
           if (!people.length) {
             // Ninguém com QR: a mensagem do titular — depois de saber dos dependentes.
-            if (owner.kind === "message") setView(depsPending ? { kind: "loading" } : owner);
+            if (owner.kind !== "message") return;
+            if (depsPending) setView({ kind: "loading" });
+            else if (deps) setView(owner);
+            else
+              setView({
+                ...owner,
+                text: (
+                  <>
+                    {owner.text} Também não foi possível carregar as pessoas que você inscreveu: se
+                    você inscreveu alguém, abra esta página de novo com internet.
+                  </>
+                ),
+              });
             return;
           }
           setView({
@@ -388,7 +405,7 @@ const MeuQr: React.FC = () => {
         const deps = await depsPromise;
         if (!alive) return;
         if (deps) {
-          keepOnlyDependents(new Set(dependentQrs(email, deps).map((q) => q.personId)));
+          keepOnlyDependents(email, new Set(dependentQrs(email, deps).map((q) => q.personId)));
         }
         show(deps, false);
       } catch (error) {
@@ -464,8 +481,12 @@ const MeuQr: React.FC = () => {
       <div role="group" aria-label="Escolha a pessoa" style={s.picker}>
         {people.map((person, index) => {
           const on = person === qr;
+          // Sem sessão, nada de nomes (ver hideNames): o número da inscrição
+          // separa um QR do outro sem dizer de quem é.
           const label = hideNames
-            ? `QR ${index + 1}`
+            ? person.registrationNumber
+              ? `Nº ${person.registrationNumber}`
+              : `QR ${index + 1}`
             : person.personId === OWNER_PERSON
               ? `${firstName(person.name)} (você)`
               : firstName(person.name);
@@ -515,7 +536,20 @@ const MeuQr: React.FC = () => {
             </div>
           )}
 
-          {view.kind === "message" && (
+          {view.kind === "message" && wanted !== OWNER_PERSON && (
+            <div style={s.card}>
+              <p style={s.messageTitle}>O QR desta pessoa não está disponível</p>
+              <p style={s.messageText}>
+                Ou a inscrição dela não está paga agora, ou este QR ainda não foi aberto neste celular
+                com internet. Confira no Meu Caminho.
+              </p>
+              <Link to="/dashboard" style={s.button}>
+                Ir para o Meu Caminho
+              </Link>
+            </div>
+          )}
+
+          {view.kind === "message" && wanted === OWNER_PERSON && (
             <div style={s.card}>
               <p style={s.messageTitle}>{view.title}</p>
               <p style={s.messageText}>{view.text}</p>
@@ -609,7 +643,7 @@ const MeuQr: React.FC = () => {
               {/* Sem sessão, não dá para saber quem está com o celular: o QR
                   fica (é o que a pessoa precisa na fila), mas nome e número não. */}
               {!hideNames && <p style={s.name}>{qr.name}</p>}
-              {!hideNames && qr.registrationNumber && (
+              {qr.registrationNumber && (
                 <p style={s.number}>Inscrição nº {qr.registrationNumber}</p>
               )}
               <p style={s.walk}>

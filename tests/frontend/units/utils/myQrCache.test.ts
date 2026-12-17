@@ -142,10 +142,16 @@ describe("cópia do QR no celular", () => {
     saveMyQr(QR);
     saveMyQr(DEP);
     saveMyQr({ ...DEP, personId: "dep-2", name: "Rita" });
-    keepOnlyDependents(new Set(["dep-2"]));
+    keepOnlyDependents(QR.email, new Set(["dep-2"]));
     expect(readMyQrs().map((q) => q.personId)).toEqual([OWNER_PERSON, "dep-2"]);
-    keepOnlyDependents(new Set());
+    keepOnlyDependents(QR.email, new Set());
     expect(readMyQrs().map((q) => q.personId)).toEqual([OWNER_PERSON]);
+  });
+
+  it("keepOnlyDependents não mexe nas cópias de outra conta", () => {
+    saveMyQr(DEP);
+    keepOnlyDependents("joao@exemplo.com", new Set());
+    expect(readMyQrs().map((q) => q.personId)).toEqual(["dep-1"]);
   });
 
   it("QR de outra conta apaga os guardados antes de gravar", () => {

@@ -1,7 +1,7 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
 import CredencialQr from "./CredencialQr";
-import { keepOnlyDependents, readMyQr } from "../../../utils/checkin/myQrCache";
+import { keepOnlyDependents } from "../../../utils/checkin/myQrCache";
 import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSession";
 import DependenteFormModal from "./DependenteFormModal";
 import { RegistrationPayment, SessionExpiredError } from "../api";
@@ -393,9 +393,8 @@ const DependentesCard: React.FC<Props> = ({ onSessionExpired }) => {
     : null;
   React.useEffect(() => {
     if (paidKey === null) return;
-    const saved = readMyQr();
-    if (!saved || saved.email !== emailFromUserToken(getUserToken())) return;
-    keepOnlyDependents(new Set(paidKey ? paidKey.split(",") : []));
+    const email = emailFromUserToken(getUserToken());
+    if (email) keepOnlyDependents(email, new Set(paidKey ? paidKey.split(",") : []));
   }, [paidKey]);
 
   if (loadError) {

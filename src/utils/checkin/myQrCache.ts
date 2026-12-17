@@ -120,10 +120,12 @@ export function forgetMyQr(personId: string): void {
 /**
  * Deixa guardados só os dependentes que ainda têm QR (`keep`): quem saiu da
  * lista ou deixou de ter inscrição paga não pode aparecer sem sinal. Não mexe
- * no QR do titular.
+ * no QR do titular, nem nas cópias de outra conta (`email`).
  */
-export function keepOnlyDependents(keep: ReadonlySet<string>): void {
+export function keepOnlyDependents(email: string, keep: ReadonlySet<string>): void {
   const list = readMyQrs();
+  // Cópia de outra conta: não é desta lista de dependentes, não mexe.
+  if (!list.length || list[0].email !== email) return;
   const rest = list.filter((q) => q.personId === OWNER_PERSON || keep.has(q.personId));
   if (rest.length !== list.length) write(rest);
 }
