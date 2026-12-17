@@ -4,7 +4,8 @@ import {
   verifyWooviSignature,
   WOOVI_SIGNATURE_HEADER,
 } from '../_utils/wooviWebhookAuth';
-import { nextRegistrationNumber } from "../_utils/registrationNumber";
+import { assignRegistrationNumber } from "../_utils/registrationNumber";
+import { flagLatePayment } from "../_utils/latePayments";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
   confirmarPedidoDeFotos,
@@ -207,18 +208,18 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
   const registration = await findRegistrationByPaymentRefs(db, refs);
   if (registration) {
     matchedAny = true;
-    // A chave da idempotência é o número, não o status: a consulta de status
-    // (functions/api/status.ts) pode ter marcado PAID antes, sem número.
-    if (!registration.registration_number) {
-      const registrationNumber = await nextRegistrationNumber(db, registration.id);
-      const result = await db
-        .prepare(
-          "UPDATE registrations SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ? WHERE id = ? AND registration_number IS NULL"
-        )
-        .bind(Date.now(), registrationNumber, registration.id)
-        .run();
-
-      if (result?.meta?.changes) {
+    if (registration.status === 'CANCELED' && !registration.registration_number) {
+      // Pagou depois de a inscrição ser cancelada (PIX pago com o app do banco
+      // aberto, ou cancelada por lotação). A vaga pode já ser de outra pessoa,
+      // então NÃO reativa sozinha: vai para conferência manual no admin
+      // (/admin/inscritos), onde a organização reativa ou estorna.
+      await flagLatePayment(db, registration.id, refs[0]);
+      console.warn(`Inscrição ${registration.id} paga depois de cancelada: enviada para conferência.`);
+    } else if (!registration.registration_number) {
+      // A chave da idempotência é o número, não o status: a consulta de status
+      // (functions/api/status.ts) pode ter marcado PAID antes, sem número.
+      const registrationNumber = await assignRegistrationNumber(db, registration.id, ['PENDING', 'PAID']);
+      if (registrationNumber) {
         console.log(`Inscrição ${registration.id} paga (número ${registrationNumber}).`);
       } else {
         console.log(`Inscrição ${registration.id} já numerada por outro aviso.`);

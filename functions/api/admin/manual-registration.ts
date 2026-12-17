@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, json, serverError } from "../../_utils/responses";
+import { nextSequenceNumber } from "../../_utils/registrationNumber";
 import { AdminAuthEnv, authorizeAdminRequest } from "../../_utils/adminAuth";
 import { getEventYear, getEventWalk, getCurrentEdition, EventWalkEnv, Walk } from "../../_utils/eventYear";
 import { getCapacityLimits, CapacityEnv } from "../../_utils/capacity";
@@ -113,24 +114,17 @@ export const onRequestPost: PagesFunction<Env> = async context => {
  * Numeração própria (M-001-2026), no mesmo formato do staff (S-001-2026), para
  * a origem da inscrição ser óbvia na planilha de credenciamento.
  *
- * Conta PAID e PENDING: contar só as pagas reaproveitaria o número de uma
- * inscrição manual ainda não paga, e duas pessoas ficariam com o mesmo código.
+ * Usa o maior número já gravado na edição, em qualquer status: contar
+ * inscrições reaproveitava o número de uma cancelada, e duas pessoas ficavam
+ * com o mesmo código.
  */
 async function generateManualRegistrationNumber(
   DB: D1Database,
   eventYear: number,
   walk: Walk
 ): Promise<string> {
-  // Sequência por edição (migration 040): Quaresma e Advento ganham sufixo.
-  const suffix = walk === "quaresma" ? "-Q" : walk === "advento" ? "-A" : "";
-  const result = await DB.prepare(
-    `SELECT COUNT(*) AS count FROM registrations
-      WHERE registration_number LIKE ?1 AND status IN ('PENDING','PAID')`
-  )
-    .bind(`M-%-${eventYear}${suffix}`)
-    .first<{ count: number }>();
-  const next = (result?.count ?? 0) + 1;
-  return `M-${String(next).padStart(3, "0")}-${eventYear}${suffix}`;
+  // Maior número da edição + 1, em qualquer status (ver nextSequenceNumber).
+  return nextSequenceNumber(DB, "M-", eventYear, walk);
 }
 
 async function readCapacity(env: Env) {

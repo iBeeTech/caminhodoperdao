@@ -241,6 +241,15 @@ class InMemoryD1 {
   }
 
   private runAll(query: string, args: any[]): any[] {
+    // nextSequenceNumber: números já usados na edição (padrão GLOB do SQLite).
+    if (query.includes("WHERE registration_number GLOB ?1")) {
+      const re = new RegExp(
+        "^" + String(args[0]).split("[0-9]*").map((part) => part.replace(/[-]/g, "\\-")).join("[0-9].*") + "$"
+      );
+      return this.registrations
+        .filter((r) => r.registration_number && re.test(r.registration_number))
+        .map((r) => ({ n: r.registration_number }));
+    }
     // listRefundRequests (página /admin/estorno).
     if (query.includes("FROM refund_requests")) {
       return [...this.refunds];
@@ -331,10 +340,13 @@ class InMemoryD1 {
       return { success: true };
     }
 
-    // Webhook: marca como PAID com número de inscrição (só se ainda sem número).
-    if (query.includes("SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ?")) {
+    // assignRegistrationNumber: PAID + número, só se ainda sem número e no status permitido.
+    if (query.includes("registration_number = ?2") && query.includes("registration_number IS NULL AND status IN")) {
       const [paid_at, registration_number, id] = args;
-      const row = this.registrations.find((r) => r.id === id && !r.registration_number);
+      const allowed = (query.match(/status IN \(([^)]*)\)/)?.[1] ?? "").replace(/'/g, "").split(/,\s*/);
+      const row = this.registrations.find(
+        (r) => r.id === id && !r.registration_number && allowed.includes(r.status)
+      );
       if (!row) return { success: true, meta: { changes: 0 } };
       row.status = "PAID";
       row.paid_at = row.paid_at ?? String(paid_at);

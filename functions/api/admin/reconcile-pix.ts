@@ -1,5 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
-import { nextRegistrationNumber } from "../../_utils/registrationNumber";
+import { assignRegistrationNumber } from "../../_utils/registrationNumber";
 import {
   AdminAuthEnv,
   authorizeAdminRequest,
@@ -109,13 +109,8 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
       const status = woovi.charge?.status;
 
       if (status === "COMPLETED") {
-        const registrationNumber = await nextRegistrationNumber(db, reg.id);
-        await db
-          .prepare(
-            "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ?"
-          )
-          .bind(Date.now(), registrationNumber, reg.id)
-          .run();
+        // Número único com nova tentativa em caso de colisão (ver assignRegistrationNumber).
+        const registrationNumber = await assignRegistrationNumber(db, reg.id, ["PENDING"]);
         paidCount += 1;
         results.push({
           type: "registration",
@@ -124,7 +119,7 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
           payment_ref: ref,
           action: "paid",
           wooviStatus: status,
-          detail: registrationNumber,
+          detail: registrationNumber ?? "já numerada",
         });
       } else if (status === "EXPIRED") {
         await db
@@ -211,17 +206,11 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
 
         if (matched) {
           usedCharges.add(chargeKey(matched));
-          const registrationNumber = await nextRegistrationNumber(db, reg.id);
-          await db
-            .prepare(
-              "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ? AND status = 'PENDING'"
-            )
-            .bind(Date.now(), registrationNumber, reg.id)
-            .run();
+          const registrationNumber = await assignRegistrationNumber(db, reg.id, ["PENDING"]);
           paidCount += 1;
           results[idx].action = "paid";
           results[idx].wooviStatus = "COMPLETED (via busca por cliente)";
-          results[idx].detail = registrationNumber;
+          results[idx].detail = registrationNumber ?? "já numerada";
           console.log(`Inscrição recuperada via fallback: ${label} (${registrationNumber})`);
         }
       }
