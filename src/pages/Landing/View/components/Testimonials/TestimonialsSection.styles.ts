@@ -13,12 +13,18 @@ export const Title = styled(SectionTitle)``;
 
 export const TestimonialsGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  /* min(): em tela menor que 350px a coluna não pode exigir 350px, senão o
+     card passa da tela e a página inteira ganha rolagem lateral. */
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
   gap: 2rem;
 `;
 
 export const TestimonialCard = styled.article`
   background: #f8f9fa;
+  /* Texto sem espaço (link, nome comprido) não pode alargar o card além da
+     coluna. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 2rem;
   border-radius: 20px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);

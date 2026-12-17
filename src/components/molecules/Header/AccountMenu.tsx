@@ -1,4 +1,5 @@
 import React from "react";
+import styled from "styled-components";
 import { theme } from "../../../styles/theme";
 import { clearUserToken, getUserToken } from "../../../utils/auth/userSession";
 import { useUserSession } from "../../../utils/auth/useUserSession";
@@ -88,34 +89,78 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: "inherit",
   },
   itemDanger: { color: "#b91c1c", borderTop: `1px solid ${c.border}` },
-  // "Entrar | Cadastrar-se" é UM botão com dois destinos, não dois botões: a
-  // pessoa que chega não sabe se já tem conta, e duas caixas separadas fazem
-  // essa dúvida virar hesitação. O divisor deixa o par visualmente junto.
-  authBox: {
-    display: "inline-flex",
-    alignItems: "center",
-    borderRadius: 999,
-    border: `1px solid ${c.border}`,
-    overflow: "hidden",
-    whiteSpace: "nowrap",
-  },
-  authEnter: {
-    padding: "0.45rem 0.85rem",
-    color: c.text,
-    textDecoration: "none",
-    fontWeight: 700,
-    fontSize: "0.9rem",
-  },
-  authDivider: { width: 1, alignSelf: "stretch", background: c.border },
-  authSignup: {
-    padding: "0.45rem 0.9rem",
-    background: `linear-gradient(150deg, ${c.gold} 0%, ${c.goldDark} 100%)`,
-    color: "#4a3105",
-    textDecoration: "none",
-    fontWeight: 800,
-    fontSize: "0.9rem",
-  },
 };
+
+// "Entrar | Cadastrar-se" é UM botão com dois destinos, não dois botões: a
+// pessoa que chega não sabe se já tem conta, e duas caixas separadas fazem
+// essa dúvida virar hesitação. O divisor deixa o par visualmente junto.
+//
+// Styled-components (e não `style={...}`) por causa das media queries: no
+// celular o cabeçalho tem logo + este par + hambúrguer, e com o tamanho de
+// desktop o par empurrava o hambúrguer para fora da tela — a página ficava
+// mais larga que o celular, com uma faixa branca à direita. Abaixo de 380px
+// nem a versão compacta cabe, então "Cadastrar-se" sai e fica só "Entrar"; a
+// tela de entrar já tem "Não tenho conta — criar agora".
+const AuthBox = styled.span`
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid ${c.border};
+  overflow: hidden;
+  white-space: nowrap;
+`;
+
+const AuthEnter = styled.a`
+  padding: 0.45rem 0.85rem;
+  color: ${c.text};
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.9rem;
+
+  @media (max-width: 480px) {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  @media (max-width: 420px) {
+    padding: 0.55rem 0.55rem;
+    font-size: 0.8rem;
+  }
+`;
+
+const AuthDivider = styled.span`
+  width: 1px;
+  align-self: stretch;
+  background: ${c.border};
+
+  @media (max-width: 379px) {
+    display: none;
+  }
+`;
+
+const AuthSignup = styled.a`
+  padding: 0.45rem 0.9rem;
+  background: linear-gradient(150deg, ${c.gold} 0%, ${c.goldDark} 100%);
+  color: #4a3105;
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 0.9rem;
+
+  @media (max-width: 480px) {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  @media (max-width: 420px) {
+    padding: 0.55rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 379px) {
+    display: none;
+  }
+`;
 
 /** Chave do cache da foto na sessão. Exportada para o perfil poder limpá-la
  * assim que a pessoa troca a imagem — senão o avatar do topo só mudaria na
@@ -189,17 +234,17 @@ const AccountMenu: React.FC = () => {
 
   if (!isLoggedIn) {
     return (
-      <span style={styles.authBox}>
-        <a href="/entrar" style={styles.authEnter}>
+      <AuthBox>
+        <AuthEnter href="/entrar">
           Entrar
-        </a>
-        <span style={styles.authDivider} aria-hidden="true" />
+        </AuthEnter>
+        <AuthDivider aria-hidden="true" />
         {/* `?cadastro=1` abre a mesma tela já no passo de criar conta — quem
             clicou em "Cadastrar-se" não deve cair num formulário de login. */}
-        <a href="/entrar?cadastro=1" style={styles.authSignup}>
+        <AuthSignup href="/entrar?cadastro=1">
           Cadastrar-se
-        </a>
-      </span>
+        </AuthSignup>
+      </AuthBox>
     );
   }
 
