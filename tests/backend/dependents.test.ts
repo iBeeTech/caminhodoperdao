@@ -34,7 +34,8 @@ CREATE TABLE registrations (
   event_year INTEGER NOT NULL DEFAULT 2026, walk TEXT NOT NULL DEFAULT 'agosto',
   user_id TEXT, registration_number TEXT, invite_code TEXT,
   late_payment_ref TEXT, late_payment_at TEXT, late_payment_resolved_at TEXT,
-  group_invited_at TEXT, monastery_info_sent_at TEXT, monastery_upgrade_ref TEXT
+  group_invited_at TEXT, monastery_info_sent_at TEXT, monastery_upgrade_ref TEXT,
+  checked_in_at TEXT, checked_in_by TEXT
 );
 CREATE TABLE registration_transfers (
   id TEXT PRIMARY KEY, registration_id TEXT NOT NULL, status TEXT NOT NULL,

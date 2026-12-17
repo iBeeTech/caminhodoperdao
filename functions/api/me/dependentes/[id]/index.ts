@@ -1,7 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, conflict, json, notFound, serverError } from "../../../../_utils/responses";
 import { authorizeUserRequest } from "../../../../_utils/userAuth";
-import { getCurrentEdition } from "../../../../_utils/eventYear";
+import { getCurrentEdition, isWalk } from "../../../../_utils/eventYear";
+import { isPastWalkDay } from "../../../../_utils/transferRules";
 import {
   dependentBindings,
   getDependent,
@@ -91,16 +92,23 @@ export const onRequestDelete: PagesFunction<DependentsEnv> = async context => {
     const current = await getDependent(env.DB, auth.sub, id);
     if (!current) return notFound("dependent_not_found");
 
-    // Com inscrição ativa (de qualquer caminhada), remover o cadastro deixaria
-    // uma vaga sem dono visível na conta. Primeiro cancela, depois remove.
-    const active = await env.DB.prepare(
-      `SELECT id FROM registrations
-        WHERE registered_by_user_id = ?1 AND dependent_id = ?2 AND status IN ('PENDING','PAID')
-        LIMIT 1`
+    // Com inscrição ativa numa caminhada que ainda não aconteceu, remover o
+    // cadastro deixaria uma vaga sem dono visível na conta. Primeiro cancela,
+    // depois remove. Inscrição PAGA de caminhada que já passou não trava: ela
+    // fica PAGA para sempre e não há como cancelá-la pela tela, então o
+    // cadastro nunca mais poderia ser apagado.
+    const edition = getCurrentEdition(env);
+    const { results: active } = await env.DB.prepare(
+      `SELECT event_year, walk FROM registrations
+        WHERE registered_by_user_id = ?1 AND dependent_id = ?2 AND status IN ('PENDING','PAID')`
     )
       .bind(auth.sub, id)
-      .first<{ id: string }>();
-    if (active) return conflict("dependent_has_registration");
+      .all<{ event_year: number; walk: string }>();
+    const now = Date.now();
+    const blocking = (active ?? []).some(
+      row => !isPastWalkDay(row.event_year, isWalk(row.walk) ? row.walk : edition.walk, edition, now)
+    );
+    if (blocking) return conflict("dependent_has_registration");
 
     await env.DB.prepare("DELETE FROM dependents WHERE id = ?1 AND owner_user_id = ?2")
       .bind(id, auth.sub)

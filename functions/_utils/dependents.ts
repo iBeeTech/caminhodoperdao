@@ -544,8 +544,10 @@ export async function reserveDependentRegistration(
      *
      * `created_at` volta a "agora": se a cobrança falhar logo em seguida, a
      * data antiga faria `expirePending` cancelar a vaga recém-reservada na
-     * próxima varredura. `is_staff`, os carimbos de aviso e a referência de
-     * troca para pernoite são da pessoa anterior e também recomeçam.
+     * próxima varredura. `is_staff`, os carimbos de aviso, a referência de
+     * troca para pernoite e a baixa do credenciamento são da pessoa anterior
+     * e também recomeçam (uma baixa velha faria a portaria recusar a pessoa
+     * como "já credenciada" e travaria a transferência).
      */
     const result = await DB.prepare(
       `UPDATE registrations SET ${PERSON_SET_SQL},
@@ -555,7 +557,8 @@ export async function reserveDependentRegistration(
          payment_provider = '', payment_ref = '', checkin_token = NULL,
          created_at = datetime('now'), is_staff = 0,
          group_invited_at = NULL, monastery_info_sent_at = NULL,
-         monastery_upgrade_ref = NULL
+         monastery_upgrade_ref = NULL,
+         checked_in_at = NULL, checked_in_by = NULL
        WHERE id = ?2 AND status = 'CANCELED'`
     )
       .bind(
@@ -627,7 +630,19 @@ export async function reserveDependentRegistration(
   } catch (error) {
     // Duas requisições ao mesmo tempo (ou a própria pessoa se inscrevendo no
     // mesmo segundo): só o índice único separa.
-    if (String(error).includes("UNIQUE")) return { ok: false, error: "cpf_already_registered" };
+    if (String(error).includes("UNIQUE")) {
+      // Clique duplo no "Inscrever": a outra requisição é desta mesma conta.
+      const winner = await DB.prepare(
+        `SELECT registered_by_user_id FROM registrations
+          WHERE cpf_encrypted = ?1 AND event_year = ?2 AND walk = ?3`
+      )
+        .bind(dependent.cpf_encrypted, edition.year, edition.walk)
+        .first<{ registered_by_user_id: string | null }>();
+      return {
+        ok: false,
+        error: winner?.registered_by_user_id === input.ownerId ? "already_registered" : "cpf_already_registered",
+      };
+    }
     throw error;
   }
   return { ok: true, registrationId: id, reactivated: false, person };
