@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { onRequestPost as transfer } from "../../functions/api/me/registration/transfer";
+import { onRequestGet as checkCode } from "../../functions/api/me/registration/code";
 import { WALK_DAYS, walkDayEndsAt } from "../../functions/_utils/walkDay";
 import { createUserJwt } from "../../functions/_utils/userAuth";
 
@@ -17,6 +18,8 @@ class FakeD1 {
   enrollmentEnabled = 0;
   transfer: Record<string, unknown> | null = null;
   myRegistration: Record<string, unknown> | null = null;
+  /** A inscrição da vaga (a que muda de dono). */
+  vaga: Record<string, unknown> | null = { status: "PAID", checked_in_at: null };
   writes: string[] = [];
 
   prepare(query: string) {
@@ -33,6 +36,7 @@ class FakeD1 {
           return db.transfer as T | null;
         }
         if (query.includes("FROM registration_transfers")) return null;
+        if (query.includes("FROM registrations WHERE id = ?1")) return db.vaga as T | null;
         if (query.includes("FROM registrations")) return db.myRegistration as T | null;
         // Perfil incompleto: é a primeira recusa DEPOIS do prazo no aceite.
         if (query.includes("FROM users WHERE id")) return { id: "u1", email_confirmed_at: 1 } as T;
@@ -122,6 +126,43 @@ describe("transferência de vaga até o dia da caminhada", () => {
     db.transfer = { ...QUARESMA_TRANSFER, walk: "agosto" };
     const res = await transfer(await ctx(db, accept));
     expect(res.status).toBe(400);
+  });
+
+  it("edição sem data que não é a em andamento é tratada como encerrada", async () => {
+    db.transfer = { ...QUARESMA_TRANSFER, event_year: 2028 };
+    const res = await transfer(await ctx(db, accept));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "transfer_closed" });
+  });
+
+  it("vaga que já passou pelo credenciamento não muda de dono", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-06T23:30:00-03:00"));
+    db.vaga = { status: "PAID", checked_in_at: "2027-03-06 23:05:00" };
+    const res = await transfer(await ctx(db, accept));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "registration_checked_in" });
+    expect(db.writes).toHaveLength(0);
+  });
+
+  it("vaga de inscrição cancelada não muda de dono", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-02-20T12:00:00-03:00"));
+    db.vaga = { status: "CANCELED", checked_in_at: null };
+    const res = await transfer(await ctx(db, accept));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "transfer_registration_inactive" });
+  });
+
+  it("a conferência do código já avisa que a caminhada passou", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-08T10:00:00-03:00"));
+    const c = await ctx(db, {});
+    c.request = new Request("https://exemplo.test/api?code=KJ7T2WQ9", {
+      headers: { Authorization: c.request.headers.get("Authorization") },
+    });
+    const res = await checkCode(c);
+    expect(await res.json()).toEqual({ kind: "unusable", reason: "transfer_closed" });
   });
 
   it("código de edição de ano anterior sem data conhecida é recusado", async () => {

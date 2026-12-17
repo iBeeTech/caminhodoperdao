@@ -4,7 +4,7 @@ import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_utils/eventYear";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
 import { newCheckinToken } from "../../../_utils/checkin";
-import { walkDayEndsAt } from "../../../_utils/walkDay";
+import { blockedRegistration, isPastWalkDay } from "../../../_utils/transferRules";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -33,16 +33,6 @@ type Env = UserAuthEnv & EventWalkEnv;
  * já existe e só muda de dono, então nem a chave de inscrições nem a janela de
  * datas se aplicam. Depois do dia, `transfer_closed`.
  */
-
-/**
- * true quando já passou o dia da caminhada da edição. Edição sem data
- * anunciada só fecha quando a caminhada em andamento for de um ano depois.
- */
-function isPastWalkDay(year: number, walk: Edition["walk"], current: Edition, now: number) {
-  const endsAt = walkDayEndsAt(year, walk);
-  if (endsAt !== null) return now > endsAt;
-  return year < current.year;
-}
 
 /** Código curto, ditável por WhatsApp. Sem 0/O e 1/I, que se confundem. */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -149,6 +139,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         .bind(auth.sub, eventYear, edition.walk)
         .first<{ id: string; name: string }>();
       if (!registration) return notFound("no_active_registration");
+      const createBlocked = await blockedRegistration(context.env.DB, registration.id);
+      if (createBlocked) return conflict(createBlocked);
 
       const existing = await loadMyTransfer(context.env, auth.sub, edition);
       if (existing) return conflict("transfer_already_open");
@@ -191,6 +183,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (action === "release") {
       const transfer = await loadMyTransfer(context.env, auth.sub, edition);
       if (!transfer) return notFound("no_open_transfer");
+      const releaseBlocked = await blockedRegistration(context.env.DB, transfer.registration_id);
+      if (releaseBlocked) return conflict(releaseBlocked);
       if (transfer.status === "LIBERADA") {
         return json(200, { status: "LIBERADA", code: transfer.transfer_code });
       }
@@ -250,6 +244,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       ) {
         return conflict("transfer_closed");
       }
+      const acceptBlocked = await blockedRegistration(context.env.DB, transfer.registration_id);
+      if (acceptBlocked) return conflict(acceptBlocked);
 
       const profile = await context.env.DB.prepare(
         `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`

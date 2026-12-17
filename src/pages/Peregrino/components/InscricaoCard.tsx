@@ -431,7 +431,11 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             ? "Este código já foi usado."
             : result.reason === "revoked"
               ? "Este código foi cancelado pela organização."
-              : "Código não encontrado. Confira as letras com quem enviou."
+              : result.reason === "transfer_closed" ||
+                  result.reason === "registration_checked_in" ||
+                  result.reason === "transfer_registration_inactive"
+                ? messageForError(new Error(result.reason))
+                : "Código não encontrado. Confira as letras com quem enviou."
         );
         return;
       }
