@@ -87,12 +87,39 @@ interface Props {
    * dúvida de qual print é de quem.
    */
   personName?: string;
+  /** Página do QR em tela cheia; para um dependente, já com a pessoa escolhida. */
+  fullPageHref?: string;
 }
+
+/** Imagens já desenhadas nesta aba, por token (poucas: uma por pessoa). */
+const drawn = new Map<string, Promise<string>>();
 
 /**
  * Desenha o QR do token e devolve a imagem (data URL). Usado aqui e na página
  * /meu-qr, para o código ser igual nos dois lugares.
  */
+export function drawCheckinQr(token: string): Promise<string> {
+  // O mesmo token desenhado uma vez só: a página /meu-qr desenha o da tela e
+  // grava a cópia de cada pessoa, e o celular simples não precisa repetir.
+  const cached = drawn.get(token);
+  if (cached) return cached;
+  const promise = import("qrcode").then((mod) => {
+    const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
+    // Correção M (15%): aguenta tela trincada e reflexo sem deixar o
+    // código denso demais para câmera de celular simples.
+    return lib.toDataURL(checkinQrUrl(token), {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 640,
+      color: { dark: "#000000", light: "#ffffff" },
+    });
+  });
+  drawn.set(token, promise);
+  promise.catch(() => drawn.delete(token));
+  return promise;
+}
+
+/** O QR do token desenhado como imagem (data URL), para mostrar na tela. */
 export function useCheckinQrImage(token: string | null): { dataUrl: string | null; failed: boolean } {
   const [dataUrl, setDataUrl] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState(false);
@@ -102,18 +129,7 @@ export function useCheckinQrImage(token: string | null): { dataUrl: string | nul
     setDataUrl(null);
     setFailed(false);
     if (!token) return;
-    import("qrcode")
-      .then((mod) => {
-        const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
-        // Correção M (15%): aguenta tela trincada e reflexo sem deixar o
-        // código denso demais para câmera de celular simples.
-        return lib.toDataURL(checkinQrUrl(token), {
-          errorCorrectionLevel: "M",
-          margin: 2,
-          width: 640,
-          color: { dark: "#000000", light: "#ffffff" },
-        });
-      })
+    drawCheckinQr(token)
       .then((url) => {
         if (alive) setDataUrl(url);
       })
@@ -140,7 +156,13 @@ export function qrFileName(editionLabel: string, personName?: string): string {
     : `credenciamento-${slug(editionLabel)}.png`;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy, personName }) => {
+const CredencialQr: React.FC<Props> = ({
+  token,
+  editionLabel,
+  offlineCopy,
+  personName,
+  fullPageHref = "/meu-qr",
+}) => {
   const { dataUrl, failed } = useCheckinQrImage(token);
 
   const copyKey = offlineCopy ? JSON.stringify(offlineCopy) : null;
@@ -192,13 +214,11 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy, perso
         </div>
       )}
 
-      {!personName && (
-        <div>
-          <a href="/meu-qr" style={styles.fullPage}>
-            Abrir meu QR Code em tela cheia
-          </a>
-        </div>
-      )}
+      <div>
+        <a href={fullPageHref} style={styles.fullPage}>
+          {personName ? `Abrir o QR de ${personName} em tela cheia` : "Abrir meu QR Code em tela cheia"}
+        </a>
+      </div>
 
       <p style={styles.help}>
         {personName
