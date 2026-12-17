@@ -1,5 +1,7 @@
 import React from "react";
 import AuthNotice from "../AuthNotice";
+import { WALKS } from "../../../data/walks";
+import landingTexts from "../../../i18n/locales/pt-BR/landing.json";
 import {
   GeneralKey,
   WalkKey,
@@ -31,7 +33,18 @@ import {
 
 const STORAGE_KEY = "admin_jwt";
 
+/** O texto de sempre, para mostrar no campo em branco. */
+const CODE_TEXTS = Object.fromEntries(WALKS.map(walk => [walk.key, walk]));
+const CODE_ROUTE = (landingTexts.schedule.distance.items as string[]).join("\n");
+const CODE_CLOSING = (landingTexts.schedule.distance.closingLines as string[]).join("\n");
+
 interface FormState {
+  cardName: string;
+  cardTagline: string;
+  cardDescription: string;
+  cardMotto: string;
+  scheduleRoute: string;
+  scheduleClosing: string;
   editionLabel: string;
   eventDate: string;
   arrivalDate: string;
@@ -47,6 +60,12 @@ interface FormState {
 }
 
 const emptyForm: FormState = {
+  cardName: "",
+  cardTagline: "",
+  cardDescription: "",
+  cardMotto: "",
+  scheduleRoute: "",
+  scheduleClosing: "",
   editionLabel: "",
   eventDate: "",
   arrivalDate: "",
@@ -64,6 +83,12 @@ const emptyForm: FormState = {
 function toForm(row: WalkSettingsView | undefined): FormState {
   if (!row) return emptyForm;
   return {
+    cardName: row.cardName ?? "",
+    cardTagline: row.cardTagline ?? "",
+    cardDescription: row.cardDescription ?? "",
+    cardMotto: row.cardMotto ?? "",
+    scheduleRoute: row.scheduleRoute ?? "",
+    scheduleClosing: row.scheduleClosing ?? "",
     editionLabel: row.editionLabel ?? "",
     eventDate: row.eventDate ?? "",
     arrivalDate: row.arrivalDate ?? "",
@@ -256,6 +281,12 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
       action: "saveWalk",
       year,
       walk,
+      cardName: form.cardName,
+      cardTagline: form.cardTagline,
+      cardDescription: form.cardDescription,
+      cardMotto: form.cardMotto,
+      scheduleRoute: form.scheduleRoute,
+      scheduleClosing: form.scheduleClosing,
       editionLabel: form.editionLabel,
       eventDate: form.eventDate,
       arrivalDate: form.arrivalDate,
@@ -294,6 +325,54 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
           Última alteração: {formatWhen(row.updatedAt)} por {row.updatedBy}.
         </p>
       )}
+
+      <h3 style={s.groupTitle}>Textos do cartão na home</h3>
+      <p style={s.cardHelp}>Em branco: o texto de sempre (aparece apagado dentro do campo).</p>
+      <div style={s.grid}>
+        <Field id={id("name")} label="Nome">
+          <input
+            id={id("name")}
+            style={s.input}
+            value={form.cardName}
+            onChange={set("cardName")}
+            placeholder={CODE_TEXTS[walk]?.name}
+            maxLength={80}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field id={id("motto")} label="Lema">
+          <input
+            id={id("motto")}
+            style={s.input}
+            value={form.cardMotto}
+            onChange={set("cardMotto")}
+            placeholder={CODE_TEXTS[walk]?.motto ?? "Sem lema"}
+            disabled={!canEdit}
+          />
+        </Field>
+      </div>
+      <div style={{ ...s.grid, marginTop: 12 }}>
+        <Field id={id("tagline")} label="Frase de apresentação">
+          <textarea
+            id={id("tagline")}
+            style={{ ...s.textarea, minHeight: 60 }}
+            value={form.cardTagline}
+            onChange={set("cardTagline")}
+            placeholder={CODE_TEXTS[walk]?.tagline}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field id={id("description")} label="Descrição">
+          <textarea
+            id={id("description")}
+            style={s.textarea}
+            value={form.cardDescription}
+            onChange={set("cardDescription")}
+            placeholder={CODE_TEXTS[walk]?.description}
+            disabled={!canEdit}
+          />
+        </Field>
+      </div>
 
       <h3 style={s.groupTitle}>Data e informações no site</h3>
       <div style={s.grid}>
@@ -383,6 +462,34 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
               style={{ ...s.textarea, minHeight: 150 }}
               value={form.scheduleWalk}
               onChange={set("scheduleWalk")}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field
+            id={id("sched-route")}
+            label="Cronograma: percurso, chegada e encerramento"
+            hint="Uma linha por item. Em branco: o texto de sempre."
+          >
+            <textarea
+              id={id("sched-route")}
+              style={{ ...s.textarea, minHeight: 150 }}
+              value={form.scheduleRoute}
+              onChange={set("scheduleRoute")}
+              placeholder={CODE_ROUTE}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field
+            id={id("sched-closing")}
+            label="Cronograma: linhas finais (em destaque)"
+            hint="Ex.: “A PAZ A TODOS.” Uma por linha."
+          >
+            <textarea
+              id={id("sched-closing")}
+              style={{ ...s.textarea, minHeight: 60 }}
+              value={form.scheduleClosing}
+              onChange={set("scheduleClosing")}
+              placeholder={CODE_CLOSING}
               disabled={!canEdit}
             />
           </Field>

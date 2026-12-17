@@ -26,8 +26,11 @@
 --   aparece como "Data:" no cartão); `arrival_date` é a chegada/pernoite na
 --   véspera, quando houver (agosto: sempre de sábado para domingo, no fim de
 --   semana mais próximo de 02/08).
--- - `details`, `schedule_arrival`, `schedule_walk`: linhas de texto separadas
---   por quebra de linha (cartão e cronograma).
+-- - `details`, `schedule_arrival`, `schedule_walk`, `schedule_route`,
+--   `schedule_closing`: linhas de texto separadas por quebra de linha (cartão e
+--   cronograma: chegada, dia do Caminho, percurso e encerramento).
+-- - `card_name`, `card_tagline`, `card_description`, `card_motto`: textos do
+--   cartão da caminhada na home. NULL = o texto de sempre (src/data/walks.ts).
 -- - Datas da inscrição em ISO 8601 COM fuso (ex.: "2027-01-05T00:00:00-03:00"),
 --   igual às envs: a tela grava sempre no horário de Brasília. As duas juntas
 --   ou nenhuma (NULL = inscrição ainda não anunciada).
@@ -43,6 +46,12 @@ CREATE TABLE IF NOT EXISTS walk_settings (
   details TEXT,
   schedule_arrival TEXT,
   schedule_walk TEXT,
+  schedule_route TEXT,
+  schedule_closing TEXT,
+  card_name TEXT,
+  card_tagline TEXT,
+  card_description TEXT,
+  card_motto TEXT,
   registration_open_at TEXT,
   registration_close_at TEXT,
   registration_cost_cents INTEGER CHECK (registration_cost_cents > 0),

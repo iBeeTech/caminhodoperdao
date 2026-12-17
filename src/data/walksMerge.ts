@@ -16,6 +16,15 @@ export interface ServerWalk {
   details: string[];
   scheduleArrival: string[];
   scheduleWalk: string[];
+  scheduleRoute?: string[];
+  scheduleClosing?: string[];
+  /** Textos do cartão; null = o texto do código. */
+  card?: {
+    name: string | null;
+    tagline: string | null;
+    description: string | null;
+    motto: string | null;
+  };
   registration: { opensAt: string; closesAt: string; spots: number | null } | null;
 }
 
@@ -67,11 +76,23 @@ export function mergeServerWalks(
     const upcoming = rows
       .filter(row => row.eventDate && row.eventDate >= today)
       .sort((a, b) => (a.eventDate! < b.eventDate! ? -1 : 1))[0];
-    if (!upcoming || !upcoming.eventDate) return { ...walk, next: null };
+
+    // Textos do cartão: os da próxima edição; sem próxima, os da mais recente.
+    const textSource = upcoming ?? [...rows].sort((a, b) => b.year - a.year)[0];
+    const card = textSource.card;
+    const texts = {
+      name: card?.name || walk.name,
+      tagline: card?.tagline || walk.tagline,
+      description: card?.description || walk.description,
+      motto: card?.motto || walk.motto,
+    };
+
+    if (!upcoming || !upcoming.eventDate) return { ...walk, ...texts, next: null };
 
     const sameEdition = walk.next?.year === upcoming.year;
     return {
       ...walk,
+      ...texts,
       // Cartaz é de uma edição específica: outra edição não herda o cartaz.
       poster: sameEdition ? walk.poster : null,
       next: {
@@ -86,6 +107,8 @@ export function mergeServerWalks(
           eventDate: upcoming.eventDate,
           arrivalItems: upcoming.scheduleArrival,
           walkItems: upcoming.scheduleWalk,
+          routeItems: upcoming.scheduleRoute ?? [],
+          closingLines: upcoming.scheduleClosing ?? [],
         },
       },
     };

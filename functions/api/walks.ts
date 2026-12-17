@@ -62,6 +62,15 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         details: lines(row.details),
         scheduleArrival: lines(row.schedule_arrival),
         scheduleWalk: lines(row.schedule_walk),
+        scheduleRoute: lines(row.schedule_route),
+        scheduleClosing: lines(row.schedule_closing),
+        // Textos do cartão: null = o texto de sempre (src/data/walks.ts).
+        card: {
+          name: row.card_name,
+          tagline: row.card_tagline,
+          description: row.card_description,
+          motto: row.card_motto,
+        },
         registration,
       };
     });

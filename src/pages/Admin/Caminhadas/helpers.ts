@@ -19,6 +19,12 @@ export interface WalkSettingsView {
   details: string | null;
   scheduleArrival: string | null;
   scheduleWalk: string | null;
+  scheduleRoute: string | null;
+  scheduleClosing: string | null;
+  cardName: string | null;
+  cardTagline: string | null;
+  cardDescription: string | null;
+  cardMotto: string | null;
   opensAt: string | null;
   closesAt: string | null;
   costCents: number | null;
@@ -184,6 +190,14 @@ export function messageForError(code: string | undefined): string {
     case "invalid_schedule_arrival":
     case "invalid_schedule_walk":
       return "Texto longo demais.";
+    case "invalid_schedule_route":
+    case "invalid_schedule_closing":
+    case "invalid_card_tagline":
+    case "invalid_card_description":
+    case "invalid_card_motto":
+      return "Texto longo demais.";
+    case "invalid_card_name":
+      return "Nome longo demais (até 80 letras).";
     case "invalid_edition_label":
       return "Edição longa demais (até 20 letras).";
     case "current_walk_incomplete":

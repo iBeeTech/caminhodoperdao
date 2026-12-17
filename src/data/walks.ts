@@ -53,6 +53,9 @@ export interface WalkInfo {
       eventDate: string | null;
       arrivalItems: string[];
       walkItems: string[];
+      /** Percurso e encerramento; vazio = texto de `landing.json`. */
+      routeItems?: string[];
+      closingLines?: string[];
     };
   } | null;
   /** Lema, quando houver. */

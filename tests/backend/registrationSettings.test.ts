@@ -122,6 +122,31 @@ describe("validação do que o admin manda", () => {
     ).toMatchObject({ ok: true, value: { details: null, editionLabel: null } });
   });
 
+  it("textos do cartão e do cronograma: nome numa linha, linhas limpas, e salvam", async () => {
+    const result = validateWalkSettings({
+      ...agostoInput,
+      cardName: "  Caminho\n do Perdão ",
+      cardMotto: "Paz e bem",
+      scheduleRoute: "Km 12: parada\n\nRetorno 16h",
+      scheduleClosing: "A PAZ A TODOS.",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { cardName: "Caminho do Perdão", scheduleRoute: "Km 12: parada\nRetorno 16h" },
+    });
+    const DB = freshDb();
+    await saveWalkSettings(DB, valid({ ...agostoInput, cardMotto: "Paz e bem" }), "a@x");
+    const stored = await readStoredSettings(DB);
+    expect(stored.walks.find(r => r.walk === "agosto")).toMatchObject({
+      card_motto: "Paz e bem",
+      card_name: null,
+    });
+    expect(validateWalkSettings({ ...agostoInput, cardName: "x".repeat(81) })).toMatchObject({
+      ok: false,
+      error: "invalid_card_name",
+    });
+  });
+
   it("caminhada só com data do evento (inscrição ainda não anunciada) é válida", () => {
     const result = validateWalkSettings({
       year: 2027,

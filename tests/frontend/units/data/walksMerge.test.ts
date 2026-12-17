@@ -80,4 +80,35 @@ describe("datas do admin por cima do texto do código", () => {
     expect(merged.next?.year).toBe(2028);
     expect(merged.poster).toBeNull();
   });
+
+  it("textos do cartão do admin trocam os do código; em branco fica o do código", () => {
+    const withTexts = row({ card: { name: "Novo nome", tagline: null, description: null, motto: "Novo lema" } });
+    const [merged] = mergeServerWalks([quaresmaStatic], [withTexts], NOW);
+    expect(merged.name).toBe("Novo nome");
+    expect(merged.motto).toBe("Novo lema");
+    expect(merged.tagline).toBe(quaresmaStatic.tagline);
+  });
+
+  it("percurso e encerramento do admin vão para o cronograma", () => {
+    const [merged] = mergeServerWalks(
+      [quaresmaStatic],
+      [row({ scheduleRoute: ["Parada no km 12"], scheduleClosing: ["A PAZ A TODOS."] })],
+      NOW
+    );
+    expect(merged.next?.schedule).toMatchObject({
+      routeItems: ["Parada no km 12"],
+      closingLines: ["A PAZ A TODOS."],
+    });
+  });
+
+  it("sem próxima edição, os textos vêm da edição mais recente", () => {
+    const after = Date.parse("2027-03-07T08:00:00-03:00");
+    const [merged] = mergeServerWalks(
+      [quaresmaStatic],
+      [row({ card: { name: "Nome 2027", tagline: null, description: null, motto: null } })],
+      after
+    );
+    expect(merged.next).toBeNull();
+    expect(merged.name).toBe("Nome 2027");
+  });
 });

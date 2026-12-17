@@ -97,6 +97,12 @@ export interface WalkSettingsRow {
   details: string | null;
   schedule_arrival: string | null;
   schedule_walk: string | null;
+  schedule_route: string | null;
+  schedule_closing: string | null;
+  card_name: string | null;
+  card_tagline: string | null;
+  card_description: string | null;
+  card_motto: string | null;
   registration_open_at: string | null;
   registration_close_at: string | null;
   registration_cost_cents: number | null;
@@ -116,7 +122,8 @@ export interface StoredSettings {
 }
 
 const WALK_COLUMNS = `event_year, walk, edition_label, event_date, arrival_date, details,
-  schedule_arrival, schedule_walk, registration_open_at, registration_close_at,
+  schedule_arrival, schedule_walk, schedule_route, schedule_closing, card_name, card_tagline,
+  card_description, card_motto, registration_open_at, registration_close_at,
   registration_cost_cents, registration_cost_monastery_cents, max_registrations,
   max_registrations_sleep, updated_at, updated_by`;
 
@@ -306,6 +313,12 @@ export interface WalkSettingsInput {
   details: string | null;
   scheduleArrival: string | null;
   scheduleWalk: string | null;
+  scheduleRoute: string | null;
+  scheduleClosing: string | null;
+  cardName: string | null;
+  cardTagline: string | null;
+  cardDescription: string | null;
+  cardMotto: string | null;
   opensAt: string | null;
   closesAt: string | null;
   costCents: number | null;
@@ -320,6 +333,8 @@ const MAX_CENTS = 100_000_00; // R$ 100.000: pega valor digitado em centavos por
 const MAX_SPOTS = 100_000;
 const MAX_TEXT = 2000;
 const MAX_LABEL = 20;
+const MAX_NAME = 80;
+const MAX_SHORT_TEXT = 300;
 
 type Check<T> = { ok: true; value: T } | { ok: false };
 
@@ -344,6 +359,13 @@ const text = (max: number) => (value: unknown): string | null => {
     .map(line => line.trim())
     .filter(Boolean)
     .join("\n");
+  return clean.length <= max ? clean : null;
+};
+
+/** Uma linha só (nome): quebra de linha vira espaço. */
+const oneLine = (max: number) => (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const clean = value.replace(/\s+/g, " ").trim();
   return clean.length <= max ? clean : null;
 };
 
@@ -372,6 +394,12 @@ export function validateWalkSettings(
     details: [optional(body.details, text(MAX_TEXT)), "invalid_details"],
     scheduleArrival: [optional(body.scheduleArrival, text(MAX_TEXT)), "invalid_schedule_arrival"],
     scheduleWalk: [optional(body.scheduleWalk, text(MAX_TEXT)), "invalid_schedule_walk"],
+    scheduleRoute: [optional(body.scheduleRoute, text(MAX_TEXT)), "invalid_schedule_route"],
+    scheduleClosing: [optional(body.scheduleClosing, text(MAX_SHORT_TEXT)), "invalid_schedule_closing"],
+    cardName: [optional(body.cardName, oneLine(MAX_NAME)), "invalid_card_name"],
+    cardTagline: [optional(body.cardTagline, text(MAX_SHORT_TEXT)), "invalid_card_tagline"],
+    cardDescription: [optional(body.cardDescription, text(MAX_TEXT)), "invalid_card_description"],
+    cardMotto: [optional(body.cardMotto, text(MAX_SHORT_TEXT)), "invalid_card_motto"],
     opensAt: [optional(body.opensAt, isoInstant), "invalid_opens_at"],
     closesAt: [optional(body.closesAt, isoInstant), "invalid_closes_at"],
     costCents: [optional(body.costCents, intIn(1, MAX_CENTS)), "invalid_cost"],
@@ -419,10 +447,12 @@ export async function saveWalkSettings(
 ): Promise<void> {
   await DB.prepare(
     `INSERT INTO walk_settings (event_year, walk, edition_label, event_date, arrival_date, details,
-       schedule_arrival, schedule_walk, registration_open_at, registration_close_at,
+       schedule_arrival, schedule_walk, schedule_route, schedule_closing, card_name, card_tagline,
+       card_description, card_motto, registration_open_at, registration_close_at,
        registration_cost_cents, registration_cost_monastery_cents, max_registrations,
        max_registrations_sleep, updated_at, updated_by)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
+       ?19, ?20, ?21, ?22)
      ON CONFLICT(event_year, walk) DO UPDATE SET
        edition_label = excluded.edition_label,
        event_date = excluded.event_date,
@@ -430,6 +460,12 @@ export async function saveWalkSettings(
        details = excluded.details,
        schedule_arrival = excluded.schedule_arrival,
        schedule_walk = excluded.schedule_walk,
+       schedule_route = excluded.schedule_route,
+       schedule_closing = excluded.schedule_closing,
+       card_name = excluded.card_name,
+       card_tagline = excluded.card_tagline,
+       card_description = excluded.card_description,
+       card_motto = excluded.card_motto,
        registration_open_at = excluded.registration_open_at,
        registration_close_at = excluded.registration_close_at,
        registration_cost_cents = excluded.registration_cost_cents,
@@ -448,6 +484,12 @@ export async function saveWalkSettings(
       input.details,
       input.scheduleArrival,
       input.scheduleWalk,
+      input.scheduleRoute,
+      input.scheduleClosing,
+      input.cardName,
+      input.cardTagline,
+      input.cardDescription,
+      input.cardMotto,
       input.opensAt,
       input.closesAt,
       input.costCents,

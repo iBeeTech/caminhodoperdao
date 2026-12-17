@@ -60,12 +60,12 @@ const AgostoCronograma: React.FC<AgostoCronogramaProps> = ({ schedule }) => {
   const walkTitle = schedule?.eventDate
     ? t("schedule.walk.titleWithDate", { date: scheduleDate(schedule.eventDate) })
     : t("schedule.walk.title");
-  const distanceItems = t("schedule.distance.items", {
-    returnObjects: true,
-  }) as string[];
-  const distanceClosingLines = t("schedule.distance.closingLines", {
-    returnObjects: true,
-  }) as string[];
+  const distanceItems = schedule?.routeItems?.length
+    ? schedule.routeItems
+    : (t("schedule.distance.items", { returnObjects: true }) as string[]);
+  const distanceClosingLines = schedule?.closingLines?.length
+    ? schedule.closingLines
+    : (t("schedule.distance.closingLines", { returnObjects: true }) as string[]);
 
   React.useEffect(() => {
     const openFromHash = () => {
