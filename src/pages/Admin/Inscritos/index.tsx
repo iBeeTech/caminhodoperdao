@@ -590,6 +590,13 @@ const InscritosPage: React.FC = () => {
                   </div>
                   {med && <div style={s.alertMed}>💊 Medicação: {med}</div>}
                   {restr && <div style={s.alertRestr}>🍽️ Restrição: {restr}</div>}
+                  {/* Dependente: o e-mail da inscrição é o de quem inscreveu, e
+                      é com essa pessoa que a organização fala. */}
+                  {(r.registered_by_name || r.registered_by_email) && (
+                    <div style={s.cardRow}>
+                      👥 Inscrito(a) por {r.registered_by_name ? formatName(r.registered_by_name) : r.registered_by_email}
+                    </div>
+                  )}
                   <div style={s.cardEmail}>{r.email || "—"}</div>
                 </div>
               );

@@ -33,6 +33,12 @@ interface Row {
   archived: number;
   /** Token do QR (migration 041). Só vem com `?current=1`; null no arquivo. */
   checkin_token?: string | null;
+  /**
+   * Quem fez a inscrição, quando foi a de um dependente (migration 046): nome e
+   * e-mail da conta. NULL quando a própria pessoa se inscreveu (e no arquivo).
+   */
+  registered_by_name: string | null;
+  registered_by_email: string | null;
 }
 
 // As colunas pedidas às duas tabelas. registrations_old nasceu de um
@@ -42,6 +48,13 @@ interface Row {
 const COLUMNS = `id, name, phone, email, status, sleep_at_monastery, pernoite_granted, is_staff,
             date_of_birth, allergy_medication_details, dietary_restriction_details, city,
             checked_in_at, checked_in_by, event_year`;
+
+// Quem inscreveu um dependente (migration 046). Subconsulta, e não JOIN, para
+// `name`/`email` de COLUMNS continuarem sendo os da inscrição sem prefixo.
+// registrations_old é anterior aos dependentes: lá vai NULL.
+const REGISTERED_BY = `(SELECT u.name FROM users u WHERE u.id = registrations.registered_by_user_id) AS registered_by_name,
+            (SELECT u.email FROM users u WHERE u.id = registrations.registered_by_user_id) AS registered_by_email`;
+const NO_REGISTERED_BY = "NULL AS registered_by_name, NULL AS registered_by_email";
 
 // GET /api/admin/registrations -> TODAS as inscrições (inclui staff) para a tela
 // /admin/inscritos. O total bate com a tabela registrations; os callouts de pagos
@@ -79,7 +92,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const edition = getCurrentEdition(context.env);
     await ensureEditionCheckinTokens(context.env.DB, edition);
     const current = await context.env.DB.prepare(
-      `SELECT ${COLUMNS}, walk, 0 AS archived, checkin_token FROM registrations
+      `SELECT ${COLUMNS}, walk, 0 AS archived, checkin_token, ${REGISTERED_BY} FROM registrations
         WHERE event_year = ?1 AND walk = ?2
         ORDER BY name COLLATE NOCASE`
     )
@@ -109,11 +122,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // `walk` (migration 040) existe só na tabela viva: o arquivo de 2026 é
   // inteiro da caminhada de agosto, então ele recebe o valor fixo.
   const sql = hasArchive
-    ? `SELECT ${COLUMNS}, walk, 0 AS archived FROM registrations
+    ? `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY} FROM registrations
        UNION ALL
-       SELECT ${COLUMNS}, 'agosto' AS walk, 1 AS archived FROM registrations_old
+       SELECT ${COLUMNS}, 'agosto' AS walk, 1 AS archived, ${NO_REGISTERED_BY} FROM registrations_old
        ORDER BY name COLLATE NOCASE`
-    : `SELECT ${COLUMNS}, walk, 0 AS archived FROM registrations
+    : `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY} FROM registrations
        ORDER BY name COLLATE NOCASE`;
 
   const result = await context.env.DB.prepare(sql).all<Row>();
