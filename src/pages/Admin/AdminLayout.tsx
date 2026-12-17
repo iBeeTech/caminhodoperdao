@@ -41,6 +41,7 @@ export const GROUPS: readonly NavEntry[] = [
       { to: "/admin/estorno", label: "Estornos" },
       { to: "/admin/inscricao-manual", label: "Inscrição manual" },
       { to: "/admin/inscritos", label: "Inscritos" },
+      { to: "/admin/loja", label: "Loja (produtos e retirada)" },
       { to: "/admin/lista-espera", label: "Lista de espera" },
       { to: "/admin/planilhas", label: "Planilhas" },
     ],

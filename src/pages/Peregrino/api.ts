@@ -460,6 +460,29 @@ export function messageForError(error: unknown): string {
     invalid_hosting_address: "Escreva o endereço de onde a pessoa vai ficar.",
     invalid_hosting_phone: "Telefone de contato inválido. Use DDD + número.",
     no_hosting_offer: "Você não tem acolhimento cadastrado nesta edição.",
+    map_needs_city: "Preencha sua cidade e estado no cadastro antes de entrar no mapa.",
   };
   return map[error.message] || "Não foi possível salvar. Tente de novo.";
+}
+
+/**
+ * Mapa /peregrinos (migration 041): opt-in, padrão desligado. O mapa mostra só
+ * a cidade agregada, nunca o nome.
+ */
+export interface MapConsent {
+  showOnMap: boolean;
+  consentedAt: number | null;
+  /** Como a cidade vai aparecer (nome oficial do IBGE, quando casou). */
+  city: string;
+  state: string;
+  /** false = a cidade do cadastro não casou: entra como "outras cidades" do estado. */
+  cityFound: boolean;
+}
+
+export function fetchMapConsent(): Promise<MapConsent> {
+  return request<MapConsent>("/api/me/mapa");
+}
+
+export function saveMapConsent(showOnMap: boolean): Promise<MapConsent> {
+  return request<MapConsent>("/api/me/mapa", { method: "PUT", body: JSON.stringify({ showOnMap }) });
 }

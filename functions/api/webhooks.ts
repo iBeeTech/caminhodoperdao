@@ -10,6 +10,11 @@ import {
   promoteToMonastery,
   clearMonasteryUpgradeRef,
 } from '../_utils/registrations';
+import {
+  cancelPendingOrder,
+  findShopOrderByPaymentRefs,
+  markShopOrderPaid,
+} from '../_utils/shop';
 
 function getCandidatePaymentRefs(payload: WooviWebhookPayload): string[] {
   const refs = [
@@ -211,6 +216,15 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
           console.log(`Pedido de fotos confirmado: ${photoOrder.id} (${photoOrder.photo_count} foto(s))`);
         }
 
+        // Pedido da Loja (migration 041): marca pago. O estoque já foi reservado
+        // quando o pedido nasceu.
+        const shopOrder = await findShopOrderByPaymentRefs(context.env.DB, paymentRefs);
+        if (shopOrder) {
+          matchedAny = true;
+          await markShopOrderPaid(context.env.DB, shopOrder);
+          console.log(`Pedido da loja pago: ${shopOrder.id}`);
+        }
+
         // Pagamento da DIFERENÇA da troca geral -> pernoite: promove a inscrição (já PAGA)
         // para pernoite. A inscrição em si continua PAID; só passa a dormir no mosteiro.
         const upgrade = await findMonasteryUpgradeByPaymentRefs(context.env.DB, paymentRefs);
@@ -272,6 +286,15 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
             .bind(new Date().toISOString(), photoOrder.id)
             .run();
           console.log(`Pedido de fotos cancelado (expirado): ${photoOrder.id}`);
+        }
+
+        // PIX da Loja vencido: o pedido vira CANCELED e o estoque volta à
+        // prateleira (só se ainda estava PENDING).
+        const shopOrder = await findShopOrderByPaymentRefs(context.env.DB, paymentRefs);
+        if (shopOrder) {
+          matchedAny = true;
+          await cancelPendingOrder(context.env.DB, shopOrder.id);
+          console.log(`Pedido da loja cancelado (expirado): ${shopOrder.id}`);
         }
 
         // Cobrança de diferença (upgrade) expirada: a troca não se concretizou. A inscrição

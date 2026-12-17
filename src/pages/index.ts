@@ -32,3 +32,6 @@ export { default as PeregrinoDashboard } from "./Peregrino/Dashboard";
 export { default as PeregrinoMedalhas } from "./Peregrino/Medalhas";
 export { default as UploadFotos } from "./UploadFotos";
 export { default as PedidoDeFotos } from "./Gallery/Pedido";
+export { default as Loja } from "./Loja";
+export { default as Peregrinos } from "./Peregrinos";
+export { default as AdminLoja } from "./Admin/Loja";

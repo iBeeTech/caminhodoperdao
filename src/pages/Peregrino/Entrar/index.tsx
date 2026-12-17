@@ -35,6 +35,9 @@ const OTP_LENGTH = 6;
 
 const s = peregrinoStyles;
 
+/** Para onde o login pode devolver a pessoa (ver goToDashboard). */
+const VOLTAR_PERMITIDOS = ["/loja", "/peregrinos", "/perfil"];
+
 const PeregrinoEntrar: React.FC = () => {
   const navigate = useNavigate();
   // Quem chegou pelo botão "Cadastrar-se" do cabeçalho já entra no passo de
@@ -58,9 +61,18 @@ const PeregrinoEntrar: React.FC = () => {
 
   // Quem entra cai na caminhada, não no cadastro: o dashboard é o que a pessoa
   // vem ver. O perfil fica a um clique, no menu da conta.
+  //
+  // Exceção: `?voltar=/loja` (ou /peregrinos) devolve a pessoa para onde ela
+  // estava — quem entrou para fechar o carrinho não pode perder o carrinho.
+  // Só caminhos internos da lista abaixo: aceitar qualquer endereço faria do
+  // login um redirecionador para site de golpe.
   const goToDashboard = (token: string) => {
     setUserToken(token);
-    navigate("/dashboard");
+    const voltar =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("voltar")
+        : null;
+    navigate(voltar && VOLTAR_PERMITIDOS.includes(voltar) ? voltar : "/dashboard");
   };
 
   const handleLogin = async () => {

@@ -186,6 +186,21 @@ const Header: React.FC<HeaderProps> = ({ title, showNavigation = true }) => {
         },
       ],
     },
+    {
+      label: "Peregrinos",
+      items: [
+        {
+          label: "Mapa dos peregrinos",
+          href: "/peregrinos",
+          hint: "De quais cidades vêm os peregrinos",
+        },
+        {
+          label: "Loja",
+          href: "/loja",
+          hint: "Produtos do Caminho, com retirada no dia da caminhada",
+        },
+      ],
+    },
     // "Meu Caminho" no lugar de "Dashboard": a palavra descreve o que a pessoa
     // vai encontrar (a caminhada dela, ano a ano) em vez do tipo de tela.
     ...(isLoggedIn ? [{ label: "Meu Caminho", href: "/dashboard" }] : []),
