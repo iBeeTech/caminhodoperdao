@@ -216,7 +216,7 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
           console.log(`Pedido de fotos confirmado: ${photoOrder.id} (${photoOrder.photo_count} foto(s))`);
         }
 
-        // Pedido da Loja (migration 041): marca pago. O estoque já foi reservado
+        // Pedido da Loja (migration 042): marca pago. O estoque já foi reservado
         // quando o pedido nasceu.
         const shopOrder = await findShopOrderByPaymentRefs(context.env.DB, paymentRefs);
         if (shopOrder) {

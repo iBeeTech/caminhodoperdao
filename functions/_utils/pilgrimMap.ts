@@ -6,7 +6,7 @@ import { ESTADOS, MUNICIPIOS } from "../_data/municipios";
  * O que sai daqui é PÚBLICO, então a regra é estreita de propósito:
  *
  * - Só entra quem marcou "quero aparecer no mapa" no /perfil (opt-in, padrão
- *   desligado, migration 041).
+ *   desligado, migration 042).
  * - Só sai CIDADE AGREGADA: "12 peregrinos de Franca/SP". Nenhum nome, foto,
  *   e-mail, CEP ou endereço passa por esta função — ela nem recebe esses campos.
  * - O ponto é o CENTRO da cidade (coordenada do IBGE), não o CEP. Assim o pin

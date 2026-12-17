@@ -2,7 +2,7 @@
 import { deleteWooviCharge } from "./woovi";
 
 /**
- * Loja do Caminho do Perdão (bloco 10 do Planning.md, migration 041).
+ * Loja do Caminho do Perdão (bloco 10 do Planning.md, migration 042).
  *
  * A tubulação de dinheiro é a mesma da camiseta e das fotos: uma cobrança PIX
  * da Woovi por pedido, casada pelo `payment_ref` no webhook. O que é novo aqui

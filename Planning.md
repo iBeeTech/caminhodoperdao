@@ -284,7 +284,7 @@ Não existe **nenhum storage de imagem** no projeto: os bindings são D1, KV
 
 ## 6. `/peregrinos` — mapa dos inscritos
 
-> **Implementado em 17/12/2026** (migration 041, PR da Loja e do mapa), com estas
+> **Implementado em 17/12/2026** (migration 042, PR da Loja e do mapa), com estas
 > escolhas: opt-in no `/perfil` (padrão desligado, grava `map_consent_at`);
 > página **pública** mostrando só a **cidade agregada**, sem nome, foto ou
 > endereço; ponto no centro da cidade (coordenadas do IBGE embutidas em
@@ -618,7 +618,7 @@ CREATE UNIQUE INDEX idx_photo_order_download_token
 ## 10. Loja do Caminho do Perdão
 
 *(Frente adicionada em 04/08/2026. **Implementada em 17/12/2026**, migration
-041: `/loja`, "Meus pedidos" na própria `/loja` e `/admin/loja`. Escolhas
+042: `/loja`, "Meus pedidos" na própria `/loja` e `/admin/loja`. Escolhas
 feitas na falta de resposta: exige conta; estoque opcional por variação
 (`stock_qty` é o saldo, reservado no pedido e devolvido quando o PIX vence ou a
 pessoa cancela; vazio = pré-venda); só PIX da Woovi; a pessoa marca que entendeu

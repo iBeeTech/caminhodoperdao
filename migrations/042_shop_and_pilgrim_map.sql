@@ -1,12 +1,15 @@
 -- Loja do Caminho do Perdão (bloco 10 do Planning.md) e mapa /peregrinos
 -- (bloco 6).
 --
+-- ⚠️ NUMERAÇÃO: 040 é do PR #1 (caminhadas), 041 é do PR #3 (QR de
+-- credenciamento, 041_checkin_token.sql). Esta é a 042: aplique depois das duas.
+--
 -- ⚠️ ORDEM DE APLICAÇÃO: só ADITIVA (tabelas novas e duas colunas com default),
 -- segura com o código antigo no ar. Aplique em produção ANTES de publicar o
 -- código que a usa:
 --
 --   wrangler d1 execute caminhodoperdao-db --env production --remote \
---     --file migrations/041_shop_and_pilgrim_map.sql
+--     --file migrations/042_shop_and_pilgrim_map.sql
 --
 -- NÃO cria produto nenhum. O catálogo nasce vazio e é a organização que
 -- cadastra pelo /admin/loja. Para testar localmente há o

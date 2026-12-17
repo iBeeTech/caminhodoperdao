@@ -2,7 +2,7 @@ import { clearUserToken, getUserToken } from "../../utils/auth/userSession";
 import { SessionExpiredError } from "../Peregrino/api";
 
 /**
- * Conversa da Loja com a API (migration 041).
+ * Conversa da Loja com a API (migration 042).
  *
  * A vitrine é pública; comprar e ver pedidos exige conta. Preço e total vêm
  * SEMPRE do servidor: a tela só mostra.

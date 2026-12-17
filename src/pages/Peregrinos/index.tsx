@@ -127,8 +127,10 @@ const Peregrinos: React.FC = () => {
   React.useEffect(() => {
     let active = true;
     fetch("/api/peregrinos")
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error("map_unavailable"))))
-      .then((json: PilgrimMap) => active && setData(json))
+      .then(r => (r.ok ? (r.json() as Promise<PilgrimMap>) : Promise.reject(new Error("map_unavailable"))))
+      .then(json => {
+        if (active) setData(json);
+      })
       .catch(() => active && setError("Não foi possível carregar o mapa agora."));
     return () => {
       active = false;

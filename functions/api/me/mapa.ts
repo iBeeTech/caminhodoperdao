@@ -4,7 +4,7 @@ import { UserAuthEnv, authorizeUserRequest } from "../../_utils/userAuth";
 import { locateCity } from "../../_utils/pilgrimMap";
 
 /**
- * Consentimento do mapa /peregrinos (migration 041).
+ * Consentimento do mapa /peregrinos (migration 042).
  *
  * Endpoint próprio, e não um campo a mais no PUT /api/me: aquele PUT regrava o
  * perfil inteiro, e o consentimento precisa de registro próprio (quando foi

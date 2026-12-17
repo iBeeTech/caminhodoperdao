@@ -84,7 +84,7 @@ function validar(raw: unknown): { ok: true; value: ProductInput } | { ok: false;
     });
   }
 
-  // Produto sem variação tem UMA linha com rótulo vazio (ver migration 041).
+  // Produto sem variação tem UMA linha com rótulo vazio (ver migration 042).
   if (!variants.length) variants.push({ id: null, label: "", stock: null, isActive: true });
   // Com mais de uma variação, rótulo vazio não diz nada na tela de compra.
   if (variants.length > 1 && variants.some(v => !v.label)) {

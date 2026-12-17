@@ -466,7 +466,7 @@ export function messageForError(error: unknown): string {
 }
 
 /**
- * Mapa /peregrinos (migration 041): opt-in, padrão desligado. O mapa mostra só
+ * Mapa /peregrinos (migration 042): opt-in, padrão desligado. O mapa mostra só
  * a cidade agregada, nunca o nome.
  */
 export interface MapConsent {
