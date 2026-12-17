@@ -94,29 +94,38 @@
         "title": "Antes de começar",
         "intro": "Informações importantes:",
         "items": {
-            "tshirtSeparate": {
-                "title": "Camiseta é compra à parte",
-                "desc": "Não precisa se inscrever na Caminhada para comprar."
+            "accountNeeded": {
+                "title": "A inscrição é feita na sua conta",
+                "desc": "Crie sua conta (ou entre), confirme o e-mail e faça a inscrição em Meu Caminho."
+            },
+            "onePerWalk": {
+                "title": "Uma inscrição por pessoa em cada caminhada",
+                "desc": "Cada pessoa se inscreve uma vez por caminhada, com o próprio CPF."
+            },
+            "registrationWindow": {
+                "title": "Inscrições de {{opens}} a {{closes}}",
+                "desc": "{{walk}}: {{spots}} vagas.",
+                "descNoSpots": "{{walk}}."
             },
             "paymentDeadline": {
-                "title": "Pague em até 24h",
-                "desc": "Depois desse prazo a inscrição é cancelada — mas dá para refazer."
+                "title": "Pague o PIX em até {{hours}}h",
+                "desc": "Depois desse prazo a inscrição é cancelada, mas dá para refazer em Meu Caminho."
             },
             "paymentReceipt": {
-                "title": "Comprovante de pagamento",
-                "desc": "Você receberá o comprovante de pagamento via e-mail."
+                "title": "Comprovante por e-mail",
+                "desc": "Assim que o PIX é confirmado, o comprovante chega no e-mail da sua conta."
             },
-            "cpfRule": {
-                "title": "1 inscrição por CPF",
-                "desc": "Porém o mesmo CPF pode comprar várias camisetas."
+            "shop": {
+                "title": "Camiseta e outros itens são à parte",
+                "desc": "Compre na Loja do site, com retirada no dia da caminhada. Não precisa estar inscrito."
             },
-            "tshirtCancel": {
-                "title": "Cancelar camiseta?",
-                "desc": "Clique em \"Visualizar pedidos\" e clique no botão \"Cancelar compra\" da compra específica que quer cancelar."
+            "shopCancel": {
+                "title": "Cancelar pedido da Loja?",
+                "desc": "Na Loja, em \"Meus pedidos\", toque em \"Cancelar pedido\" enquanto o PIX não foi pago."
             },
             "registrationCancel": {
                 "title": "Cancelar inscrição?",
-                "desc": "Clique em \"Já me inscrevi\" na seção de inscrições e clique no botão \"Cancelar inscrição\"."
+                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\"."
             }
         },
         "whatsapp": "Conversar por WhatsApp",
