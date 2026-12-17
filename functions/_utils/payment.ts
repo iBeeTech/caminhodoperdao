@@ -91,11 +91,18 @@ export function parseRegistrationCostCents(rawValue: unknown): number | null {
   return Math.round(reais * 100);
 }
 
+// No Workers não existe `process` (sem nodejs_compat): ler direto daria
+// ReferenceError quando a variável não estivesse no env. Nos testes (Node) ele
+// existe e continua servindo de fallback.
+function nodeEnv(name: string): string | undefined {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+}
+
 export function getPaymentProvider(env?: any): PaymentProvider {
   // Check if WOOVI_APP_ID is available
-  const appId = env?.WOOVI_APP_ID || process.env.WOOVI_APP_ID;
+  const appId = env?.WOOVI_APP_ID || nodeEnv('WOOVI_APP_ID');
   const registrationCostCents =
-    parseRegistrationCostCents(env?.REGISTRATION_COST || process.env.REGISTRATION_COST) ?? 1000;
+    parseRegistrationCostCents(env?.REGISTRATION_COST || nodeEnv('REGISTRATION_COST')) ?? 1000;
   
   if (!appId) {
     throw new Error('WOOVI_APP_ID not configured. Please set the WOOVI_APP_ID secret in Cloudflare.');

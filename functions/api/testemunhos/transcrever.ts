@@ -61,7 +61,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return badRequest("invalid_form_data");
   }
 
-  const audio = form.get("audio");
+  // Os tipos padrão do Workers dizem que get() só devolve string, mas com a
+  // compatibility_date do projeto o runtime entrega File para upload.
+  const audio: unknown = form.get("audio");
   if (!(audio instanceof File)) {
     return badRequest("audio_required");
   }

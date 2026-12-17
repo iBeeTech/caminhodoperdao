@@ -45,7 +45,11 @@ function contexto2d(largura: number, altura: number): CanvasRenderingContext2D {
 async function decodificar(arquivo: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if (typeof createImageBitmap === "function") {
     try {
-      return await createImageBitmap(arquivo, { imageOrientation: "from-image" });
+      // O lib.dom do TypeScript 4.9 (fixado pelo react-scripts) ainda não
+      // conhece "from-image", que é o valor atual da spec; daí o cast.
+      return await createImageBitmap(arquivo, {
+        imageOrientation: "from-image" as unknown as ImageOrientation,
+      });
     } catch {
       // Safari antigo não aceita a opção. Cai no <img>, que aplica o EXIF sozinho.
     }

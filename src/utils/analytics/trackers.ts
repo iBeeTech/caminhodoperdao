@@ -5,7 +5,7 @@
 
 import { track } from "./track";
 import { amplitudeEventNames } from "./amplitudeClient";
-import type { BaseEventProps } from "./events";
+import type { BaseEventProps, EventNameType } from "./events";
 
 export const trackScreenView = async ({
   pageName,
@@ -47,7 +47,7 @@ export const trackNonInteraction = async ({
   extra?: Record<string, any>;
 }): Promise<void> => {
   // Map to appropriate event based on category/action
-  let eventName: string = amplitudeEventNames.SECTION_VIEWED;
+  let eventName: EventNameType = amplitudeEventNames.SECTION_VIEWED;
 
   if (action === "section_view" && sectionId && sectionName) {
     eventName = amplitudeEventNames.SECTION_VIEWED;
@@ -82,7 +82,7 @@ export const trackInteraction = async ({
   href?: string;
   extra?: Record<string, any>;
 }): Promise<void> => {
-  let eventName = amplitudeEventNames.CTA_CLICKED;
+  let eventName: EventNameType = amplitudeEventNames.CTA_CLICKED;
   const props: BaseEventProps = {
     page_name: pageName,
   };

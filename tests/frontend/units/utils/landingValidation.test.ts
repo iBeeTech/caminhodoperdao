@@ -48,6 +48,7 @@ const mockT = (key: string) => {
     "signup.errors.termsRequired": "Aceite os termos",
     "signup.errors.allergyMedicationRequired": "Informe se tem alergia",
     "signup.errors.dietaryRestrictionRequired": "Informe restrição alimentar",
+    "signup.errors.genderRequired": "Informe o gênero",
   };
   return messages[key] || key;
 };
@@ -96,6 +97,8 @@ describe("validateRegistrationForm", () => {
       city: "São Paulo",
       state: "SP",
       sleepAtMonastery: "yes",
+      // Gênero virou obrigatório no formulário (mesma lista do servidor).
+      gender: "FEMININO",
       emergencyContactName: "Maria Silva",
       emergencyContactPhone: "11888888888",
     };
@@ -115,6 +118,7 @@ describe("validateRegistrationForm", () => {
       city: createMockRef(values.city),
       state: createMockRef(values.state),
       sleepAtMonastery: createMockSelectRef(values.sleepAtMonastery),
+      gender: createMockSelectRef(values.gender),
       emergencyContactName: createMockRef(values.emergencyContactName),
       emergencyContactPhone: createMockRef(values.emergencyContactPhone),
       // Campos obrigatórios de marcação: termos aceitos e "não" para alergia/dieta.
