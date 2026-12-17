@@ -1,5 +1,6 @@
 import React from "react";
-import { WALKS, WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
+import { WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
+import { useWalks } from "../../../../../hooks/useWalks";
 import AgostoCronograma from "./AgostoCronograma";
 import {
   Badge,
@@ -25,9 +26,10 @@ import {
  * topo da home: é a primeira coisa que quem chega precisa saber — quando é a
  * próxima e se já dá para se inscrever.
  *
- * O estado da inscrição (em breve / aberta / encerrada) sai da data em
- * `src/data/walks.ts`. A palavra final é sempre do servidor: a tela de
- * inscrição dentro da conta lê a janela da env e recusa fora dela.
+ * Datas, linhas do cartão e inscrição vêm do `/admin/caminhadas` (via
+ * `useWalks`), com `src/data/walks.ts` como texto inicial. A palavra final é
+ * do servidor: a inscrição dentro da conta usa a janela do admin, com as envs
+ * só como padrão.
  */
 
 function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info"; label: string } | null {
@@ -90,7 +92,7 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
 
       {walk.motto && <Motto>“{walk.motto}”</Motto>}
 
-      {walk.key === "agosto" && <AgostoCronograma />}
+      {walk.key === "agosto" && <AgostoCronograma schedule={walk.next?.schedule} />}
 
       {/* Sem botão de conta ou inscrição nos cartões (pedido de 17/12/2026):
           criar conta fica nos botões "Criar conta" do topo e do fim da home,
@@ -99,21 +101,24 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
   );
 };
 
-const WalksSection: React.FC = () => (
-  <WalksSectionWrapper id="caminhadas">
-    <Container>
-      <Title>As caminhadas do ano</Title>
-      <Intro>
-        Pela mesma rota do Caminho do Perdão, caminhamos em três tempos do ano, cada um com a
-        sua intenção.
-      </Intro>
-      <Grid>
-        {WALKS.map(walk => (
-          <WalkCard key={walk.key} walk={walk} />
-        ))}
-      </Grid>
-    </Container>
-  </WalksSectionWrapper>
-);
+const WalksSection: React.FC = () => {
+  const walks = useWalks();
+  return (
+    <WalksSectionWrapper id="caminhadas">
+      <Container>
+        <Title>As caminhadas do ano</Title>
+        <Intro>
+          Pela mesma rota do Caminho do Perdão, caminhamos em três tempos do ano, cada um com a
+          sua intenção.
+        </Intro>
+        <Grid>
+          {walks.map(walk => (
+            <WalkCard key={walk.key} walk={walk} />
+          ))}
+        </Grid>
+      </Container>
+    </WalksSectionWrapper>
+  );
+};
 
 export default WalksSection;

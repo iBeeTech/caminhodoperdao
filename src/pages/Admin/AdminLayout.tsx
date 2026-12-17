@@ -59,6 +59,7 @@ export const GROUPS: readonly NavEntry[] = [
     label: "Sistema",
     superAdminOnly: true,
     items: [
+      { to: "/admin/caminhadas", label: "Caminhadas e inscrições (datas, valores, vagas)" },
       { to: "/admin/contas", label: "Contas e papéis" },
       { to: "/admin/convites", label: "Convites" },
       { to: "/admin/pedidos-fotos", label: "Pedidos de fotos" },

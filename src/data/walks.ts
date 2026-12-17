@@ -44,6 +44,19 @@ export interface WalkInfo {
     details: string[];
     /** Janela de inscrição, se já anunciada. ISO com fuso de Brasília. */
     registration: { opensAt: string; closesAt: string; spots: number | null } | null;
+    /**
+     * Cronograma vindo do `/admin/caminhadas` (hoje só o de agosto usa). Sem
+     * ele, o cronograma segue com o texto de `landing.json`.
+     */
+    schedule?: {
+      arrivalDate: string | null;
+      eventDate: string | null;
+      arrivalItems: string[];
+      walkItems: string[];
+      /** Percurso e encerramento; vazio = texto de `landing.json`. */
+      routeItems?: string[];
+      closingLines?: string[];
+    };
   } | null;
   /** Lema, quando houver. */
   motto: string | null;

@@ -17,6 +17,8 @@ export interface PaymentChargeInput {
   comment?: string;
   taxId?: string;
   additionalInfo?: Array<{ key: string; value: string }>;
+  /** Validade do PIX em segundos. Sem ela, 24h (a regra de sempre). */
+  expiresInSeconds?: number;
 }
 
 export interface PaymentProvider {
@@ -39,9 +41,15 @@ class WooviPixProvider implements PaymentProvider {
     comment,
     taxId,
     additionalInfo,
+    expiresInSeconds,
   }: PaymentChargeInput): Promise<PaymentCharge> {
     const correlationId = crypto.randomUUID();
-    const expiresIn = 86400; // 24 horas em segundos
+    // 24 horas em segundos, salvo quando quem cobra diz outro prazo (a inscrição
+    // segue o prazo do /admin/caminhadas).
+    const expiresIn =
+      expiresInSeconds && Number.isInteger(expiresInSeconds) && expiresInSeconds > 0
+        ? expiresInSeconds
+        : 86400;
     const valueCents = amountCents ?? this.registrationCostCents;
 
     const customer = {

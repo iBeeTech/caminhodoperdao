@@ -2,6 +2,7 @@
 import { getPaymentProvider, parseRegistrationCostCents } from "./payment";
 import { savePayment } from "./payments";
 import { Edition, walkLabel } from "./eventYear";
+import { getPaymentDeadlineHours } from "./registrationSettings";
 
 /**
  * A cobrança da inscrição: PIX pela Woovi.
@@ -19,6 +20,8 @@ export interface CheckoutEnv {
   SITE_URL?: string;
   REGISTRATION_COST?: string;
   REGISTRATION_COST_MONASTERY?: string;
+  /** Prazo do PIX em horas (ver getPaymentDeadlineHours). */
+  PAYMENT_DEADLINE_HOURS?: string;
 }
 
 /** Nome gravado em `registrations.payment_provider`. */
@@ -61,8 +64,8 @@ export class CheckoutError extends Error {
   }
 }
 
-/** Validade de uma cobrança da inscrição: 24h, a mesma regra do PIX de 2026. */
-const CHARGE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Validade de uma cobrança da inscrição: o prazo do PIX do admin (padrão 24h). */
+const chargeTtlMs = (env: CheckoutEnv) => getPaymentDeadlineHours(env) * 60 * 60 * 1000;
 
 export async function createRegistrationCharge(
   env: CheckoutEnv,
@@ -84,15 +87,17 @@ async function createWooviCharge(
   if (!env.WOOVI_APP_ID) throw new CheckoutError("payment_provider_not_configured");
 
   const provider = getPaymentProvider(env);
+  const ttl = chargeTtlMs(env);
   const charge = await provider.createCharge({
     name: input.name,
     email: input.email,
     amountCents,
     comment: description,
+    expiresInSeconds: ttl / 1000,
   });
 
   const now = Date.now();
-  const expiresAt = charge.expires_at ? Date.parse(charge.expires_at) || now + CHARGE_TTL_MS : now + CHARGE_TTL_MS;
+  const expiresAt = charge.expires_at ? Date.parse(charge.expires_at) || now + ttl : now + ttl;
 
   await savePayment(env.DB, {
     email: input.email,
@@ -156,7 +161,7 @@ export async function loadRegistrationCharge(
     pix: {
       brcode: row.brcode,
       qrCodeImage: row.qr_code_image,
-      expiresAt: row.expires_at ?? Date.now() + CHARGE_TTL_MS,
+      expiresAt: row.expires_at ?? Date.now() + 24 * 60 * 60 * 1000,
     },
   };
 }
