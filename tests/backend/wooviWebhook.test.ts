@@ -10,7 +10,7 @@ vi.mock("../../functions/_utils/enforceCapacity", () => ({
   enforceCapacity: vi.fn(async () => undefined),
 }));
 
-import { onRequestPost as webhookPost } from "../../functions/api/webhooks";
+import { onRequestPost as webhookPost, expectedAmountCents } from "../../functions/api/webhooks";
 import { getWooviCharge } from "../../functions/_utils/woovi";
 import { enforceCapacity } from "../../functions/_utils/enforceCapacity";
 import {
@@ -75,6 +75,8 @@ interface Reg {
 class FakeD1 {
   registrations: Reg[] = [];
   payments: Array<{ correlation_id: string; provider_charge_id: string; amount_cents: number }> = [];
+  /** Banco sem a tabela da Loja (antes da migration 042). */
+  semLoja = false;
 
   prepare(query: string) {
     const db = this;
@@ -102,7 +104,7 @@ class FakeD1 {
         this.payments.find((p) => p.correlation_id === a[0] || p.provider_charge_id === a[0]) ?? null
       );
     }
-    if (q.includes("FROM shop_order")) throw new Error("no such table: shop_order");
+    if (q.includes("FROM shop_order") && this.semLoja) throw new Error("no such table: shop_order");
     if (q.startsWith("SELECT event_year, walk FROM registrations")) {
       return { event_year: 2027, walk: "quaresma" };
     }
@@ -394,6 +396,16 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
 
     expect(env.DB.registrations[0].status).toBe("CANCELED");
     expect(env.DB.registrations[1].status).toBe("PAID");
+  });
+});
+
+describe("valor esperado da cobrança", () => {
+  it("ignora a tabela da Loja quando ela ainda não existe", async () => {
+    const db = new FakeD1();
+    db.semLoja = true;
+    expect(await expectedAmountCents(db, ["REF-X"])).toBeNull();
+    db.payments.push({ correlation_id: "REF-X", provider_charge_id: "REF-X", amount_cents: 4200 });
+    expect(await expectedAmountCents(db, ["REF-X"])).toBe(4200);
   });
 });
 
