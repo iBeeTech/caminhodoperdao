@@ -21,6 +21,10 @@ export const TestimonialsGrid = styled.div`
 
 export const TestimonialCard = styled.article`
   background: #f8f9fa;
+  /* Texto sem espaço (link, nome comprido) não pode alargar o card além da
+     coluna. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 2rem;
   border-radius: 20px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
