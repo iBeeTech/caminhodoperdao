@@ -240,6 +240,11 @@ export interface MyRegistration {
     paidAt: string | null;
     /** Cobrança em aberto da inscrição pendente (null se venceu ou não há). */
     payment: RegistrationPayment | null;
+    /**
+     * Token do QR code de credenciamento (migration 041). Só vem com a
+     * inscrição PAGA; null nos outros casos.
+     */
+    checkinToken: string | null;
   } | null;
 }
 
@@ -431,6 +436,9 @@ export function messageForError(error: unknown): string {
     registration_not_pending: "Esta inscrição não está aguardando pagamento.",
     no_registration: "Você não tem inscrição nesta caminhada.",
     invalid_current_password: "A senha atual não confere.",
+    too_many_attempts: "Muitas tentativas erradas. Espere 15 minutos e tente de novo.",
+    payment_already_made:
+      "O pagamento desta inscrição acabou de ser confirmado, então ela não foi cancelada. Atualize a página.",
     password_too_short: "A senha nova precisa ter pelo menos 8 caracteres.",
     already_registered: "Você já tem inscrição nesta edição.",
     cpf_already_registered: "Já existe inscrição com este CPF nesta edição.",
@@ -460,6 +468,29 @@ export function messageForError(error: unknown): string {
     invalid_hosting_address: "Escreva o endereço de onde a pessoa vai ficar.",
     invalid_hosting_phone: "Telefone de contato inválido. Use DDD + número.",
     no_hosting_offer: "Você não tem acolhimento cadastrado nesta edição.",
+    map_needs_city: "Preencha sua cidade e estado no cadastro antes de entrar no mapa.",
   };
   return map[error.message] || "Não foi possível salvar. Tente de novo.";
+}
+
+/**
+ * Mapa /peregrinos (migration 042): opt-in, padrão desligado. O mapa mostra só
+ * a cidade agregada, nunca o nome.
+ */
+export interface MapConsent {
+  showOnMap: boolean;
+  consentedAt: number | null;
+  /** Como a cidade vai aparecer (nome oficial do IBGE, quando casou). */
+  city: string;
+  state: string;
+  /** false = a cidade do cadastro não casou: entra como "outras cidades" do estado. */
+  cityFound: boolean;
+}
+
+export function fetchMapConsent(): Promise<MapConsent> {
+  return request<MapConsent>("/api/me/mapa");
+}
+
+export function saveMapConsent(showOnMap: boolean): Promise<MapConsent> {
+  return request<MapConsent>("/api/me/mapa", { method: "PUT", body: JSON.stringify({ showOnMap }) });
 }

@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { badRequest, json, notFound } from "../../_utils/responses";
+import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
 import { canonicalizeCpf, isValidCpf } from "../../_utils/cpfValidation";
 import { decryptCpf, encryptCpf } from "../../_utils/cpfCrypto";
 import { getByCpfEncrypted } from "../../_utils/registrations";
@@ -51,7 +52,7 @@ export const onRequestGet: PagesFunction<StaffRegistrationEnv> = async context =
     if (key && iv) {
       try {
         const enc = await encryptCpf(canonicalizeCpf(cpf), key, iv);
-        const reg = await getByCpfEncrypted(context.env.DB, enc);
+        const reg = await getByCpfEncrypted(context.env.DB, enc, getCurrentEdition(context.env));
         if (reg && reg.is_staff === 0 && (reg.status === "PAID" || reg.status === "PENDING")) {
           peregrino = true;
         }

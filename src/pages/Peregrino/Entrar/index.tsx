@@ -35,6 +35,9 @@ const OTP_LENGTH = 6;
 
 const s = peregrinoStyles;
 
+/** Para onde o login pode devolver a pessoa (ver goToDashboard). */
+const VOLTAR_PERMITIDOS = ["/loja", "/peregrinos", "/perfil"];
+
 const PeregrinoEntrar: React.FC = () => {
   const navigate = useNavigate();
   // Quem chegou pelo botão "Cadastrar-se" do cabeçalho já entra no passo de
@@ -58,9 +61,18 @@ const PeregrinoEntrar: React.FC = () => {
 
   // Quem entra cai na caminhada, não no cadastro: o dashboard é o que a pessoa
   // vem ver. O perfil fica a um clique, no menu da conta.
+  //
+  // Exceção: `?voltar=/loja` (ou /peregrinos) devolve a pessoa para onde ela
+  // estava — quem entrou para fechar o carrinho não pode perder o carrinho.
+  // Só caminhos internos da lista abaixo: aceitar qualquer endereço faria do
+  // login um redirecionador para site de golpe.
   const goToDashboard = (token: string) => {
     setUserToken(token);
-    navigate("/dashboard");
+    const voltar =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("voltar")
+        : null;
+    navigate(voltar && VOLTAR_PERMITIDOS.includes(voltar) ? voltar : "/dashboard");
   };
 
   const handleLogin = async () => {
@@ -144,7 +156,9 @@ const PeregrinoEntrar: React.FC = () => {
       const response = await fetch("/api/auth/confirm-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), code }),
+        // A senha vai junto (desde 17/12/2026): o servidor só confirma se ela
+        // for a mesma do cadastro.
+        body: JSON.stringify({ email: email.trim().toLowerCase(), code, password }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         token?: string;
@@ -158,7 +172,9 @@ const PeregrinoEntrar: React.FC = () => {
       setError(
         data.error === "too_many_attempts"
           ? "Muitas tentativas erradas. Comece de novo para receber outro código."
-          : "Código inválido ou expirado. Confira os números."
+          : data.error === "password_mismatch"
+            ? "A senha não é a mesma do cadastro. Confira a senha, ou volte e use “Esqueci minha senha”."
+            : "Código inválido ou expirado. Confira os números e a senha."
       );
     } catch {
       setError("Falha de conexão. Tente de novo.");
@@ -180,11 +196,21 @@ const PeregrinoEntrar: React.FC = () => {
     setIsBusy(true);
     setError(null);
     try {
-      await fetch("/api/auth/signup", {
+      const response = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        setNotice(null);
+        setError(
+          data.error === "enrollment_closed"
+            ? CLOSED_MESSAGE
+            : "Não foi possível mandar outro código agora. Tente de novo em instantes."
+        );
+        return;
+      }
       setCode("");
       setNotice("Mandamos outro código. Ele substitui o anterior.");
     } catch {
@@ -273,7 +299,7 @@ const PeregrinoEntrar: React.FC = () => {
   const emailOk = email.includes("@") && email.includes(".");
   const canLogin = emailOk && password.length > 0;
   const canSignup = emailOk && password.length >= MIN_PASSWORD_LENGTH;
-  const canConfirm = code.length === OTP_LENGTH;
+  const canConfirm = code.length === OTP_LENGTH && password.length > 0;
   const canReset = code.length === OTP_LENGTH && password.length >= MIN_PASSWORD_LENGTH;
 
   const submit = (event: React.FormEvent) => {
@@ -318,6 +344,19 @@ const PeregrinoEntrar: React.FC = () => {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 placeholder="000000"
+              />
+            </div>
+            <div style={s.field}>
+              <label style={s.label} htmlFor="confirm-password">
+                Sua senha
+              </label>
+              <input
+                id="confirm-password"
+                style={s.input}
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="current-password"
               />
             </div>
             <button

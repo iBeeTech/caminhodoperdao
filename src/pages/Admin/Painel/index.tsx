@@ -25,6 +25,7 @@ import AdminController from "../Controller";
 const HINTS: Record<string, string> = {
   "/admin/planilhas": "Baixe as planilhas de inscritos, vendas e credenciamento",
   "/admin/credenciamento": "Dê baixa na chegada do peregrino no dia do evento",
+  "/admin/credenciamento/qr": "Leia o QR code dos peregrinos na chegada (funciona com sinal fraco)",
   "/admin/estorno": "Devoluções pendentes e chaves PIX para pagar",
   "/admin/inscricao-manual": "Inscreva quem não tem e-mail ou não consegue sozinho",
   "/admin/inscritos": "Lista completa, com filtros por ano, status e pernoite",

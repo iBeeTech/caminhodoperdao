@@ -230,6 +230,33 @@ os webhooks de pagamento. Fazer cedo, com calma e fora de temporada.
 
 ## 4. QR Code de credenciamento (dentro da inscrição do ano)
 
+> **Implementado em 17/12/2026** para a 1ª Caminhada Quaresmal (06/03/2027,
+> credenciamento às 23h no Mosteiro de Claraval). Migration 041. Resumo do que
+> foi decidido ao implementar:
+>
+> - **Token:** 32 hex aleatórios em `registrations.checkin_token`, único. O QR
+>   leva a URL `/admin/credenciamento/qr?t=<token>` — se a câmera comum do
+>   celular abrir o código, cai na tela da equipe (que só MOSTRA a pessoa; a
+>   baixa fica num botão). Nunca CPF.
+> - **Onde aparece:** no Meu Caminho, na inscrição PAGA (pendente não tem QR).
+>   Não há e-mail de confirmação de pagamento hoje, então o QR não vai por
+>   e-mail; a tela pede para tirar print.
+> - **Leitor:** `/admin/credenciamento/qr`, com login de admin. Ler = credenciar
+>   (verde/amarelo/vermelho + vibração). BarcodeDetector no Android; `jsqr` no
+>   iPhone. `checked_in_by` = e-mail do admin (JWT), como na lista.
+> - **Reentrada:** idempotente. Segunda leitura não muda nada e diz quem
+>   credenciou e quando (mesmo UPDATE condicional da migration 023).
+> - **Offline:** a tela guarda no celular a lista da caminhada (nome, situação,
+>   token — sem CPF nem saúde) e uma fila de baixas lidas sem sinal, enviada
+>   sozinha quando a internet volta, com a hora real da leitura. Conflitos
+>   (outro celular credenciou antes) aparecem na tela. Limite: a página precisa
+>   estar ABERTA antes de perder o sinal (não há service worker).
+> - **Outra caminhada:** QR de agosto lido na Quaresma é recusado.
+> - **Transferência e reinscrição** trocam o token: o código antigo deixa de valer.
+> - **Plano B:** busca por nome (funciona sem sinal) e por CPF (precisa de sinal).
+>
+> O texto abaixo é o planejamento original, mantido como registro.
+
 ### O que é
 
 Cada inscrição de um ano exibe, no `/perfil`, um QR code individual. Na
@@ -283,6 +310,15 @@ Não existe **nenhum storage de imagem** no projeto: os bindings são D1, KV
 ---
 
 ## 6. `/peregrinos` — mapa dos inscritos
+
+> **Implementado em 17/12/2026** (migration 042, PR da Loja e do mapa), com estas
+> escolhas: opt-in no `/perfil` (padrão desligado, grava `map_consent_at`);
+> página **pública** mostrando só a **cidade agregada**, sem nome, foto ou
+> endereço; ponto no centro da cidade (coordenadas do IBGE embutidas em
+> `functions/_data/municipios.ts`, sem geocoding externo); cidade digitada que
+> não casa com o IBGE entra como "outras cidades" do estado. Conta quem tem
+> e-mail confirmado e declarou ano de caminhada ou tem inscrição paga. Leaflet
+> carregado de CDN só nesta rota.
 
 ### O pedido
 
@@ -608,7 +644,14 @@ CREATE UNIQUE INDEX idx_photo_order_download_token
 
 ## 10. Loja do Caminho do Perdão
 
-*(Frente adicionada em 04/08/2026. **Nada implementado.**)*
+*(Frente adicionada em 04/08/2026. **Implementada em 17/12/2026**, migration
+042: `/loja`, "Meus pedidos" na própria `/loja` e `/admin/loja`. Escolhas
+feitas na falta de resposta: exige conta; estoque opcional por variação
+(`stock_qty` é o saldo, reservado no pedido e devolvido quando o PIX vence ou a
+pessoa cancela; vazio = pré-venda); só PIX da Woovi; a pessoa marca que entendeu
+"só retirada" antes de pagar; o pedido guarda a caminhada da retirada. Ainda em
+aberto: prazo de retirada e o que fazer com o que não foi retirado, nota fiscal
+e política de troca.)*
 
 ### O que é
 

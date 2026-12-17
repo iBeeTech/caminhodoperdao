@@ -217,7 +217,7 @@ const Balloon: React.FC<BalloonProps> = ({ year, isWalked, isNext, participants 
 };
 
 /** Quantas pedras cabem numa linha, para a largura atual. */
-function usePerRow(ref: React.RefObject<HTMLDivElement>): number {
+function usePerRow(ref: React.RefObject<HTMLDivElement | null>): number {
   const [perRow, setPerRow] = React.useState(7);
 
   React.useEffect(() => {

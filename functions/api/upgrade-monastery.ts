@@ -64,7 +64,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
 
   await expirePending(env.DB);
 
-  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted);
+  const registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (!registration) {
     return notFound("registration_not_found");
   }

@@ -1,0 +1,140 @@
+import React from "react";
+import { theme } from "../../../styles/theme";
+import { checkinQrUrl } from "../../../utils/checkin/qrToken";
+
+/**
+ * QR code de credenciamento do peregrino (Planning.md, bloco 4).
+ *
+ * Aparece só com a inscrição PAGA. Na chegada, a equipe lê este código no
+ * celular e a baixa sai na hora — sem procurar nome em lista.
+ *
+ * O código é desenhado aqui, no navegador, a partir do token que o servidor
+ * devolve: nada de imagem hospedada fora, e a biblioteca só é baixada por quem
+ * tem inscrição paga (import dinâmico).
+ *
+ * A orientação de tirar print é de propósito: no mosteiro o sinal é fraco, e
+ * quem depende de abrir o site na fila para mostrar o QR atrasa todo mundo.
+ */
+
+const c = theme.colors;
+
+const styles: Record<string, React.CSSProperties> = {
+  box: {
+    marginTop: 16,
+    padding: "16px 14px",
+    borderRadius: theme.radius.md,
+    background: c.background,
+    border: `1px solid ${c.border}`,
+    textAlign: "center",
+  },
+  title: { color: c.primary, fontSize: 15, fontWeight: 800, margin: 0 },
+  help: { color: c.muted, fontSize: 13, lineHeight: 1.6, margin: "6px 0 0" },
+  imageWrap: {
+    display: "inline-block",
+    marginTop: 12,
+    padding: 8,
+    background: "#fff",
+    borderRadius: theme.radius.sm,
+    border: `1px solid ${c.border}`,
+  },
+  image: { display: "block", width: 240, height: 240, maxWidth: "100%" },
+  placeholder: {
+    width: 240,
+    height: 240,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: c.muted,
+    fontSize: 13,
+  },
+  download: {
+    display: "inline-block",
+    marginTop: 12,
+    color: c.primary,
+    fontWeight: 700,
+    fontSize: 14,
+  },
+};
+
+type QrModule = {
+  toDataURL: (text: string, options?: Record<string, unknown>) => Promise<string>;
+};
+
+interface Props {
+  token: string;
+  /** "Caminhada Quaresmal 2027" — vai no nome do arquivo baixado. */
+  editionLabel: string;
+}
+
+const CredencialQr: React.FC<Props> = ({ token, editionLabel }) => {
+  const [dataUrl, setDataUrl] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    let alive = true;
+    setDataUrl(null);
+    setFailed(false);
+    import("qrcode")
+      .then((mod) => {
+        const lib = ((mod as unknown as { default?: QrModule }).default ?? mod) as QrModule;
+        // Correção M (15%): aguenta tela trincada e reflexo sem deixar o
+        // código denso demais para câmera de celular simples.
+        return lib.toDataURL(checkinQrUrl(token), {
+          errorCorrectionLevel: "M",
+          margin: 2,
+          width: 480,
+          color: { dark: "#000000", light: "#ffffff" },
+        });
+      })
+      .then((url) => {
+        if (alive) setDataUrl(url);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
+  const fileName = `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
+
+  return (
+    <section style={styles.box} aria-label="QR code de credenciamento">
+      <h3 style={styles.title}>Seu QR code de credenciamento</h3>
+      <p style={styles.help}>
+        Mostre este código para a equipe na chegada. Tire um print ou baixe a imagem: no local o
+        sinal de celular pode ser fraco.
+      </p>
+
+      <div style={styles.imageWrap}>
+        {dataUrl ? (
+          <img
+            src={dataUrl}
+            alt="QR code de credenciamento da sua inscrição"
+            style={styles.image}
+          />
+        ) : (
+          <div style={styles.placeholder} role="status">
+            {failed ? "Não foi possível gerar o QR code. Recarregue a página." : "Gerando QR code…"}
+          </div>
+        )}
+      </div>
+
+      {dataUrl && (
+        <div>
+          <a href={dataUrl} download={fileName} style={styles.download}>
+            Baixar imagem do QR code
+          </a>
+        </div>
+      )}
+
+      <p style={styles.help}>
+        Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um
+        novo.
+      </p>
+    </section>
+  );
+};
+
+export default CredencialQr;

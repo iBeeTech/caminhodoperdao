@@ -1,20 +1,22 @@
 {
-    "extends": "./tsconfig.json",
+    "//": "Config própria do Cypress. Não estende o tsconfig.json da aplicação de propósito: os specs são scripts do Cypress (sem bundler, sem React) e só precisam dos tipos do Cypress e do Node. Rodar: npx tsc --noEmit -p tsconfig.cypress.json",
     "compilerOptions": {
-        "types": [
-            "cypress",
-            "node"
-        ],
-        "strict": false,
         "target": "es2020",
-        "lib": [
-            "es2020",
-            "dom",
-            "dom.iterable"
-        ]
+        "lib": ["es2020", "dom", "dom.iterable"],
+        "module": "esnext",
+        "moduleResolution": "node",
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "resolveJsonModule": true,
+        "isolatedModules": false,
+        "strict": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "types": ["cypress", "node"]
     },
     "include": [
-        "cypress/**/*",
+        "cypress/**/*.ts",
+        "cypress.config.ts",
         "tests/frontend/components/**/*.cy.ts"
     ],
     "exclude": [

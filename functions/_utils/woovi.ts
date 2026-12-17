@@ -64,6 +64,55 @@ export async function getWooviChargeStatus(
   return response.json();
 }
 
+export interface WooviChargeLookup {
+  status: string;
+  correlationID?: string;
+  transactionID?: string;
+  value?: number;
+}
+
+/**
+ * Busca uma cobrança na Woovi pelo correlationID ou transactionID.
+ * Usada pelo webhook para confirmar, com a nossa própria credencial, que a
+ * cobrança existe na NOSSA conta, está paga e tem o valor esperado.
+ *
+ * - 404: a cobrança não existe na nossa conta -> { found: false }.
+ * - outro erro (rede, 5xx, 401): lança, para o webhook pedir nova tentativa.
+ */
+export async function getWooviCharge(
+  appId: string,
+  chargeId: string
+): Promise<{ found: true; charge: WooviChargeLookup } | { found: false }> {
+  const response = await fetch(
+    `${WOOVI_API_BASE}/api/v1/charge/${encodeURIComponent(chargeId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: appId,
+        'Content-Type': 'application/json',
+      },
+    }
+  );
+
+  if (response.status === 404) return { found: false };
+  if (!response.ok) {
+    throw new Error(`Woovi API error: ${response.status}`);
+  }
+
+  const data = (await response.json()) as { charge?: Partial<WooviChargeLookup> };
+  const charge = data?.charge;
+  if (!charge || typeof charge.status !== 'string') return { found: false };
+  return {
+    found: true,
+    charge: {
+      status: charge.status,
+      correlationID: typeof charge.correlationID === 'string' ? charge.correlationID : undefined,
+      transactionID: typeof charge.transactionID === 'string' ? charge.transactionID : undefined,
+      value: typeof charge.value === 'number' ? charge.value : undefined,
+    },
+  };
+}
+
 /**
  * Invalida (deleta) uma cobrança ainda não paga na Woovi/OpenPix.
  * Aceita tanto o transactionID (que usamos como payment_ref) quanto o correlationID

@@ -60,7 +60,13 @@ export async function chargeRegistration(
   try {
     const charge = await createRegistrationCharge(env, input);
     await env.DB.prepare(
-      "UPDATE registrations SET payment_provider = ?2, payment_ref = ?3 WHERE id = ?1"
+      // created_at volta a "agora" junto com a cobrança nova (code review de
+      // 17/12/2026): `expirePending` cancela PENDENTE com created_at de mais de
+      // 24h. Sem isto, uma inscrição reativada (ou com PIX gerado de novo) era
+      // cancelada na próxima varredura, com o PIX novo ainda pagável.
+      `UPDATE registrations
+          SET payment_provider = ?2, payment_ref = ?3, created_at = datetime('now')
+        WHERE id = ?1 AND status = 'PENDING'`
     )
       .bind(input.registrationId, charge.provider, charge.paymentRef)
       .run();

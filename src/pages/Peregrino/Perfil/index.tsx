@@ -7,6 +7,7 @@ import { AcolhimentoFields, emptyHostingInput, hostingInputFrom } from "../compo
 import { formatPhoneBR } from "../../../utils/formatters/phone";
 import PhotoUploader from "../components/PhotoUploader";
 import TrocarSenha from "../components/TrocarSenha";
+import MapaConsent from "../components/MapaConsent";
 import { perfilStyles as s } from "./perfil.styles";
 import {
   EMPTY_PROFILE,
@@ -361,6 +362,8 @@ const PeregrinoPerfil: React.FC = () => {
               </div>
             )}
           </section>
+
+          <MapaConsent onSessionExpired={() => navigate("/entrar", { replace: true })} />
 
           <TrocarSenha onSessionExpired={() => navigate("/entrar", { replace: true })} />
         </div>

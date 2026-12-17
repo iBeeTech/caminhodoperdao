@@ -15,6 +15,19 @@ vi.mock("../../functions/_utils/woovi", () => ({
   })),
   getWooviChargeStatus: vi.fn(async () => ({ charge: { status: "ACTIVE" } })),
   deleteWooviCharge: vi.fn(async () => ({ deleted: true, status: 200 })),
+  // Webhook: a confirmação na Woovi devolve a cobrança como paga, com as
+  // mesmas referências do aviso. Assinatura e confirmação têm testes próprios
+  // em wooviWebhook.test.ts.
+  getWooviCharge: vi.fn(async (_appId: string, id: string) => ({
+    found: true,
+    charge: { status: "COMPLETED", correlationID: id, transactionID: id },
+  })),
+}));
+
+// Assinatura RSA da Woovi: coberta em wooviWebhook.test.ts; aqui sempre válida.
+vi.mock("../../functions/_utils/wooviWebhookAuth", () => ({
+  WOOVI_SIGNATURE_HEADER: "x-webhook-signature",
+  verifyWooviSignature: vi.fn(async () => ({ ok: true, enforced: true })),
 }));
 
 import { handleRegister } from "../../functions/api/register";
@@ -41,6 +54,7 @@ interface RegRow {
   id: string;
   email: string;
   name: string;
+  gender?: string | null;
   status: "PENDING" | "PAID" | "CANCELED";
   payment_provider: string | null;
   payment_ref: string | null;
@@ -302,7 +316,8 @@ class InMemoryD1 {
     }
 
     if (query.startsWith("UPDATE registrations SET name = ?1")) {
-      const id = args[22];
+      // ?23 = gender, ?24 = id (gender entrou depois; ver updateRegistration).
+      const id = args[23];
       const row = this.registrations.find((r) => r.id === id);
       if (row) {
         row.name = args[0]; row.status = args[1]; row.payment_provider = args[2];
@@ -313,21 +328,21 @@ class InMemoryD1 {
         row.emergency_contact_name = args[16]; row.emergency_contact_phone = args[17];
         row.has_allergy_medication = args[18]; row.allergy_medication_details = args[19];
         row.has_dietary_restriction = args[20]; row.dietary_restriction_details = args[21];
+        row.gender = args[22];
         row.paid_at = null;
       }
       return { success: true };
     }
 
-    // Webhook: marca como PAID com número de inscrição.
-    if (query.includes("SET status = 'PAID', paid_at = ?, registration_number = ?")) {
+    // Webhook: marca como PAID com número de inscrição (só se ainda sem número).
+    if (query.includes("SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ?")) {
       const [paid_at, registration_number, id] = args;
-      const row = this.registrations.find((r) => r.id === id);
-      if (row) {
-        row.status = "PAID";
-        row.paid_at = String(paid_at);
-        row.registration_number = registration_number;
-      }
-      return { success: true };
+      const row = this.registrations.find((r) => r.id === id && !r.registration_number);
+      if (!row) return { success: true, meta: { changes: 0 } };
+      row.status = "PAID";
+      row.paid_at = row.paid_at ?? String(paid_at);
+      row.registration_number = registration_number;
+      return { success: true, meta: { changes: 1 } };
     }
 
     // Sincronização via status (por telefone).
@@ -452,6 +467,10 @@ function makeEnv(overrides: Record<string, any> = {}) {
     WOOVI_APP_ID: "test-app-id",
     CPF_ENCRYPTION_KEY: CPF_KEY,
     CPF_ENCRYPTION_IV: CPF_IV,
+    // Inscrição aberta: desde 17/12/2026 o fluxo público respeita a janela
+    // (REGISTRATION_OPEN_AT / REGISTRATION_CLOSE_AT). Os testes de lotação e
+    // de valor não são sobre a data.
+    REGISTRATION_OPEN_AT: "2020-01-01T00:00:00-03:00",
     ...overrides,
   };
 }
@@ -463,6 +482,7 @@ function validBody(overrides: Record<string, any> = {}) {
     phone: "11999999999",
     cpf: CPF_A,
     dateOfBirth: "1990-01-01",
+    gender: "FEMININO",
     termsAccepted: true,
     emergencyContactName: "Maria",
     emergencyContactPhone: "11888888888",
@@ -474,6 +494,7 @@ function validBody(overrides: Record<string, any> = {}) {
     number: "123",
     city: "São Paulo",
     state: "SP",
+    gender: "NAO_INFORMADO",
     ...overrides,
   };
 }
@@ -582,6 +603,7 @@ function staffBody(overrides: Record<string, any> = {}) {
     phone: "11977777777",
     cpf: CPF_B,
     dateOfBirth: "1985-05-05",
+    gender: "FEMININO",
     termsAccepted: true,
     emergencyContactName: "Joana",
     emergencyContactPhone: "11866666666",

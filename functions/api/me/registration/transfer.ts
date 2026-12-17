@@ -3,6 +3,7 @@ import { badRequest, conflict, json, notFound, serverError } from "../../../_uti
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { Edition, EventWalkEnv, getCurrentEdition, isWalk } from "../../../_utils/eventYear";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfile";
+import { newCheckinToken } from "../../../_utils/checkin";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -281,7 +282,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
              -- Avisos precisam ser reenviados: os carimbos abaixo se referem à
              -- pessoa anterior. Sem zerar, quem recebe nunca receberia o
              -- convite do grupo nem as instruções do mosteiro.
-             group_invited_at = NULL, monastery_info_sent_at = NULL
+             group_invited_at = NULL, monastery_info_sent_at = NULL,
+             -- QR novo (Planning.md, bloco 4): o código de quem cedeu pode já
+             -- estar circulando no WhatsApp e não pode continuar valendo.
+             checkin_token = ?22
            WHERE id = ?1`
         ).bind(
           transfer.registration_id,
@@ -304,7 +308,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
           profile.has_dietary_restriction,
           profile.dietary_restriction_details,
           profile.gender ? profile.gender.toUpperCase() : null,
-          new Date().toISOString()
+          new Date().toISOString(),
+          newCheckinToken()
         ),
         context.env.DB.prepare(
           `UPDATE registration_transfers

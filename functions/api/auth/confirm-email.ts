@@ -9,6 +9,7 @@ import {
   getUserJwtTtlSeconds,
 } from "../../_utils/userAuth";
 import { constantTimeEquals, hmacHex } from "../../_utils/passwordOtp";
+import { verifyPassword } from "../../_utils/passwordHash";
 
 const MAX_CONFIRM_ATTEMPTS = 5;
 
@@ -16,12 +17,21 @@ const MAX_CONFIRM_ATTEMPTS = 5;
  * Confirma o e-mail com o código de 6 dígitos e já devolve a sessão, para a
  * pessoa não ter de digitar a senha logo depois de tê-la criado.
  *
- * Todos os modos de falha respondem `invalid_or_expired_code`. Separar "conta
+ * ⚠️ Pede também a SENHA (code review de 17/12/2026), por dois motivos:
+ * - antes, uma conta JÁ confirmada devolvia a sessão para qualquer
+ *   `{ email, code }`, sem conferir nada — bastava saber o e-mail de alguém
+ *   para entrar na conta dele;
+ * - o cadastro não confirmado pode ser começado por qualquer um com o e-mail
+ *   de outra pessoa. Exigir a senha gravada garante que quem confirma é quem
+ *   escolheu a senha; o dono do e-mail que não a conhece usa "Esqueci minha
+ *   senha", que confirma o e-mail e troca a senha.
+ *
+ * Os modos de falha do código respondem `invalid_or_expired_code`. Separar "conta
  * não existe" de "código errado" diria a quem tenta se aquele e-mail tem
  * cadastro, desfazendo o cuidado que o signup toma.
  */
 export const onRequestPost: PagesFunction<UserAuthEnv> = async context => {
-  let body: { email?: string; code?: string } = {};
+  let body: { email?: string; code?: string; password?: string } = {};
   try {
     body = await context.request.json();
   } catch {
@@ -30,7 +40,8 @@ export const onRequestPost: PagesFunction<UserAuthEnv> = async context => {
 
   const email = body.email?.trim().toLowerCase() || "";
   const code = body.code?.trim() || "";
-  if (!email || !isValidEmail(email) || !code) return badRequest("missing_fields");
+  const password = body.password || "";
+  if (!email || !isValidEmail(email) || !code || !password) return badRequest("missing_fields");
 
   const secret = getUserJwtSecret(context.env);
   if (!secret) return serverError("user_jwt_secret_missing");
@@ -42,8 +53,12 @@ export const onRequestPost: PagesFunction<UserAuthEnv> = async context => {
     if (!user) return badRequest("invalid_or_expired_code");
 
     // Já confirmado: não é erro, e reenviar a sessão evita travar quem clicou
-    // duas vezes ou voltou na tela.
+    // duas vezes ou voltou na tela — MAS só com a senha certa. Sem isto, este
+    // endpoint era um login sem senha para qualquer conta confirmada.
     if (user.email_confirmed_at) {
+      if (!(await verifyPassword(user.password_hash, password))) {
+        return badRequest("invalid_or_expired_code");
+      }
       return json(200, { token: await issueToken(context.env, user.id, user.email, secret) });
     }
 
@@ -65,6 +80,14 @@ export const onRequestPost: PagesFunction<UserAuthEnv> = async context => {
 
     if (!constantTimeEquals(await hmacHex(code, secret), user.confirm_code_hash)) {
       return badRequest("invalid_or_expired_code");
+    }
+
+    // Código certo, senha diferente da gravada: o cadastro foi começado com
+    // outra senha (talvez por outra pessoa). Não confirma; a tela orienta a
+    // usar "Esqueci minha senha". Só chega aqui quem tem o código do e-mail,
+    // então dizer o motivo não revela nada a quem está de fora.
+    if (!(await verifyPassword(user.password_hash, password))) {
+      return badRequest("password_mismatch");
     }
 
     // Limpa o código ao confirmar: guardá-lo depois de usado só cria material

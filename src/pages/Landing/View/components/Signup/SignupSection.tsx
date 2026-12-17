@@ -80,6 +80,7 @@ type SignupErrors = Partial<{
   email: string;
   cpf: string;
   dateOfBirth: string;
+  gender: string;
   phone: string;
   cep: string;
   address: string;
@@ -436,7 +437,7 @@ const SignupSection: React.FC<SignupSectionProps> = ({
                 ? t("signup.registrationForm.title")
                 : t("signup.title")}
             </h2>
-            <Callout variant="warning" style={{ margin: "0 0 24px 0", textAlign: "center", fontSize: "1.1rem" }}>
+            <Callout variant="warning">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 12 }}>
                 <SignupWarningIcon>
                   {/* Emoji de warning, pode substituir por SVG se preferir */}

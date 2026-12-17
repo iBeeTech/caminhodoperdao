@@ -195,8 +195,10 @@ export async function updateRegistration(
     gender?: string | null;
   }
 ): Promise<void> {
+  // checkin_token = NULL: a reinscrição ganha QR novo (gerado na próxima vez
+  // que o QR for pedido). O código da inscrição cancelada não volta a valer.
   const stmt = DB.prepare(
-    "UPDATE registrations SET name = ?1, status = ?2, payment_provider = ?3, payment_ref = ?4, sleep_at_monastery = ?5, companion_name = ?6, phone = ?7, cep = ?8, address = ?9, number = ?10, complement = ?11, city = ?12, state = ?13, cpf_encrypted = ?14, date_of_birth = ?15, terms_accepted_at = ?16, emergency_contact_name = ?17, emergency_contact_phone = ?18, has_allergy_medication = ?19, allergy_medication_details = ?20, has_dietary_restriction = ?21, dietary_restriction_details = ?22, gender = ?23, created_at = datetime('now'), paid_at = NULL WHERE id = ?24"
+    "UPDATE registrations SET name = ?1, status = ?2, payment_provider = ?3, payment_ref = ?4, sleep_at_monastery = ?5, companion_name = ?6, phone = ?7, cep = ?8, address = ?9, number = ?10, complement = ?11, city = ?12, state = ?13, cpf_encrypted = ?14, date_of_birth = ?15, terms_accepted_at = ?16, emergency_contact_name = ?17, emergency_contact_phone = ?18, has_allergy_medication = ?19, allergy_medication_details = ?20, has_dietary_restriction = ?21, dietary_restriction_details = ?22, gender = ?23, created_at = datetime('now'), paid_at = NULL, checkin_token = NULL WHERE id = ?24"
   ).bind(
     input.name,
     input.status,
