@@ -29,6 +29,12 @@ export interface Registration {
    * chamado sem `include_archived=1` — é o caso do Credenciamento.
    */
   archived?: number;
+  /**
+   * Inscrição de dependente (migration 046): nome e e-mail da conta que
+   * inscreveu. Null quando a própria pessoa se inscreveu.
+   */
+  registered_by_name?: string | null;
+  registered_by_email?: string | null;
 }
 
 export interface Tshirt {

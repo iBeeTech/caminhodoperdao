@@ -81,6 +81,12 @@ interface Props {
   token: string;
   /** "Caminhada Quaresmal 2027" — vai no nome do arquivo baixado. */
   editionLabel: string;
+  /**
+   * QR de um dependente (migration 046), mostrado na conta de quem o
+   * inscreveu: o título e o arquivo levam o nome da pessoa, para não haver
+   * dúvida de qual print é de quem.
+   */
+  personName?: string;
 }
 
 /**
@@ -122,12 +128,19 @@ export function useCheckinQrImage(token: string | null): { dataUrl: string | nul
   return { dataUrl, failed };
 }
 
-/** Nome do arquivo baixado: "credenciamento-caminhada-quaresmal-2027.png". */
-export function qrFileName(editionLabel: string): string {
-  return `credenciamento-${editionLabel.toLowerCase().replace(/\s+/g, "-")}.png`;
+const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-");
+
+/**
+ * Nome do arquivo baixado: "credenciamento-caminhada-quaresmal-2027.png", ou
+ * com o nome da pessoa no meio quando é o QR de um dependente.
+ */
+export function qrFileName(editionLabel: string, personName?: string): string {
+  return personName
+    ? `credenciamento-${slug(personName)}-${slug(editionLabel)}.png`
+    : `credenciamento-${slug(editionLabel)}.png`;
 }
 
-const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy }) => {
+const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy, personName }) => {
   const { dataUrl, failed } = useCheckinQrImage(token);
 
   const copyKey = offlineCopy ? JSON.stringify(offlineCopy) : null;
@@ -141,11 +154,13 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy }) => 
     });
   }, [dataUrl, copyKey, token]);
 
-  const fileName = qrFileName(editionLabel);
+  const fileName = qrFileName(editionLabel, personName);
 
   return (
     <section style={styles.box} aria-label="QR code de credenciamento">
-      <h3 style={styles.title}>Seu QR code de credenciamento</h3>
+      <h3 style={styles.title}>
+        {personName ? `QR code de credenciamento de ${personName}` : "Seu QR code de credenciamento"}
+      </h3>
       <p style={styles.help}>
         Mostre este código para a equipe na chegada. Tire um print ou baixe a imagem: no local o
         sinal de celular pode ser fraco.
@@ -155,7 +170,11 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy }) => 
         {dataUrl ? (
           <img
             src={dataUrl}
-            alt="QR code de credenciamento da sua inscrição"
+            alt={
+              personName
+                ? `QR code de credenciamento de ${personName}`
+                : "QR code de credenciamento da sua inscrição"
+            }
             style={styles.image}
           />
         ) : (
@@ -173,15 +192,18 @@ const CredencialQr: React.FC<Props> = ({ token, editionLabel, offlineCopy }) => 
         </div>
       )}
 
-      <div>
-        <a href="/meu-qr" style={styles.fullPage}>
-          Abrir meu QR Code em tela cheia
-        </a>
-      </div>
+      {!personName && (
+        <div>
+          <a href="/meu-qr" style={styles.fullPage}>
+            Abrir meu QR Code em tela cheia
+          </a>
+        </div>
+      )}
 
       <p style={styles.help}>
-        Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um
-        novo.
+        {personName
+          ? `Este código é só de ${personName}: mande o print para a pessoa ou leve impresso. Se a vaga for transferida, ele deixa de valer.`
+          : "Este código é só seu. Se você transferir a vaga, ele deixa de valer e quem recebe ganha um novo."}
       </p>
     </section>
   );

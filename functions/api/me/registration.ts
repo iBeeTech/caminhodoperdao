@@ -386,7 +386,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
            status = 'PENDING', user_id = ?2, email = ?3, name = ?4,
            sleep_at_monastery = ?5, companion_name = ?6,
            terms_accepted_at = ?7, invite_code = COALESCE(?8, invite_code),
-           paid_at = NULL
+           paid_at = NULL,
+           -- Linha que já foi de um dependente (migration 046): agora é da
+           -- própria pessoa e sai da lista de quem a tinha inscrito.
+           registered_by_user_id = NULL, dependent_id = NULL,
+           -- QR novo: a conta que inscreveu a pessoa como dependente viu o
+           -- código antigo (e pode ter um print dele), que não pode voltar a
+           -- valer quando esta inscrição for paga.
+           checkin_token = NULL
          WHERE id = ?1`
       )
         .bind(
@@ -401,6 +408,16 @@ export const onRequestPost: PagesFunction<Env> = async context => {
           new Date().toISOString(),
           code || null
         )
+        .run();
+
+      // Transferência que ficou aberta quando a linha foi cancelada (pela
+      // lotação ou pelo vencimento do PIX) — por exemplo, a de quem a tinha
+      // inscrito como dependente — não pode passar a valer para a vaga nova.
+      await context.env.DB.prepare(
+        `UPDATE registration_transfers SET status = 'CANCELADA', transfer_code = NULL
+          WHERE registration_id = ?1 AND status IN ('PENDENTE','LIBERADA')`
+      )
+        .bind(sameCpf.id)
         .run();
 
       if (code) await bindInviteCode(context.env.DB, code, sameCpf.id);
