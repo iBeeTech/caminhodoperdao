@@ -18,6 +18,7 @@ import {
   promoteToMonastery,
 } from "../_utils/registrations";
 import { createRefundRequest } from "../_utils/refunds";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env extends CapacityEnv, EventWalkEnv {
   DB: D1Database;
@@ -62,7 +63,7 @@ export async function handleUpgradeMonastery(env: Env, body: unknown): Promise<R
     return serverError("cpf_encryption_failed");
   }
 
-  await expirePending(env.DB);
+  await expirePending(env.DB, getPaymentDeadlineHours(env));
 
   const registration = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
   if (!registration) {

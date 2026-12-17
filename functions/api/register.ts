@@ -27,6 +27,7 @@ import { getEventYear, getEventWalk, getCurrentEdition } from "../_utils/eventYe
 import type { EventWalkEnv } from "../_utils/eventYear";
 import { getRegistrationWindow, RegistrationWindowEnv } from "../_utils/registrationWindow";
 import { blockWhenEnrollmentClosed } from "../_utils/enrollmentGate";
+import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
 interface Env extends CapacityEnv, EventWalkEnv, RegistrationWindowEnv {
   DB: D1Database;
@@ -203,7 +204,7 @@ export async function handleRegister(env: Env, body: unknown): Promise<Response>
     return serverError("cpf_encryption_failed");
   }
 
-  await expirePending(env.DB);
+  await expirePending(env.DB, getPaymentDeadlineHours(env));
 
   const existing = await getByCpfEncrypted(env.DB, cpfEncrypted, getCurrentEdition(env));
 
@@ -422,7 +423,7 @@ async function handleAvailability(env: Env): Promise<Response> {
       maxRegistrationsStaff,
       maxRegistrationsNonStaff,
     } = getCapacityLimits(env);
-    await expirePending(env.DB);
+    await expirePending(env.DB, getPaymentDeadlineHours(env));
     const total = await countActive(env.DB, getCurrentEdition(env));
     // monasteryFull reflete só os peregrinos (não-staff) JÁ PAGOS; o staff dorme à parte.
     const sleepers = await countPaidSleepNonStaff(env.DB, getCurrentEdition(env));

@@ -11,7 +11,13 @@ import {
   saveCurrentEdition,
   saveWalkSettings,
   validateWalkSettings,
+  getPaymentDeadlineHours,
+  saveGeneralSettings,
+  validateGeneralSettings,
 } from "../../functions/_utils/registrationSettings";
+import { walkDayEndsAt } from "../../functions/_utils/walkDay";
+import { expirePending } from "../../functions/_utils/registrations";
+import { precoUnitarioCentavos, diasDeDownload } from "../../functions/_utils/photoOrders";
 import { getRegistrationWindow } from "../../functions/_utils/registrationWindow";
 import { getCapacityLimits } from "../../functions/_utils/capacity";
 import { getCurrentEdition } from "../../functions/_utils/eventYear";
@@ -265,5 +271,86 @@ describe("o banco por cima das envs", () => {
     const quaresma = stored.walks.filter(r => r.walk === "quaresma");
     expect(quaresma).toHaveLength(1);
     expect(quaresma[0]).toMatchObject({ max_registrations: 200, updated_by: "b@x" });
+  });
+});
+
+describe("ajustes gerais e prazos", () => {
+  beforeEach(() => clearSettingsCache());
+
+  it("prazo do PIX, vagas da equipe e fotos saem do banco; em branco volta ao padrão", async () => {
+    const DB = freshDb();
+    const env: Record<string, unknown> = {
+      ...ENV_QUARESMA,
+      MAX_REGISTRATIONS_STAFF: "999999",
+      PHOTO_PRICE: "5",
+      PHOTO_DOWNLOAD_DAYS: "30",
+      DB,
+    };
+    await applyRegistrationSettings(env as never);
+    expect(getPaymentDeadlineHours(env)).toBe(24);
+
+    const input = validateGeneralSettings({
+      payment_deadline_hours: 48,
+      max_registrations_staff: 40,
+      photo_price_cents: 790,
+      photo_download_days: 10,
+      photo_sale_until: "2027-09-01T23:59:59-03:00",
+    });
+    if (!input.ok) throw new Error(input.error);
+    await saveGeneralSettings(DB, input.value, "admin@x");
+    clearSettingsCache();
+    await applyRegistrationSettings(env as never);
+
+    expect(getPaymentDeadlineHours(env)).toBe(48);
+    expect(getCapacityLimits(env).maxRegistrationsStaff).toBe(40);
+    expect(precoUnitarioCentavos(env as never)).toBe(790);
+    expect(diasDeDownload(env as never)).toBe(10);
+    expect(env.PHOTO_SALE_UNTIL).toBe("2027-09-01T23:59:59-03:00");
+
+    // Apagar (campo em branco) volta para a env.
+    const blank = validateGeneralSettings({ payment_deadline_hours: "", photo_price_cents: null });
+    if (!blank.ok) throw new Error(blank.error);
+    await saveGeneralSettings(DB, blank.value, "admin@x");
+    clearSettingsCache();
+    await applyRegistrationSettings(env as never);
+    expect(getPaymentDeadlineHours(env)).toBe(24);
+    expect(precoUnitarioCentavos(env as never)).toBe(500);
+    expect(env.MAX_REGISTRATIONS_STAFF).toBe("999999");
+  });
+
+  it("recusa prazo do PIX fora de 1 a 168 horas", () => {
+    expect(validateGeneralSettings({ payment_deadline_hours: 0 })).toMatchObject({ ok: false });
+    expect(validateGeneralSettings({ payment_deadline_hours: 200 })).toMatchObject({ ok: false });
+    expect(validateGeneralSettings({ photo_sale_until: "amanhã" })).toMatchObject({ ok: false });
+  });
+
+  it("a pendente é cancelada pelo prazo do PIX configurado", async () => {
+    const sqlite = openSqlite();
+    sqlite.exec(
+      "CREATE TABLE registrations (id TEXT PRIMARY KEY, status TEXT, created_at TEXT)"
+    );
+    sqlite.exec(`INSERT INTO registrations VALUES
+      ('a', 'PENDING', datetime('now', '-30 hours')),
+      ('b', 'PENDING', datetime('now', '-50 hours'))`);
+    const DB = d1(sqlite);
+    await expirePending(DB, 48);
+    const rows = sqlite.prepare("SELECT id, status FROM registrations ORDER BY id").all();
+    expect(rows).toEqual([
+      { id: "a", status: "PENDING" },
+      { id: "b", status: "CANCELED" },
+    ]);
+  });
+
+  it("o prazo da transferência segue a data do Caminho do admin", async () => {
+    const DB = freshDb();
+    const env: Record<string, unknown> = { ...ENV_QUARESMA, DB };
+    // Sem banco lido: data do código.
+    expect(walkDayEndsAt(2027, "quaresma")).toBe(Date.parse("2027-03-06T23:59:59.999-03:00"));
+
+    await saveWalkSettings(DB, valid({ ...quaresmaInput, eventDate: "2027-03-13" }), "admin@x");
+    await applyRegistrationSettings(env as never);
+    expect(walkDayEndsAt(2027, "quaresma")).toBe(Date.parse("2027-03-13T23:59:59.999-03:00"));
+    // Advento existe no banco sem data: segue sem data.
+    expect(walkDayEndsAt(2027, "advento")).toBeNull();
   });
 });

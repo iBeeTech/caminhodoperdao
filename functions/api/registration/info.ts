@@ -4,9 +4,12 @@ import { EventWalkEnv, getCurrentEdition, walkLabel } from "../../_utils/eventYe
 import { RegistrationWindowEnv, getRegistrationWindow } from "../../_utils/registrationWindow";
 import { CapacityEnv, getCapacityLimits } from "../../_utils/capacity";
 import { CheckoutEnv, registrationPriceCents } from "../../_utils/checkout";
-import { PAYMENT_DEADLINE_HOURS } from "../../_utils/registrationSettings";
+import { getPaymentDeadlineHours } from "../../_utils/registrationSettings";
 
-type Env = EventWalkEnv & RegistrationWindowEnv & CapacityEnv & CheckoutEnv;
+type Env = EventWalkEnv &
+  RegistrationWindowEnv &
+  CapacityEnv &
+  CheckoutEnv & { PAYMENT_DEADLINE_HOURS?: string };
 
 /**
  * As regras da inscrição em andamento, para telas públicas (o aviso "Antes de
@@ -30,7 +33,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         priceCents: registrationPriceCents(context.env, false),
         spots: limits.maxRegistrationsNonStaff,
         monasteryOffered: limits.maxRegistrationsSleep > 0,
-        paymentDeadlineHours: PAYMENT_DEADLINE_HOURS,
+        paymentDeadlineHours: getPaymentDeadlineHours(context.env),
       }),
       {
         status: 200,

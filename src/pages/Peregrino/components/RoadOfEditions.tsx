@@ -1,6 +1,7 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
-import { EDITION_THEMES, NEXT_EDITION, editionNumber } from "../../../data/editions";
+import { EDITION_THEMES, editionNumber } from "../../../data/editions";
+import { useNextEdition } from "../../../hooks/useWalks";
 
 /**
  * A estrada das edições.
@@ -183,15 +184,16 @@ interface BalloonProps {
 }
 
 const Balloon: React.FC<BalloonProps> = ({ year, isWalked, isNext, participants }) => {
+  const nextEdition = useNextEdition();
   const editionTheme = EDITION_THEMES[year];
   return (
     <div style={styles.balloon} role="tooltip">
       <p style={styles.balloonTitle}>
-        {isNext ? NEXT_EDITION.number : editionNumber(year)}ª edição — {year}
+        {isNext ? nextEdition.number : editionNumber(year)}ª edição — {year}
       </p>
 
       {isNext ? (
-        <p style={styles.balloonRow}>A caminhada será em {NEXT_EDITION.date}.</p>
+        <p style={styles.balloonRow}>A caminhada será em {nextEdition.date}.</p>
       ) : participants !== undefined ? (
         <p style={styles.balloonRow}>
           <strong>{participants}</strong> peregrinos caminharam.
@@ -251,6 +253,7 @@ const RoadOfEditions: React.FC<RoadOfEditionsProps> = ({
   currentYear,
   participants,
 }) => {
+  const nextEdition = useNextEdition();
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const perRow = usePerRow(wrapRef);
   const walked = React.useMemo(() => new Set(walkedYears), [walkedYears]);
@@ -261,14 +264,14 @@ const RoadOfEditions: React.FC<RoadOfEditionsProps> = ({
   // essa ordem, passar o mouse por cima destravaria o que a pessoa fixou.
   const shown = selected ?? hovered;
 
-  const allStones = [...editions, NEXT_EDITION.year];
+  const allStones = [...editions, nextEdition.year];
   const rows: number[][] = [];
   for (let index = 0; index < allStones.length; index += perRow) {
     rows.push(allStones.slice(index, index + perRow));
   }
 
   const renderStone = (year: number) => {
-    const isNext = year === NEXT_EDITION.year;
+    const isNext = year === nextEdition.year;
     const isOn = walked.has(year);
     const isSelected = selected === year;
     return (
@@ -296,10 +299,10 @@ const RoadOfEditions: React.FC<RoadOfEditionsProps> = ({
             ...(isSelected ? styles.stoneSelected : {}),
           }}
           aria-pressed={isSelected}
-          aria-label={`${isNext ? NEXT_EDITION.number : editionNumber(year)}ª edição, ${year}`}
+          aria-label={`${isNext ? nextEdition.number : editionNumber(year)}ª edição, ${year}`}
           onClick={() => setSelected(current => (current === year ? null : year))}
         >
-          {isNext ? NEXT_EDITION.number : editionNumber(year)}ª
+          {isNext ? nextEdition.number : editionNumber(year)}ª
         </button>
 
         <span
@@ -335,7 +338,7 @@ const RoadOfEditions: React.FC<RoadOfEditionsProps> = ({
             >
               {row.map((year, indexInRow) => {
                 const previous = row[indexInRow - 1];
-                const isNextStone = year === NEXT_EDITION.year;
+                const isNextStone = year === nextEdition.year;
                 const bothWalked =
                   previous !== undefined && walked.has(previous) && walked.has(year);
                 return (

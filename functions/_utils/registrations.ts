@@ -269,10 +269,17 @@ async function countWhere(DB: D1Database, where: string, edition?: Edition): Pro
   return row?.total ?? 0;
 }
 
-export async function expirePending(DB: D1Database): Promise<void> {
+/**
+ * Cancela inscrição PENDENTE mais velha que o prazo do PIX. O prazo vem do
+ * `/admin/caminhadas` (getPaymentDeadlineHours); sem ele, 24h como sempre.
+ */
+export async function expirePending(DB: D1Database, hours = 24): Promise<void> {
+  const safeHours = Number.isInteger(hours) && hours > 0 ? hours : 24;
   await DB.prepare(
-    "UPDATE registrations SET status = 'CANCELED' WHERE status = 'PENDING' AND created_at <= datetime('now', '-1 day')"
-  ).run();
+    "UPDATE registrations SET status = 'CANCELED' WHERE status = 'PENDING' AND created_at <= datetime('now', ?1)"
+  )
+    .bind(`-${safeHours} hours`)
+    .run();
 }
 
 export async function countActive(DB: D1Database, edition?: Edition): Promise<number> {

@@ -29,9 +29,22 @@ export interface WalkSettingsView {
   updatedBy: string | null;
 }
 
+export type GeneralKey =
+  | "payment_deadline_hours"
+  | "max_registrations_staff"
+  | "photo_price_cents"
+  | "photo_download_days"
+  | "photo_sale_until";
+
 export interface SettingsState {
   tableMissing: boolean;
+  /** Só o admin geral salva; o servidor diz quem é. */
+  canEdit: boolean;
   paymentDeadlineHours: number;
+  /** Ajustes gerais gravados no banco (o que não está aqui usa o padrão). */
+  general: Partial<Record<GeneralKey, string>>;
+  /** O padrão de cada ajuste geral (env ou código). */
+  generalDefaults: Record<GeneralKey, string | null>;
   current: { year: number; walk: WalkKey; label: string; source: "admin" | "env" };
   effective: {
     opensAt: number;
@@ -175,6 +188,16 @@ export function messageForError(code: string | undefined): string {
       return "Edição longa demais (até 20 letras).";
     case "current_walk_incomplete":
       return "Esta é a caminhada em andamento: ela precisa de abertura, encerramento e vagas.";
+    case "invalid_payment_deadline_hours":
+      return "Prazo do PIX inválido (de 1 a 168 horas).";
+    case "invalid_max_registrations_staff":
+      return "Número de vagas da equipe inválido.";
+    case "invalid_photo_price":
+      return "Preço da foto inválido.";
+    case "invalid_photo_download_days":
+      return "Dias para baixar as fotos inválido.";
+    case "invalid_photo_sale_until":
+      return "Data do fim da venda de fotos inválida.";
     case "walk_not_configured":
       return "Antes de trocar, salve as datas de inscrição e as vagas desta caminhada.";
     case "migration_045_missing":

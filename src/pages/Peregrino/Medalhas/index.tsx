@@ -2,7 +2,8 @@ import React from "react";
 import { Header } from "../../../components";
 import Medal from "../components/Medal";
 import { theme } from "../../../styles/theme";
-import { EDITION_THEMES, NEXT_EDITION, listEditions } from "../../../data/editions";
+import { EDITION_THEMES, listEditions } from "../../../data/editions";
+import { useNextEdition } from "../../../hooks/useWalks";
 import { useScrollToHash } from "../../../hooks/useScrollToHash";
 
 /**
@@ -184,6 +185,7 @@ const TIER_NAMES: Record<string, string> = {
 };
 
 const MedalhasPage: React.FC = () => {
+  const nextEdition = useNextEdition();
   const editions = listEditions();
   // Faz o /medalhas#temas do painel cair direto na tabela de temas. Sem isto o
   // link levava ao topo da página e a pessoa tinha de rolar até achar a seção —
@@ -267,10 +269,10 @@ const MedalhasPage: React.FC = () => {
               </thead>
               <tbody>
                 <tr>
-                  <td style={s.tdNum}>{NEXT_EDITION.number}ª</td>
-                  <td style={s.td}>{NEXT_EDITION.year}</td>
+                  <td style={s.tdNum}>{nextEdition.number}ª</td>
+                  <td style={s.td}>{nextEdition.year}</td>
                   <td style={{ ...s.td, ...s.tdMuted }}>
-                    a caminhada será em {NEXT_EDITION.date}
+                    a caminhada será em {nextEdition.date}
                   </td>
                 </tr>
                 {editions.map(edition => (
@@ -290,8 +292,8 @@ const MedalhasPage: React.FC = () => {
           </div>
 
           <div style={s.next}>
-            <strong>Próxima caminhada: {NEXT_EDITION.date}.</strong> Será a{" "}
-            {NEXT_EDITION.number}ª edição do Caminho do Perdão.
+            <strong>Próxima caminhada: {nextEdition.date}.</strong> Será a{" "}
+            {nextEdition.number}ª edição do Caminho do Perdão.
           </div>
         </div>
       </div>

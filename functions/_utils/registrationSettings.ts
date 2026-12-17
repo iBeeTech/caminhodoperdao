@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { Edition, Walk, isWalk } from "./eventYear";
+import { setWalkDays } from "./walkDay";
 
 /**
  * Inscrições configuradas pelo `/admin/caminhadas` (migration 045).
@@ -40,13 +41,49 @@ export const OVERLAY_KEYS = [
   "REGISTRATION_COST_MONASTERY",
   "MAX_REGISTRATIONS",
   "MAX_REGISTRATIONS_SLEEP",
+  // Ajustes gerais (app_settings), iguais para todas as caminhadas.
+  "MAX_REGISTRATIONS_STAFF",
+  "PAYMENT_DEADLINE_HOURS",
+  "PHOTO_PRICE",
+  "PHOTO_DOWNLOAD_DAYS",
+  "PHOTO_SALE_UNTIL",
 ] as const;
 
 export type OverlayKey = (typeof OVERLAY_KEYS)[number];
 export type Overlay = Partial<Record<OverlayKey, string>>;
 
-/** Prazo do PIX da inscrição, em horas. Fixo por enquanto (ver payment.ts). */
-export const PAYMENT_DEADLINE_HOURS = 24;
+/** Prazo do PIX da inscrição, em horas, quando nada diz outra coisa. */
+export const DEFAULT_PAYMENT_DEADLINE_HOURS = 24;
+const MAX_PAYMENT_DEADLINE_HOURS = 168;
+
+/**
+ * Prazo do PIX da inscrição, em horas: vale para a validade da cobrança na
+ * Woovi E para o cancelamento da inscrição pendente (`expirePending`). Os dois
+ * têm de andar juntos: cancelar antes de o PIX vencer deixaria alguém pagar
+ * uma inscrição já cancelada.
+ */
+export function getPaymentDeadlineHours(env: object): number {
+  const value = (env as { PAYMENT_DEADLINE_HOURS?: unknown } | null)?.PAYMENT_DEADLINE_HOURS;
+  const raw = typeof value === "string" ? Number(value.trim()) : NaN;
+  return Number.isInteger(raw) && raw >= 1 && raw <= MAX_PAYMENT_DEADLINE_HOURS
+    ? raw
+    : DEFAULT_PAYMENT_DEADLINE_HOURS;
+}
+
+/**
+ * Ajustes gerais editáveis no admin: chave em `app_settings` → env que ela
+ * substitui. Segredos (Woovi, Resend, chaves) NUNCA entram aqui.
+ */
+export const GENERAL_SETTINGS = {
+  payment_deadline_hours: "PAYMENT_DEADLINE_HOURS",
+  max_registrations_staff: "MAX_REGISTRATIONS_STAFF",
+  photo_price_cents: "PHOTO_PRICE",
+  photo_download_days: "PHOTO_DOWNLOAD_DAYS",
+  photo_sale_until: "PHOTO_SALE_UNTIL",
+} as const;
+
+export type GeneralKey = keyof typeof GENERAL_SETTINGS;
+export const GENERAL_KEYS = Object.keys(GENERAL_SETTINGS) as GeneralKey[];
 
 export interface WalkSettingsRow {
   event_year: number;
@@ -74,6 +111,8 @@ export interface StoredSettings {
   /** Edição em andamento escolhida no admin, ou null (valem as envs). */
   current: Edition | null;
   walks: WalkSettingsRow[];
+  /** Ajustes gerais gravados (só as chaves de GENERAL_SETTINGS). */
+  general?: Partial<Record<GeneralKey, string>>;
 }
 
 const WALK_COLUMNS = `event_year, walk, edition_label, event_date, arrival_date, details,
@@ -84,9 +123,7 @@ const WALK_COLUMNS = `event_year, walk, edition_label, event_date, arrival_date,
 export async function readStoredSettings(DB: D1Database): Promise<StoredSettings> {
   const [walks, app] = await Promise.all([
     DB.prepare(`SELECT ${WALK_COLUMNS} FROM walk_settings ORDER BY event_year, walk`).all<WalkSettingsRow>(),
-    DB.prepare(
-      `SELECT key, value FROM app_settings WHERE key IN ('current_event_year', 'current_walk')`
-    ).all<{ key: string; value: string }>(),
+    DB.prepare(`SELECT key, value FROM app_settings`).all<{ key: string; value: string }>(),
   ]);
 
   const map = new Map((app.results ?? []).map(row => [row.key, row.value]));
@@ -94,7 +131,13 @@ export async function readStoredSettings(DB: D1Database): Promise<StoredSettings
   const walk = map.get("current_walk");
   const current = Number.isInteger(year) && isWalk(walk) ? { year, walk } : null;
 
-  return { current, walks: (walks.results ?? []).filter(row => isWalk(row.walk)) };
+  const general: Partial<Record<GeneralKey, string>> = {};
+  for (const key of GENERAL_KEYS) {
+    const value = map.get(key);
+    if (value !== undefined && value !== "") general[key] = value;
+  }
+
+  return { current, walks: (walks.results ?? []).filter(row => isWalk(row.walk)), general };
 }
 
 /** 12345 → "123.45" (o formato em reais que `parseRegistrationCostCents` lê). */
@@ -118,6 +161,13 @@ function envEdition(env: Record<string, unknown>): { year: string; walk: string 
 export function buildOverlay(stored: StoredSettings, originals: Record<string, unknown>): Overlay {
   const overlay: Overlay = {};
   const fromEnv = envEdition(originals);
+
+  for (const key of GENERAL_KEYS) {
+    const value = stored.general?.[key];
+    if (value === undefined) continue;
+    // Preço da foto é gravado em centavos; a env PHOTO_PRICE é em reais.
+    overlay[GENERAL_SETTINGS[key]] = key === "photo_price_cents" ? centsToReais(Number(value)) : value;
+  }
 
   const edition =
     stored.current ??
@@ -238,6 +288,8 @@ export async function applyRegistrationSettings(env: { DB?: D1Database }): Promi
     if (!env?.DB) return;
     const stored = await cachedStoredSettings(env.DB);
     applyOverlay(env, stored ? buildOverlay(stored, originalEnv(env)) : {});
+    // Dia de cada caminhada (prazo da transferência de vaga, walkDay.ts).
+    setWalkDays(stored ? stored.walks : null);
   } catch (error) {
     console.error("falha ao aplicar a configuração das inscrições:", error);
   }
@@ -406,6 +458,72 @@ export async function saveWalkSettings(
       updatedBy
     )
     .run();
+}
+
+export type GeneralInput = Record<GeneralKey, string | null>;
+
+/** Valida os ajustes gerais. Vazio = volta ao padrão (apaga a chave). */
+export function validateGeneralSettings(
+  body: Record<string, unknown>
+): { ok: true; value: GeneralInput } | { ok: false; error: string } {
+  const checks: Record<GeneralKey, [(value: unknown) => string | null, string]> = {
+    payment_deadline_hours: [
+      v => {
+        const n = intIn(1, MAX_PAYMENT_DEADLINE_HOURS)(v);
+        return n === null ? null : String(n);
+      },
+      "invalid_payment_deadline_hours",
+    ],
+    max_registrations_staff: [
+      v => {
+        const n = intIn(0, MAX_SPOTS)(v);
+        return n === null ? null : String(n);
+      },
+      "invalid_max_registrations_staff",
+    ],
+    photo_price_cents: [
+      v => {
+        const n = intIn(1, MAX_CENTS)(v);
+        return n === null ? null : String(n);
+      },
+      "invalid_photo_price",
+    ],
+    photo_download_days: [
+      v => {
+        const n = intIn(1, 3650)(v);
+        return n === null ? null : String(n);
+      },
+      "invalid_photo_download_days",
+    ],
+    photo_sale_until: [isoInstant, "invalid_photo_sale_until"],
+  };
+
+  const value = {} as GeneralInput;
+  for (const key of GENERAL_KEYS) {
+    const [parse, error] = checks[key];
+    const check = optional(body[key], parse);
+    if (!check.ok) return { ok: false, error };
+    value[key] = check.value;
+  }
+  return { ok: true, value };
+}
+
+export async function saveGeneralSettings(
+  DB: D1Database,
+  input: GeneralInput,
+  updatedBy: string
+): Promise<void> {
+  const now = Date.now();
+  const statements = GENERAL_KEYS.map(key =>
+    input[key] === null
+      ? DB.prepare(`DELETE FROM app_settings WHERE key = ?1`).bind(key)
+      : DB.prepare(
+          `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,
+             updated_by = excluded.updated_by`
+        ).bind(key, input[key], now, updatedBy)
+  );
+  await DB.batch(statements);
 }
 
 export async function saveCurrentEdition(

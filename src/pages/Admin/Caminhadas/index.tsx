@@ -1,7 +1,7 @@
 import React from "react";
 import AuthNotice from "../AuthNotice";
-import { isSuperAdmin } from "../../../utils/auth/superAdmin";
 import {
+  GeneralKey,
   WalkKey,
   WalkSettingsView,
   SettingsState,
@@ -507,6 +507,165 @@ const WalkForm: React.FC<WalkFormProps> = ({ year, walk, row, state, canEdit, on
   );
 };
 
+type GeneralFormState = Record<GeneralKey, string>;
+
+function generalToForm(state: SettingsState): GeneralFormState {
+  const g = state.general;
+  return {
+    payment_deadline_hours: g.payment_deadline_hours ?? "",
+    max_registrations_staff: g.max_registrations_staff ?? "",
+    photo_price_cents: g.photo_price_cents ? centsToInput(Number(g.photo_price_cents)) : "",
+    photo_download_days: g.photo_download_days ?? "",
+    photo_sale_until: isoToBrasiliaInput(g.photo_sale_until ?? null),
+  };
+}
+
+const GeneralForm: React.FC<{
+  state: SettingsState;
+  canEdit: boolean;
+  onSave: (body: Record<string, unknown>) => Promise<string | null>;
+}> = ({ state, canEdit, onSave }) => {
+  const [form, setForm] = React.useState<GeneralFormState>(() => generalToForm(state));
+  const [isBusy, setIsBusy] = React.useState(false);
+  const [result, setResult] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const savedKey = JSON.stringify(state.general);
+  React.useEffect(() => {
+    setForm(generalToForm(state));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey]);
+
+  const d = state.generalDefaults;
+  const set = (key: GeneralKey) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    setForm(current => ({ ...current, [key]: event.target.value }));
+    setResult(null);
+  };
+  const toInt = (raw: string) => (raw.trim() === "" ? null : Number(raw));
+
+  const save = async () => {
+    const photo = inputToCents(form.photo_price_cents);
+    if (photo === undefined) {
+      setResult({ ok: false, text: "Preço da foto inválido. Use só números, como 5 ou 4,90." });
+      return;
+    }
+    setIsBusy(true);
+    setResult(null);
+    const error = await onSave({
+      action: "saveGeneral",
+      payment_deadline_hours: toInt(form.payment_deadline_hours),
+      max_registrations_staff: toInt(form.max_registrations_staff),
+      photo_price_cents: photo,
+      photo_download_days: toInt(form.photo_download_days),
+      photo_sale_until: keepOrConvert(form.photo_sale_until, state.general.photo_sale_until ?? null, true),
+    });
+    setIsBusy(false);
+    setResult(error ? { ok: false, text: error } : { ok: true, text: "Salvo. O site mostra os novos dados em até 1 minuto." });
+  };
+
+  const hint = (value: string | null, format: (v: string) => string) =>
+    value ? `Em branco: ${format(value)}.` : undefined;
+
+  return (
+    <section style={s.card} aria-labelledby="general-title">
+      <h2 style={s.cardTitle} id="general-title">
+        Ajustes gerais
+      </h2>
+      <p style={s.cardHelp}>Valem para todas as caminhadas. Campo em branco usa o padrão.</p>
+      <div style={s.grid}>
+        <Field
+          id="general-pix"
+          label="Prazo do PIX da inscrição (horas)"
+          hint={`${hint(d.payment_deadline_hours, v => `${v}h`) ?? ""} Passado o prazo, a inscrição pendente é cancelada.`.trim()}
+        >
+          <input
+            id="general-pix"
+            style={s.input}
+            type="number"
+            min={1}
+            max={168}
+            inputMode="numeric"
+            value={form.payment_deadline_hours}
+            onChange={set("payment_deadline_hours")}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field
+          id="general-staff"
+          label="Vagas da equipe (staff)"
+          hint={hint(d.max_registrations_staff, v => (Number(v) >= 999999 ? "sem limite" : `${v} vagas`))}
+        >
+          <input
+            id="general-staff"
+            style={s.input}
+            type="number"
+            min={0}
+            inputMode="numeric"
+            value={form.max_registrations_staff}
+            onChange={set("max_registrations_staff")}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field
+          id="general-photo-price"
+          label="Preço de cada foto (R$)"
+          hint={hint(d.photo_price_cents, v => formatMoney(Number(v)))}
+        >
+          <input
+            id="general-photo-price"
+            style={s.input}
+            inputMode="decimal"
+            value={form.photo_price_cents}
+            onChange={set("photo_price_cents")}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field
+          id="general-photo-days"
+          label="Dias para baixar as fotos pagas"
+          hint={hint(d.photo_download_days, v => `${v} dias`)}
+        >
+          <input
+            id="general-photo-days"
+            style={s.input}
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={form.photo_download_days}
+            onChange={set("photo_download_days")}
+            disabled={!canEdit}
+          />
+        </Field>
+        <Field
+          id="general-photo-until"
+          label="Fim da venda das fotos"
+          hint={hint(d.photo_sale_until, v => formatWhen(Date.parse(v)))}
+        >
+          <input
+            id="general-photo-until"
+            style={s.input}
+            type="datetime-local"
+            value={form.photo_sale_until}
+            onChange={set("photo_sale_until")}
+            disabled={!canEdit}
+          />
+        </Field>
+      </div>
+      {canEdit && (
+        <div style={s.row}>
+          <button
+            type="button"
+            style={{ ...s.primaryBtn, ...(isBusy ? s.btnOff : {}) }}
+            onClick={save}
+            disabled={isBusy}
+          >
+            {isBusy ? "Salvando…" : "Salvar ajustes gerais"}
+          </button>
+          {result && <span style={result.ok ? s.ok : s.error}>{result.text}</span>}
+        </div>
+      )}
+    </section>
+  );
+};
+
 const AdminCaminhadas: React.FC = () => {
   const [token] = React.useState<string | null>(() => localStorage.getItem(STORAGE_KEY));
   const [state, setState] = React.useState<SettingsState | null>(null);
@@ -517,7 +676,6 @@ const AdminCaminhadas: React.FC = () => {
   const [switchTo, setSwitchTo] = React.useState<string>("");
   const [switchBusy, setSwitchBusy] = React.useState(false);
   const [switchError, setSwitchError] = React.useState<string | null>(null);
-  const canEdit = isSuperAdmin();
 
   const load = React.useCallback(async () => {
     if (!token) {
@@ -587,6 +745,7 @@ const AdminCaminhadas: React.FC = () => {
   }
 
   const { current, effective } = state;
+  const canEdit = state.canEdit;
   const now = Date.now();
   const status = effective.isClosed
     ? { style: s.closed, text: "Inscrições encerradas" }
@@ -717,6 +876,8 @@ const AdminCaminhadas: React.FC = () => {
           </>
         )}
       </section>
+
+      <GeneralForm state={state} canEdit={canEdit && !state.tableMissing} onSave={post} />
 
       <div style={s.tabs} role="tablist" aria-label="Ano">
         {years.map(y => (
