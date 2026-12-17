@@ -28,6 +28,19 @@ export interface SendEmailInput {
   /** Corpo específico da mensagem. O rodapé padrão é acrescentado aqui dentro. */
   bodyHtml: string;
   bodyText: string;
+  /**
+   * Arquivos junto. Com `contentId`, a imagem aparece no corpo via
+   * `<img src="cid:...">` (é assim que o QR vai dentro do e-mail: imagem em
+   * data: URI o Gmail não mostra).
+   */
+  attachments?: EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  filename: string;
+  /** Conteúdo em base64. */
+  contentBase64: string;
+  contentId?: string;
 }
 
 export interface SendEmailResult {
@@ -66,6 +79,15 @@ export async function sendEmail(
         subject: input.subject,
         html: renderHtml(input.bodyHtml),
         text: renderText(input.bodyText),
+        ...(input.attachments?.length
+          ? {
+              attachments: input.attachments.map((file) => ({
+                filename: file.filename,
+                content: file.contentBase64,
+                ...(file.contentId ? { content_id: file.contentId } : {}),
+              })),
+            }
+          : {}),
       }),
     });
 

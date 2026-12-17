@@ -6,6 +6,7 @@ import {
 } from '../_utils/wooviWebhookAuth';
 import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { enforceCapacity } from '../_utils/enforceCapacity';
+import { enviarEmailDeInscricaoConfirmada } from '../_utils/registrationEmail';
 import {
   confirmarPedidoDeFotos,
   findPhotoOrderByPaymentRefs,
@@ -218,6 +219,9 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
     const outcome = await confirmRegistrationPayment(db, registration.id, refs[0]);
     if (outcome.kind === 'paid') {
       console.log(`Inscrição ${registration.id} paga (número ${outcome.registrationNumber}).`);
+      // Só na passagem para PAGA: aviso repetido volta already_paid e não reenvia.
+      // Nunca lança, então falha de e-mail não vira 500 nem desfaz o pagamento.
+      await enviarEmailDeInscricaoConfirmada(env, registration.id);
     } else if (outcome.kind === 'late_payment') {
       console.warn(`Inscrição ${registration.id} paga depois de cancelada: enviada para conferência.`);
     } else {

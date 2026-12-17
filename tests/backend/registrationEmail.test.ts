@@ -1,0 +1,243 @@
+/// <reference types="@cloudflare/workers-types" />
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { inflateSync } from "node:zlib";
+import jsQR from "jsqr";
+import { d1, openSqlite } from "./helpers/sqliteD1";
+import { qrPng } from "../../functions/_utils/qrPng";
+import {
+  ConfirmationData,
+  checkinQrText,
+  enviarEmailDeInscricaoConfirmada,
+  linhasDoCredenciamento,
+  montarEmailDeConfirmacao,
+} from "../../functions/_utils/registrationEmail";
+
+/**
+ * E-mail "inscrição confirmada" com o QR do credenciamento.
+ *
+ * O que mais importa aqui: o QR que vai no e-mail tem de ser LIDO pelo leitor
+ * do credenciamento (por isso o teste decodifica o PNG de volta), e o e-mail da
+ * inscrição de dependente vai para o titular, com o QR da pessoa inscrita.
+ */
+
+// ---------- PNG ----------
+
+/** Lê o PNG em tons de cinza que qrPng gera e devolve RGBA para o jsQR. */
+function decodePng(png: Uint8Array): { width: number; height: number; rgba: Uint8ClampedArray } {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  const idat: Uint8Array[] = [];
+  while (offset < png.length) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = view.getUint32(offset + 8);
+      height = view.getUint32(offset + 12);
+      expect(data[8]).toBe(8);
+      expect(data[9]).toBe(0);
+    }
+    if (type === "IDAT") idat.push(data);
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    expect(raw[y * (width + 1)]).toBe(0); // filtro "nenhum"
+    for (let x = 0; x < width; x += 1) {
+      const v = raw[y * (width + 1) + 1 + x];
+      rgba.set([v, v, v, 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, rgba };
+}
+
+describe("qrPng", () => {
+  it("gera um PNG que o leitor decodifica de volta na URL do credenciamento", async () => {
+    const text = checkinQrText("https://caminhodoperdao.com.br", "0123456789abcdef0123456789abcdef");
+    const png = await qrPng(text);
+
+    expect(Array.from(png.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const { width, height, rgba } = decodePng(png);
+    expect(width).toBe(height);
+    expect(jsQR(rgba, width, height)?.data).toBe(text);
+  });
+
+  it("fica pequeno o bastante para ir dentro do e-mail", async () => {
+    const png = await qrPng(checkinQrText("https://caminhodoperdao.com.br", "f".repeat(32)));
+    expect(png.length).toBeLessThan(20_000);
+  });
+});
+
+// ---------- texto ----------
+
+const BASE: ConfirmationData = {
+  personName: "João da Silva",
+  ownerName: null,
+  registrationNumber: "007-2027-Q",
+  walkName: "1ª Caminhada Quaresmal",
+  eventDate: "2027-03-06",
+  arrivalDate: null,
+  checkinLines: ["23h - Início do credenciamento"],
+  siteUrl: "https://caminhodoperdao.com.br",
+};
+
+describe("montarEmailDeConfirmacao", () => {
+  it("traz nome, número, caminhada com data, credenciamento e o QR embutido", () => {
+    const email = montarEmailDeConfirmacao(BASE);
+    expect(email.subject).toBe("Inscrição confirmada — nº 007-2027-Q");
+    for (const corpo of [email.bodyHtml, email.bodyText]) {
+      expect(corpo).toContain("Olá, João da Silva!");
+      expect(corpo).toContain("007-2027-Q");
+      expect(corpo).toContain("1ª Caminhada Quaresmal, em 6 de março de 2027");
+      expect(corpo).toContain("Credenciamento: 23h - Início do credenciamento");
+      expect(corpo).toContain("Ver meu QR Code");
+      expect(corpo).toContain("https://caminhodoperdao.com.br/meu-qr");
+    }
+    expect(email.bodyHtml).toContain('src="cid:qr-credenciamento"');
+  });
+
+  it("inscrição de dependente: fala com o titular e nomeia a pessoa inscrita", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, personName: "Dona Rosa", ownerName: "Maria Titular" });
+    expect(email.subject).toBe("Inscrição de Dona Rosa confirmada — nº 007-2027-Q");
+    expect(email.bodyText).toContain("Olá, Maria Titular!");
+    expect(email.bodyText).toContain("A inscrição de Dona Rosa, que você fez pela sua conta, está confirmada");
+    expect(email.bodyText).toContain("O QR de Dona Rosa também fica no site");
+    expect(email.bodyText).not.toContain("Olá, Dona Rosa");
+  });
+
+  it("titular sem nome na conta: cumprimenta sem nome, nunca com o nome do dependente", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, personName: "Dona Rosa", ownerName: "" });
+    expect(email.bodyText.startsWith("Olá!")).toBe(true);
+    expect(email.bodyText).not.toContain("Olá, Dona Rosa");
+  });
+
+  it("sem data no admin e sem horário de credenciamento, o e-mail sai sem esses trechos", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, eventDate: null, checkinLines: [] });
+    expect(email.bodyText).toContain("Sua inscrição na 1ª Caminhada Quaresmal está confirmada.");
+    expect(email.bodyText).not.toContain("Credenciamento:");
+  });
+
+  it("pernoite mostra a data de chegada", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, arrivalDate: "2027-07-31" });
+    expect(email.bodyText).toContain("Pernoite no mosteiro: chegada em 31 de julho de 2027.");
+  });
+
+  it("escapa o nome digitado no HTML", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, personName: '<img src=x onerror="y">' });
+    expect(email.bodyHtml).not.toContain("<img src=x");
+    expect(email.bodyHtml).toContain("&lt;img src=x");
+  });
+
+  it("acha as linhas do cronograma que falam do credenciamento", () => {
+    expect(
+      linhasDoCredenciamento("17h - Chegada\n19h - Jantar", "2h - Despertar\n3h - Início do Credenciamento\n4h - Saída")
+    ).toEqual(["3h - Início do Credenciamento"]);
+  });
+});
+
+// ---------- envio ----------
+
+const SCHEMA = `
+CREATE TABLE registrations (
+  id TEXT PRIMARY KEY, email TEXT, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+  registration_number TEXT, event_year INTEGER, walk TEXT, sleep_at_monastery INTEGER NOT NULL DEFAULT 0,
+  dependent_id TEXT, registered_by_user_id TEXT, checkin_token TEXT
+);
+CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT);
+CREATE TABLE walk_settings (
+  event_year INTEGER, walk TEXT, edition_label TEXT, event_date TEXT, arrival_date TEXT,
+  schedule_arrival TEXT, schedule_walk TEXT
+);
+`;
+
+let sqlite: any;
+let env: any;
+let fetchMock: ReturnType<typeof vi.fn>;
+const realFetch = globalThis.fetch;
+
+beforeEach(() => {
+  sqlite = openSqlite();
+  sqlite.exec(SCHEMA);
+  sqlite.exec(`
+    INSERT INTO users VALUES ('u1', 'maria@exemplo.com', 'Maria Titular');
+    INSERT INTO walk_settings VALUES (2027, 'quaresma', '1ª Caminhada Quaresmal', '2027-03-06', NULL,
+      NULL, '23h - Início do credenciamento');
+    INSERT INTO registrations VALUES ('r1', 'joao@exemplo.com', 'João', 'PAID', '001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL);
+    INSERT INTO registrations VALUES ('r2', 'maria@exemplo.com', 'Dona Rosa', 'PAID', '002-2027-Q', 2027, 'quaresma', 0, 'd1', 'u1', NULL);
+    INSERT INTO registrations VALUES ('r3', 'ana@exemplo.com', 'Ana', 'PENDING', NULL, 2027, 'quaresma', 0, NULL, NULL, NULL);
+  `);
+  env = { DB: d1(sqlite), RESEND_API_KEY: "re_teste", SITE_URL: "https://caminhodoperdao.com.br" };
+  fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  vi.restoreAllMocks();
+});
+
+function sentBody(): any {
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("https://api.resend.com/emails");
+  return JSON.parse(String(init.body));
+}
+
+describe("enviarEmailDeInscricaoConfirmada", () => {
+  it("manda para o e-mail da inscrição, com o QR da pessoa como imagem embutida", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe(true);
+
+    const body = sentBody();
+    expect(body.to).toEqual(["joao@exemplo.com"]);
+    expect(body.subject).toBe("Inscrição confirmada — nº 001-2027-Q");
+    expect(body.html).toContain('src="cid:qr-credenciamento"');
+    expect(body.text).toContain("Credenciamento: 23h - Início do credenciamento");
+    expect(body.attachments).toHaveLength(1);
+    expect(body.attachments[0].content_id).toBe("qr-credenciamento");
+    expect(body.attachments[0].filename).toBe("qr-inscricao-001-2027-Q.png");
+
+    // O QR do e-mail é o mesmo token que a tela mostra (gerado aqui, se faltava).
+    const token = sqlite.prepare("SELECT checkin_token FROM registrations WHERE id = 'r1'").get().checkin_token;
+    expect(token).toMatch(/^[0-9a-f]{32}$/);
+    const png = new Uint8Array(Buffer.from(body.attachments[0].content, "base64"));
+    const { width, height, rgba } = decodePng(png);
+    expect(jsQR(rgba, width, height)?.data).toBe(
+      `https://caminhodoperdao.com.br/admin/credenciamento/qr?t=${token}`
+    );
+  });
+
+  it("dependente: vai para o e-mail do titular, falando com ele, com o QR do dependente", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r2")).toBe(true);
+    const body = sentBody();
+    expect(body.to).toEqual(["maria@exemplo.com"]);
+    expect(body.subject).toContain("Inscrição de Dona Rosa confirmada");
+    expect(body.text).toContain("Olá, Maria Titular!");
+  });
+
+  it("não manda nada para inscrição que não está paga", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r3")).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falha do Resend não lança: só devolve false", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("erro", { status: 500 }));
+    await expect(enviarEmailDeInscricaoConfirmada(env, "r1")).resolves.toBe(false);
+  });
+
+  it("erro inesperado (banco fora) também não lança", async () => {
+    const broken = { ...env, DB: { prepare: () => { throw new Error("D1 fora"); } } };
+    await expect(enviarEmailDeInscricaoConfirmada(broken, "r1")).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sem a tabela walk_settings, manda mesmo assim, sem data", async () => {
+    sqlite.exec("DROP TABLE walk_settings");
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe(true);
+    expect(sentBody().text).toContain("Sua inscrição na Caminhada Quaresmal 2027 está confirmada.");
+  });
+});

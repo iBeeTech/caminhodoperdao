@@ -57,10 +57,11 @@ it("usa o prazo do PIX e as datas da configuração do admin", async () => {
   expect(screen.getByText("Caminhada Quaresmal: 130 vagas.")).toBeInTheDocument();
 });
 
-it("não promete e-mail de comprovante e aponta o QR do credenciamento", async () => {
+it("avisa do e-mail de confirmação com o QR e aponta o QR no site", async () => {
   renderModal();
   await screen.findByText("Pague o PIX em até 48h");
-  expect(screen.queryByText(/comprovante chega no e-mail/)).not.toBeInTheDocument();
+  expect(screen.getByText("Confirmação por e-mail")).toBeInTheDocument();
+  expect(screen.getByText(/e-mail com o número da inscrição e o QR code/)).toBeInTheDocument();
   expect(screen.getByText("QR code para o credenciamento")).toBeInTheDocument();
   expect(screen.getByText(/toque na sua foto.*"Ver meu QR Code"/)).toBeInTheDocument();
 });

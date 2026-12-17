@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { confirmRegistrationPayment, PaymentOutcome } from "../../_utils/registrationPayment";
+import { RegistrationEmailEnv, enviarEmailDeInscricaoConfirmada } from "../../_utils/registrationEmail";
 import {
   AdminAuthEnv,
   authorizeAdminRequest,
@@ -26,7 +27,7 @@ function outcomeDetail(outcome: PaymentOutcome): string {
   }
 }
 
-interface ReconcileEnv extends AdminAuthEnv {
+interface ReconcileEnv extends AdminAuthEnv, RegistrationEmailEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
 }
@@ -125,7 +126,10 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
         // Mesma regra do webhook (registrationPayment.ts): número único, e
         // inscrição cancelada no meio do caminho vai para a conferência manual.
         const outcome = await confirmRegistrationPayment(db, reg.id, ref);
-        if (outcome.kind === "paid") paidCount += 1;
+        if (outcome.kind === "paid") {
+          paidCount += 1;
+          await enviarEmailDeInscricaoConfirmada(context.env, reg.id);
+        }
         results.push({
           type: "registration",
           name: label,
@@ -221,7 +225,10 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
         if (matched) {
           usedCharges.add(chargeKey(matched));
           const outcome = await confirmRegistrationPayment(db, reg.id, ref);
-          if (outcome.kind === "paid") paidCount += 1;
+          if (outcome.kind === "paid") {
+            paidCount += 1;
+            await enviarEmailDeInscricaoConfirmada(context.env, reg.id);
+          }
           results[idx].action = outcome.kind === "late_payment" ? "canceled" : "paid";
           results[idx].wooviStatus = "COMPLETED (via busca por cliente)";
           results[idx].detail = outcomeDetail(outcome);
