@@ -127,6 +127,18 @@ describe("montarEmailDeConfirmacao", () => {
     expect(email.bodyText).toContain("Pernoite no mosteiro: chegada em 31 de julho de 2027.");
   });
 
+  it("vaga recebida por transferência não fala em PIX", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, motivo: "transferencia" });
+    expect(email.bodyText).toContain("A vaga que transferiram para você está confirmada");
+    expect(email.bodyText).not.toContain("PIX");
+  });
+
+  it("data fora do formato AAAA-MM-DD fica fora do e-mail (nada de Invalid Date)", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, eventDate: "06/03/2027", arrivalDate: "x" });
+    expect(email.bodyText).not.toContain("Invalid Date");
+    expect(email.bodyText).not.toContain("Pernoite");
+  });
+
   it("escapa o nome digitado no HTML", () => {
     const email = montarEmailDeConfirmacao({ ...BASE, personName: '<img src=x onerror="y">' });
     expect(email.bodyHtml).not.toContain("<img src=x");

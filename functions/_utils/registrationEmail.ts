@@ -31,6 +31,8 @@ const SITE_PADRAO = "https://caminhodoperdao.com.br";
 const QR_CONTENT_ID = "qr-credenciamento";
 /** Mesmo caminho do QR da tela (src/utils/checkin/qrToken.ts). */
 const CHECKIN_READER_PATH = "/admin/credenciamento/qr";
+/** Datas do admin vêm como "AAAA-MM-DD"; qualquer outra coisa sai do e-mail. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 interface RegistrationRow {
   id: string;
@@ -71,7 +73,12 @@ export interface ConfirmationData {
   /** Linhas do cronograma que falam do credenciamento. */
   checkinLines: string[];
   siteUrl: string;
+  /** Por que a vaga ficou confirmada agora. Muda só a frase de abertura. */
+  motivo?: MotivoDaConfirmacao;
 }
+
+/** "pagamento" (PIX confirmado) ou "transferencia" (recebeu a vaga de alguém). */
+export type MotivoDaConfirmacao = "pagamento" | "transferencia";
 
 export function siteBase(env: { SITE_URL?: string }): string {
   return (env.SITE_URL || SITE_PADRAO).replace(/\/$/, "");
@@ -120,11 +127,14 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
   const dependente = data.ownerName !== null;
   const titular = data.ownerName?.trim() ?? "";
   const saudacao = dependente ? (titular ? `Olá, ${titular}!` : "Olá!") : `Olá, ${nome}!`;
-  const quando = data.eventDate ? `, ${dataPorExtenso(data.eventDate)}` : "";
-  const abertura = dependente
-    ? `Recebemos o PIX, e a inscrição de ${nome}, que você fez pela sua conta, está confirmada.`
-    : "Recebemos o seu PIX, e a sua inscrição está confirmada.";
-  const pernoite = data.arrivalDate
+  const quando = data.eventDate && ISO_DAY.test(data.eventDate) ? `, ${dataPorExtenso(data.eventDate)}` : "";
+  const abertura =
+    data.motivo === "transferencia"
+      ? "A vaga que transferiram para você está confirmada no seu nome, com um QR code novo."
+      : dependente
+        ? `Recebemos o PIX, e a inscrição de ${nome}, que você fez pela sua conta, está confirmada.`
+        : "Recebemos o seu PIX, e a sua inscrição está confirmada.";
+  const pernoite = data.arrivalDate && ISO_DAY.test(data.arrivalDate)
     ? `Pernoite no mosteiro: chegada em ${dataPorExtenso(data.arrivalDate)}.`
     : null;
   const deQuem = dependente ? `o QR de ${nome}` : "o seu QR";
@@ -184,7 +194,8 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
  */
 export async function enviarEmailDeInscricaoConfirmada(
   env: RegistrationEmailEnv,
-  registrationId: string
+  registrationId: string,
+  motivo: MotivoDaConfirmacao = "pagamento"
 ): Promise<boolean> {
   try {
     const reg = await env.DB.prepare(
@@ -220,8 +231,8 @@ export async function enviarEmailDeInscricaoConfirmada(
       ownerName: reg.dependent_id ? ownerName ?? "" : null,
       registrationNumber: reg.registration_number,
       walkName: nomeDaCaminhada(walk, reg.event_year, walkRow?.edition_label ?? null),
-      eventDate: walkRow?.event_date ?? null,
-      arrivalDate: reg.sleep_at_monastery ? walkRow?.arrival_date ?? null : null,
+      eventDate: walkRow?.event_date?.trim() || null,
+      arrivalDate: reg.sleep_at_monastery ? walkRow?.arrival_date?.trim() || null : null,
       // A Quaresma 2027 guarda o credenciamento em "details" (migration 045);
       // agosto, no cronograma do dia.
       checkinLines: linhasDoCredenciamento(
@@ -230,6 +241,7 @@ export async function enviarEmailDeInscricaoConfirmada(
         walkRow?.schedule_walk ?? null
       ),
       siteUrl: site,
+      motivo,
     });
 
     const png = await qrPng(checkinQrText(site, token));
@@ -263,9 +275,10 @@ export interface BackgroundContext {
 export async function enviarEmailDeInscricaoConfirmadaEmSegundoPlano(
   ctx: BackgroundContext | undefined,
   env: RegistrationEmailEnv,
-  registrationId: string
+  registrationId: string,
+  motivo: MotivoDaConfirmacao = "pagamento"
 ): Promise<void> {
-  const envio = enviarEmailDeInscricaoConfirmada(env, registrationId);
+  const envio = enviarEmailDeInscricaoConfirmada(env, registrationId, motivo);
   if (ctx?.waitUntil) {
     ctx.waitUntil(envio);
     return;

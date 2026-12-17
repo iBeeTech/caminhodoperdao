@@ -371,7 +371,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
       // Quem recebe ganha o QR novo por e-mail, como quem pagou (só se a vaga
       // já está paga; o envio confere e nunca lança).
-      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, transfer.registration_id);
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(
+        context,
+        context.env,
+        transfer.registration_id,
+        "transferencia"
+      );
 
       return json(200, { accepted: true, registrationId: transfer.registration_id });
     }

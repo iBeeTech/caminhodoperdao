@@ -117,7 +117,7 @@
             },
             "checkinQr": {
                 "title": "QR code para o credenciamento",
-                "desc": "Ele vem no e-mail de confirmação e também fica no site: toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
+                "desc": "Quem paga por PIX recebe ele no e-mail de confirmação, e ele também fica no site: toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
             },
             "shop": {
                 "title": "Camiseta e outros itens são à parte",
