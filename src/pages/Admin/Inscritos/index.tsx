@@ -3,6 +3,7 @@ import AuthNotice from "../AuthNotice";
 import { isSuperAdmin } from "../../../utils/auth/superAdmin";
 import { byName, formatDob, formatName, hasText, inc, norm } from "./format";
 import { Registration, Tshirt } from "./types";
+import LatePaymentsPanel from "./LatePaymentsPanel";
 
 const STORAGE_KEY = "admin_jwt";
 const PAGE_SIZE = 50;
@@ -415,6 +416,8 @@ const InscritosPage: React.FC = () => {
           {reconcileMsg}
         </p>
       )}
+
+      {token && <LatePaymentsPanel token={token} onChanged={load} />}
 
       <div style={s.hero}>
         <span style={s.heroNum}>{dormindoNoMosteiro}</span>

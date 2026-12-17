@@ -4,7 +4,7 @@ import {
   verifyWooviSignature,
   WOOVI_SIGNATURE_HEADER,
 } from '../_utils/wooviWebhookAuth';
-import { nextRegistrationNumber } from "../_utils/registrationNumber";
+import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
   confirmarPedidoDeFotos,
@@ -212,22 +212,14 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
   const registration = await findRegistrationByPaymentRefs(db, refs);
   if (registration) {
     matchedAny = true;
-    // A chave da idempotência é o número, não o status: a consulta de status
-    // (functions/api/status.ts) pode ter marcado PAID antes, sem número.
-    if (!registration.registration_number) {
-      const registrationNumber = await nextRegistrationNumber(db, registration.id);
-      const result = await db
-        .prepare(
-          "UPDATE registrations SET status = 'PAID', paid_at = COALESCE(paid_at, ?), registration_number = ? WHERE id = ? AND registration_number IS NULL"
-        )
-        .bind(Date.now(), registrationNumber, registration.id)
-        .run();
-
-      if (result?.meta?.changes) {
-        console.log(`Inscrição ${registration.id} paga (número ${registrationNumber}).`);
-      } else {
-        console.log(`Inscrição ${registration.id} já numerada por outro aviso.`);
-      }
+    // Regra única com a consulta de status e o reconcile-pix: pendente vira
+    // paga com número; cancelada vai para conferência manual no admin; paga
+    // com número é aviso repetido (ver registrationPayment.ts).
+    const outcome = await confirmRegistrationPayment(db, registration.id, refs[0]);
+    if (outcome.kind === 'paid') {
+      console.log(`Inscrição ${registration.id} paga (número ${outcome.registrationNumber}).`);
+    } else if (outcome.kind === 'late_payment') {
+      console.warn(`Inscrição ${registration.id} paga depois de cancelada: enviada para conferência.`);
     } else {
       console.log(`Inscrição ${registration.id} já estava paga; aviso repetido.`);
     }

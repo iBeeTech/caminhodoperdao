@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { isValidEmail, isValidPhone } from "./validation";
+import { nextSequenceNumber } from "./registrationNumber";
 import { canonicalizeCpf, isValidCpf } from "./cpfValidation";
 import { encryptCpf } from "./cpfCrypto";
 import {
@@ -172,14 +173,9 @@ function validateEditable(
 // Desde a migration 040 a sequência é por edição (ano + caminhada): agosto
 // segue "S-001-2027"; Quaresma e Advento ganham sufixo ("S-001-2027-Q").
 async function generateStaffRegistrationNumber(DB: D1Database, edition: Edition): Promise<string> {
-  const suffix = edition.walk === "quaresma" ? "-Q" : edition.walk === "advento" ? "-A" : "";
-  const result = await DB.prepare(
-    "SELECT COUNT(*) as count FROM registrations WHERE registration_number LIKE ? AND status = 'PAID'"
-  )
-    .bind(`S-%-${edition.year}${suffix}`)
-    .first<{ count: number }>();
-  const next = (result?.count ?? 0) + 1;
-  return `S-${String(next).padStart(3, "0")}-${edition.year}${suffix}`;
+  // Maior número da edição + 1 (ver nextSequenceNumber): contar só os pagos
+  // repetia número quando um staff numerado era cancelado.
+  return nextSequenceNumber(DB, "S-", edition.year, edition.walk);
 }
 
 // Cria (ou converte uma inscrição pendente do mesmo CPF em) uma inscrição de staff

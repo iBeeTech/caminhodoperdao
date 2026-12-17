@@ -5,6 +5,7 @@ import { isValidPhone } from "../_utils/validation";
 import { expirePending, getByPhone, getByCpfEncrypted } from "../_utils/registrations";
 import { getPaymentByRef } from "../_utils/payments";
 import { getWooviChargeStatus } from "../_utils/woovi";
+import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { encryptCpf } from "../_utils/cpfCrypto";
 import { canonicalizeCpf, isValidCpf } from "../_utils/cpfValidation";
 import { enforceCapacity } from "../_utils/enforceCapacity";
@@ -70,17 +71,19 @@ export async function handleStatus(
         // Se a Woovi diz que foi pago, atualizar o D1
         if (["COMPLETED", "RECEIVED"].includes(wooviResponse.charge?.status)) {
           // Marca SOMENTE esta inscrição (a cobrança consultada foi a do payment_ref dela).
-          // Antes usava WHERE phone = ?, o que marcava TODAS as inscrições do mesmo telefone
-          // como pagas (bug do "pago fantasma" quando alguém se inscrevia 2x com o mesmo tel).
-          await env.DB
-            .prepare("UPDATE registrations SET status = 'PAID', paid_at = ? WHERE id = ?")
-            .bind(Date.now(), registration.id)
-            .run();
-          
-          registration.status = "PAID";
-          registration.paid_at = new Date(Date.now()).toISOString();
+          // Mesma regra do webhook: pendente vira paga com número; cancelada NÃO
+          // reativa, vai para conferência manual no admin (decisão de 17/12/2026).
+          const outcome = await confirmRegistrationPayment(
+            env.DB,
+            registration.id,
+            registration.payment_ref
+          );
 
-          console.log(`Status atualizado via Woovi: ${phoneForReg} -> PAID`);
+          if (outcome.kind === "paid" || outcome.kind === "already_paid") {
+            registration.status = "PAID";
+            registration.paid_at = registration.paid_at ?? new Date(Date.now()).toISOString();
+            console.log(`Status atualizado via Woovi: ${phoneForReg} -> PAID`);
+          }
 
           // Esse pagamento pode ter batido o teto de um pool: cancela os pendentes.
           await enforceCapacity(env);

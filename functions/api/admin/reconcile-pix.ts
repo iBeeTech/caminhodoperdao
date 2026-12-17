@@ -1,5 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
-import { nextRegistrationNumber } from "../../_utils/registrationNumber";
+import { confirmRegistrationPayment, PaymentOutcome } from "../../_utils/registrationPayment";
 import {
   AdminAuthEnv,
   authorizeAdminRequest,
@@ -12,6 +12,19 @@ import {
 } from "../../_utils/woovi";
 import type { WooviListedCharge } from "../../_utils/woovi";
 import { enforceCapacity } from "../../_utils/enforceCapacity";
+
+function outcomeDetail(outcome: PaymentOutcome): string {
+  switch (outcome.kind) {
+    case "paid":
+      return outcome.registrationNumber;
+    case "late_payment":
+      return "paga depois de cancelada: está na conferência";
+    case "already_paid":
+      return "já estava paga";
+    default:
+      return "inscrição não encontrada";
+  }
+}
 
 interface ReconcileEnv extends AdminAuthEnv {
   DB: D1Database;
@@ -109,22 +122,18 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
       const status = woovi.charge?.status;
 
       if (status === "COMPLETED") {
-        const registrationNumber = await nextRegistrationNumber(db, reg.id);
-        await db
-          .prepare(
-            "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ?"
-          )
-          .bind(Date.now(), registrationNumber, reg.id)
-          .run();
-        paidCount += 1;
+        // Mesma regra do webhook (registrationPayment.ts): número único, e
+        // inscrição cancelada no meio do caminho vai para a conferência manual.
+        const outcome = await confirmRegistrationPayment(db, reg.id, ref);
+        if (outcome.kind === "paid") paidCount += 1;
         results.push({
           type: "registration",
           name: label,
           email: reg.email,
           payment_ref: ref,
-          action: "paid",
+          action: outcome.kind === "late_payment" ? "canceled" : "paid",
           wooviStatus: status,
-          detail: registrationNumber,
+          detail: outcomeDetail(outcome),
         });
       } else if (status === "EXPIRED") {
         await db
@@ -211,18 +220,12 @@ export const onRequestPost: PagesFunction<ReconcileEnv> = async context => {
 
         if (matched) {
           usedCharges.add(chargeKey(matched));
-          const registrationNumber = await nextRegistrationNumber(db, reg.id);
-          await db
-            .prepare(
-              "UPDATE registrations SET status = 'PAID', paid_at = ?, registration_number = ? WHERE id = ? AND status = 'PENDING'"
-            )
-            .bind(Date.now(), registrationNumber, reg.id)
-            .run();
-          paidCount += 1;
-          results[idx].action = "paid";
+          const outcome = await confirmRegistrationPayment(db, reg.id, ref);
+          if (outcome.kind === "paid") paidCount += 1;
+          results[idx].action = outcome.kind === "late_payment" ? "canceled" : "paid";
           results[idx].wooviStatus = "COMPLETED (via busca por cliente)";
-          results[idx].detail = registrationNumber;
-          console.log(`Inscrição recuperada via fallback: ${label} (${registrationNumber})`);
+          results[idx].detail = outcomeDetail(outcome);
+          console.log(`Inscrição recuperada via fallback: ${label} (${outcomeDetail(outcome)})`);
         }
       }
     }
