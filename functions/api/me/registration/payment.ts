@@ -2,8 +2,7 @@
 import { conflict, json, serverError } from "../../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { EventWalkEnv, getCurrentEdition } from "../../../_utils/eventYear";
-import { CheckoutEnv, getCheckoutMode, loadRegistrationCharge } from "../../../_utils/checkout";
-import { isCardProvider } from "../../../_utils/cardGateway";
+import { CheckoutEnv, loadRegistrationCharge } from "../../../_utils/checkout";
 import { chargeRegistration, chargeView, loadMyRegistration } from "../../../_utils/myRegistration";
 
 type Env = UserAuthEnv & EventWalkEnv & CheckoutEnv;
@@ -12,14 +11,12 @@ type Env = UserAuthEnv & EventWalkEnv & CheckoutEnv;
  * POST /api/me/registration/payment — gera (ou devolve) a cobrança da
  * inscrição PENDENTE de quem está logado, na edição em andamento.
  *
- * Serve para três casos:
+ * Serve para dois casos:
  * - a cobrança falhou na hora da inscrição (Woovi fora do ar, valor ainda não
  *   configurado) e a pessoa tenta de novo;
- * - o PIX venceu (24h) antes de a pessoa pagar;
- * - a organização trocou `PAYMENT_CHECKOUT` (PIX → cartão) com inscrições
- *   pendentes: a próxima tentativa já sai pelo checkout novo.
+ * - o PIX venceu (24h) antes de a pessoa pagar.
  *
- * Cobrança ainda válida e do checkout atual é DEVOLVIDA, não refeita: gerar um
+ * Cobrança ainda válida é DEVOLVIDA, não refeita: gerar um
  * PIX novo a cada clique deixaria vários QR codes pagáveis para a mesma vaga.
  */
 export const onRequestPost: PagesFunction<Env> = async context => {
@@ -33,19 +30,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (registration.status === "PAID") return conflict("already_paid");
     if (registration.status !== "PENDING") return conflict("registration_not_pending");
 
-    const mode = getCheckoutMode(context.env);
-    const sameCheckout =
-      mode === "cartao"
-        ? isCardProvider(registration.payment_provider)
-        : registration.payment_provider === "woovi";
-    if (sameCheckout) {
-      const existing = await loadRegistrationCharge(
-        context.env.DB,
-        registration.payment_provider,
-        registration.payment_ref
-      );
-      if (existing) return json(200, { payment: chargeView(existing), paymentError: null });
-    }
+    const existing = await loadRegistrationCharge(
+      context.env.DB,
+      registration.payment_provider,
+      registration.payment_ref
+    );
+    if (existing) return json(200, { payment: chargeView(existing), paymentError: null });
 
     const name = await context.env.DB.prepare("SELECT name FROM users WHERE id = ?1")
       .bind(auth.sub)

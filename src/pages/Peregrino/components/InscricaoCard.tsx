@@ -42,8 +42,7 @@ import {
  * 4. **Inscrita** — some o botão e aparece o status.
  *
  * **Pagamento (desde 17/12/2026):** a inscrição nasce pendente e já com a
- * cobrança — PIX da Woovi ou cartão pelo gateway, conforme a env
- * PAYMENT_CHECKOUT do servidor. Ver `PagamentoInscricao.tsx`.
+ * cobrança PIX da Woovi. Ver `PagamentoInscricao.tsx`.
  *
  * **Caminhadas (desde 17/12/2026):** a inscrição é da edição em andamento —
  * ano + caminhada (Quaresma, agosto ou Advento). O título diz qual.

@@ -7,12 +7,11 @@ import {
 } from "../../functions/_utils/eventYear";
 import { getRegistrationWindow } from "../../functions/_utils/registrationWindow";
 import { formatRegistrationNumber } from "../../functions/_utils/registrationNumber";
-import { getCheckoutMode, registrationPriceCents } from "../../functions/_utils/checkout";
-import { getCardGateway, isCardProvider } from "../../functions/_utils/cardGateway";
+import { registrationPriceCents } from "../../functions/_utils/checkout";
 
 /**
  * Três caminhadas por ano (17/12/2026): a edição vira (ano, caminhada), a
- * inscrição ganha data de fim e o checkout passa a ser escolhido por env.
+ * inscrição ganha data de fim e a cobrança PIX recusa quando não há valor.
  */
 
 describe("edição = ano + caminhada", () => {
@@ -81,14 +80,7 @@ describe("número da inscrição por edição", () => {
   });
 });
 
-describe("checkout escolhido por env", () => {
-  it("PIX da Woovi é o padrão; 'cartao' liga o gateway de cartão", () => {
-    expect(getCheckoutMode({})).toBe("woovi");
-    expect(getCheckoutMode({ PAYMENT_CHECKOUT: "woovi" })).toBe("woovi");
-    expect(getCheckoutMode({ PAYMENT_CHECKOUT: "cartao" })).toBe("cartao");
-    expect(getCheckoutMode({ PAYMENT_CHECKOUT: "qualquer-coisa" })).toBe("woovi");
-  });
-
+describe("valor da inscrição", () => {
   it("sem REGISTRATION_COST não há valor — nada de cobrar R$ 10 em silêncio", () => {
     const DB = {} as D1Database;
     expect(registrationPriceCents({ DB }, false)).toBeNull();
@@ -96,12 +88,5 @@ describe("checkout escolhido por env", () => {
     expect(
       registrationPriceCents({ DB, REGISTRATION_COST: "150", REGISTRATION_COST_MONASTERY: "200" }, true)
     ).toBe(20000);
-  });
-
-  it("enquanto o gateway do cartão não tem adaptador, não há gateway", () => {
-    expect(getCardGateway({})).toBeNull();
-    expect(getCardGateway({ CARD_GATEWAY: "desconhecido" })).toBeNull();
-    expect(isCardProvider("cartao-acme")).toBe(true);
-    expect(isCardProvider("woovi")).toBe(false);
   });
 });

@@ -74,10 +74,8 @@ export async function enforceCapacity(env: EnforceCapacityEnv): Promise<void> {
         continue;
       }
 
-      // Checkout de cartão (_utils/cardGateway.ts): não há PIX aberto para
-      // invalidar — a cobrança só vira pagamento se a pessoa concluir na página
-      // do gateway. Se ela pagar depois do cancelamento, o webhook registra o
-      // [OVERFLOW].
+      // Cobrança que não é PIX da Woovi (ex.: o checkout de cartão que vem
+      // depois): não há QR para invalidar aqui; cancela a vaga e registra.
       if (pendente.payment_provider && pendente.payment_provider !== "woovi") {
         await cancelRegistrationById(env.DB, pendente.id);
         console.log(`[CAPACITY] inscrição ${pendente.id} (${pendente.payment_provider}) cancelada (${reason}).`);

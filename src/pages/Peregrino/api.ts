@@ -197,15 +197,12 @@ export async function fetchPhoto(): Promise<string | null> {
 }
 
 /**
- * A cobrança da inscrição (desde 17/12/2026). PIX da Woovi (QR na tela) ou
- * cartão pelo gateway (link para a página dele), conforme o checkout
- * escolhido no servidor.
+ * A cobrança da inscrição (desde 17/12/2026): PIX da Woovi, com QR na tela.
  */
 export interface RegistrationPayment {
   provider: string;
   amountCents: number;
-  pix: { brcode: string; qrCodeImage: string | null; expiresAt: number } | null;
-  checkoutUrl: string | null;
+  pix: { brcode: string; qrCodeImage: string | null; expiresAt: number };
 }
 
 export interface MyRegistration {
@@ -225,7 +222,6 @@ export interface MyRegistration {
   /** Pernoite no mosteiro nesta caminhada. `offered: false` esconde a opção. */
   monastery: { offered: boolean; taken: number; limit: number };
   checkout: {
-    mode: "woovi" | "cartao";
     priceCents: number | null;
     monasteryPriceCents: number | null;
   };
@@ -431,8 +427,6 @@ export function messageForError(error: unknown): string {
     payment_provider_not_configured:
       "O pagamento ainda não está disponível. Sua vaga está guardada; tente de novo mais tarde.",
     payment_creation_failed: "Não conseguimos gerar o pagamento agora. Tente de novo em instantes.",
-    card_gateway_not_configured:
-      "O pagamento com cartão ainda não está disponível. Sua vaga está guardada; tente de novo mais tarde.",
     already_paid: "Esta inscrição já está paga.",
     registration_not_pending: "Esta inscrição não está aguardando pagamento.",
     no_registration: "Você não tem inscrição nesta caminhada.",

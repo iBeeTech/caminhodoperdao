@@ -2,56 +2,27 @@
 import { getPaymentProvider, parseRegistrationCostCents } from "./payment";
 import { savePayment } from "./payments";
 import { Edition, walkLabel } from "./eventYear";
-import { CardGatewayEnv, CardGatewayError, getCardGateway, isCardProvider } from "./cardGateway";
 
 /**
- * O checkout da inscrição, escolhido por env.
+ * A cobrança da inscrição: PIX pela Woovi.
  *
- * Decidido em 17/12/2026: a cobrança fica pela **Woovi (só PIX)** por enquanto,
- * mas o checkout com **cartão** fica pronto para entrar trocando só a env
- * `PAYMENT_CHECKOUT` — sem deploy de código novo no dia da troca.
+ * Decidido em 17/12/2026: a Quaresma de 2027 usa SÓ a Woovi. O cartão (gateway
+ * de uma empresa de um amigo do organizador) fica para depois da Quaresma, em
+ * outra frente — por isso não há escolha de checkout aqui ainda.
  *
- * - `PAYMENT_CHECKOUT=woovi` (padrão, e o valor usado se a env sumir): PIX pela
- *   Woovi, com QR code na própria tela, exatamente como era no fluxo público.
- * - `PAYMENT_CHECKOUT=cartao`: o gateway de CARTÃO, atrás da interface de
- *   `_utils/cardGateway.ts`. O gateway será o de uma empresa de um amigo do
- *   organizador, ainda sem API: até o adaptador existir, esta opção responde
- *   `card_gateway_not_configured` e a inscrição fica pendente, sem cobrar.
- *
- * Secrets do Pages (nunca no wrangler.toml):
- * - `WOOVI_APP_ID` — já existe.
- * - `CARD_GATEWAY_API_KEY`, `CARD_GATEWAY_WEBHOOK_SECRET` — do gateway de
- *   cartão, quando ele for plugado (ver cardGateway.ts).
+ * Secret do Pages (nunca no wrangler.toml): `WOOVI_APP_ID`, que já existe.
  */
 
-export type CheckoutMode = "woovi" | "cartao";
-
-export interface CheckoutEnv extends CardGatewayEnv {
+export interface CheckoutEnv {
   DB: D1Database;
-  PAYMENT_CHECKOUT?: string;
   WOOVI_APP_ID?: string;
   SITE_URL?: string;
   REGISTRATION_COST?: string;
   REGISTRATION_COST_MONASTERY?: string;
 }
 
-export function getCheckoutMode(env: { PAYMENT_CHECKOUT?: string }): CheckoutMode {
-  const raw = env.PAYMENT_CHECKOUT?.trim().toLowerCase();
-  if (raw === "cartao" || raw === "cartão" || raw === "card") return "cartao";
-  if (raw && raw !== "woovi" && raw !== "pix") {
-    console.warn(`PAYMENT_CHECKOUT inválido ("${raw}") — usando woovi.`);
-  }
-  return "woovi";
-}
-
-/**
- * Nome gravado em `registrations.payment_provider` para cada checkout. O do
- * cartão é o PREFIXO: o adaptador grava o nome completo ("cartao-<gateway>").
- */
-export const PROVIDER_BY_MODE: Record<CheckoutMode, string> = {
-  woovi: "woovi",
-  cartao: "cartao",
-};
+/** Nome gravado em `registrations.payment_provider`. */
+export const PROVIDER_WOOVI = "woovi";
 
 /**
  * Valor da inscrição em centavos, a partir das envs de sempre
@@ -81,9 +52,7 @@ export interface RegistrationCharge {
   paymentRef: string;
   amountCents: number;
   /** PIX (Woovi): copia-e-cola, imagem e validade. */
-  pix?: { brcode: string; qrCodeImage: string | null; expiresAt: number };
-  /** Cartão: página de pagamento do gateway, para onde a pessoa vai. */
-  checkoutUrl?: string;
+  pix: { brcode: string; qrCodeImage: string | null; expiresAt: number };
 }
 
 export class CheckoutError extends Error {
@@ -102,12 +71,7 @@ export async function createRegistrationCharge(
   const amountCents = registrationPriceCents(env, input.sleepAtMonastery);
   if (amountCents === null) throw new CheckoutError("price_not_configured");
 
-  const mode = getCheckoutMode(env);
   const description = `Inscrição - ${walkLabel(input.edition.walk)} ${input.edition.year}`;
-
-  if (mode === "cartao") {
-    return createCardCharge(env, input, amountCents, description);
-  }
   return createWooviCharge(env, input, amountCents, description);
 }
 
@@ -145,7 +109,7 @@ async function createWooviCharge(
   });
 
   return {
-    provider: PROVIDER_BY_MODE.woovi,
+    provider: PROVIDER_WOOVI,
     paymentRef: charge.payment_ref,
     amountCents,
     pix: {
@@ -156,73 +120,13 @@ async function createWooviCharge(
   };
 }
 
-async function createCardCharge(
-  env: CheckoutEnv,
-  input: RegistrationChargeInput,
-  amountCents: number,
-  description: string
-): Promise<RegistrationCharge> {
-  const gateway = getCardGateway(env);
-  if (!gateway) throw new CheckoutError("card_gateway_not_configured");
-
-  const siteUrl = (env.SITE_URL || "https://caminhodoperdao.com.br").replace(/\/+$/, "");
-  const now = Date.now();
-  const expiresAt = now + CHARGE_TTL_MS;
-
-  let checkout;
-  try {
-    checkout = await gateway.createCheckout({
-      registrationId: input.registrationId,
-      amountCents,
-      description,
-      payer: { name: input.name, email: input.email },
-      returnUrls: {
-        success: `${siteUrl}/dashboard?pagamento=aprovado`,
-        pending: `${siteUrl}/dashboard?pagamento=pendente`,
-        failure: `${siteUrl}/dashboard?pagamento=recusado`,
-      },
-      webhookUrl: `${siteUrl}/api/webhooks/cartao`,
-      // Mesma janela do PIX: passou de 24h, a vaga volta a ser de quem chegar.
-      expiresAt,
-    });
-  } catch (error) {
-    const code = error instanceof CardGatewayError ? error.code : "payment_creation_failed";
-    console.error(`gateway de cartão recusou a cobrança (${code}):`, error);
-    throw new CheckoutError(code);
-  }
-
-  // A tabela `payments` nasceu para o PIX. Para o cartão ela guarda a
-  // cobrança do gateway: `correlation_id`/`provider_charge_id` = referência no
-  // gateway e `qr_code_url` = página de pagamento (não há QR code).
-  await savePayment(env.DB, {
-    email: input.email,
-    correlation_id: checkout.reference,
-    provider_charge_id: checkout.reference,
-    amount_cents: amountCents,
-    status: "pending",
-    brcode: null,
-    qr_code_image: null,
-    qr_code_url: checkout.checkoutUrl,
-    expires_at: expiresAt,
-    created_at: now,
-    updated_at: now,
-  });
-
-  return {
-    provider: gateway.providerName,
-    paymentRef: checkout.reference,
-    amountCents,
-    checkoutUrl: checkout.checkoutUrl,
-  };
-}
-
 /** A cobrança já gerada para uma inscrição, para a tela mostrar de novo. */
 export async function loadRegistrationCharge(
   DB: D1Database,
   provider: string | null,
   paymentRef: string | null
 ): Promise<RegistrationCharge | null> {
-  if (!provider || !paymentRef) return null;
+  if (provider !== PROVIDER_WOOVI || !paymentRef) return null;
   const row = await DB.prepare(
     `SELECT correlation_id, amount_cents, brcode, qr_code_image, qr_code_url, expires_at
        FROM payments
@@ -244,10 +148,6 @@ export async function loadRegistrationCharge(
   // Cobrança vencida não volta para a tela: a pessoa gera outra.
   if (row.expires_at && row.expires_at <= Date.now()) return null;
 
-  if (isCardProvider(provider)) {
-    if (!row.qr_code_url) return null;
-    return { provider, paymentRef, amountCents: row.amount_cents, checkoutUrl: row.qr_code_url };
-  }
   if (!row.brcode) return null;
   return {
     provider,

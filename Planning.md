@@ -764,9 +764,10 @@ a existir **três caminhadas por ano**, com intenções diferentes:
 - **Agosto** — a de sempre, perto de 02/08. A 20ª é em 01/08/2027.
 - **Advento** — sem data nem detalhes ainda. O site diz "em preparação".
 
-Checkout: **PIX pela Woovi por enquanto**; o cartão será de um gateway de uma
-empresa de um amigo do organizador (ainda sem API), e fica pronto atrás de uma
-interface para entrar trocando a env `PAYMENT_CHECKOUT`.
+Checkout: **a Quaresma usa só PIX pela Woovi**. O cartão será de um gateway de
+uma empresa de um amigo do organizador e fica para DEPOIS da Quaresma, em outra
+frente (decidido em 17/12/2026 — a primeira versão deste branch tinha um
+adaptador de cartão, retirado a pedido).
 
 ### O que foi feito (branch `feat/tres-caminhadas`)
 
@@ -784,10 +785,9 @@ interface para entrar trocando a env `PAYMENT_CHECKOUT`.
   medalhas e os anos declaráveis contando só agostos que já podem ter
   acontecido (durante a Quaresma de 2027, o último é 2026).
 - **Cobrança na inscrição logada** (antes nascia `A_DEFINIR`, sem cobrança):
-  PIX Woovi com QR na tela, ou cartão pelo adaptador de
-  `functions/_utils/cardGateway.ts` (vazio até o gateway ter API; webhook
-  genérico em `/api/webhooks/cartao`). Sem a secret `REGISTRATION_COST` a
-  cobrança é recusada — não há mais valor padrão de R$ 10.
+  PIX Woovi com QR na tela, e "Gerar pagamento" de novo se o PIX vencer. Sem a
+  secret `REGISTRATION_COST` a cobrança é recusada — não há mais valor padrão
+  de R$ 10.
 - **Login**: "Esqueci minha senha" do peregrino (código por e-mail, já sai
   logado; respeita a porta fechada da flag `enrollment`), "Trocar senha" no
   `/perfil`, e reenvio do código de confirmação (antes, quem perdia o código
@@ -799,8 +799,7 @@ interface para entrar trocando a env `PAYMENT_CHECKOUT`.
 - **Textos da Quaresma** são rascunho (`draft: true` em `src/data/walks.ts`):
   revisar com os áudios do Padre.
 - **Valor da inscrição da Quaresma**: secret `REGISTRATION_COST` (manual).
-- **Gateway de cartão**: escrever o adaptador quando houver API (roteiro no
-  fim de `cardGateway.ts`).
+- **Gateway de cartão**: depois da Quaresma, quando o gateway tiver API.
 - **Admin**: a lista de inscritos, relatórios e credenciamento filtram por ano,
   não por caminhada. Só vira problema quando a Quaresma e agosto de 2027
   conviverem na tabela (a partir da abertura de agosto). O campo `walk` já vem

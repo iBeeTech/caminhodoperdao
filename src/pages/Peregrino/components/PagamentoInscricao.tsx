@@ -12,10 +12,7 @@ import {
 /**
  * O pagamento da inscrição pendente (desde 17/12/2026).
  *
- * O servidor decide o checkout pela env PAYMENT_CHECKOUT; a tela só obedece ao
- * que vem na cobrança:
- * - `pix` → QR code e copia-e-cola da Woovi, na própria tela;
- * - `checkoutUrl` → botão para a página de pagamento do gateway de cartão.
+ * PIX da Woovi: QR code e copia-e-cola na própria tela.
  *
  * Sem cobrança (venceu, ou falhou na hora de gerar) aparece "Gerar pagamento",
  * que pede uma nova. Enquanto há PIX na tela, a inscrição é reconsultada de
@@ -67,12 +64,6 @@ function formatPrice(cents: number): string {
   return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-/** O retorno da página do gateway de cartão (`/dashboard?pagamento=...`). */
-function readReturnFromCheckout(): "aprovado" | "pendente" | "recusado" | null {
-  const value = new URLSearchParams(window.location.search).get("pagamento");
-  return value === "aprovado" || value === "pendente" || value === "recusado" ? value : null;
-}
-
 const POLL_MS = 10_000;
 
 interface Props {
@@ -95,12 +86,11 @@ const PagamentoInscricao: React.FC<Props> = ({
   );
   const [isBusy, setIsBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
-  const checkoutReturn = React.useMemo(readReturnFromCheckout, []);
 
   React.useEffect(() => setCurrent(payment), [payment]);
 
   // Reconsulta enquanto há cobrança aberta: quando o webhook marcar PAID, o
-  // cartão da inscrição troca sozinho para "Paga".
+  // bloco da inscrição troca sozinho para "Paga".
   React.useEffect(() => {
     if (!current) return;
     const id = window.setInterval(async () => {
@@ -146,24 +136,6 @@ const PagamentoInscricao: React.FC<Props> = ({
     <div style={styles.box} role="region" aria-label="Pagamento da inscrição">
       <p style={styles.title}>Sua vaga está reservada. Falta o pagamento.</p>
 
-      {checkoutReturn === "aprovado" && (
-        <p style={{ margin: "0 0 8px" }}>
-          O pagamento foi aprovado. A confirmação aqui pode levar alguns minutos.
-        </p>
-      )}
-      {checkoutReturn === "pendente" && (
-        <p style={{ margin: "0 0 8px" }}>
-          O pagamento ainda está sendo processado. Assim que for confirmado, sua inscrição
-          aparece como paga.
-        </p>
-      )}
-      {checkoutReturn === "recusado" && (
-        <p style={{ margin: "0 0 8px" }}>
-          O pagamento não foi aprovado. Você pode tentar de novo, com outro cartão ou outra forma
-          de pagamento.
-        </p>
-      )}
-
       {current?.pix && (
         <>
           <p style={{ margin: 0 }}>
@@ -181,7 +153,7 @@ const PagamentoInscricao: React.FC<Props> = ({
               aria-label="Código PIX copia e cola"
               onFocus={event => event.currentTarget.select()}
             />
-            <button type="button" style={styles.button} onClick={() => copy(current.pix!.brcode)}>
+            <button type="button" style={styles.button} onClick={() => copy(current.pix.brcode)}>
               {copied ? "Copiado!" : "Copiar código"}
             </button>
           </div>
@@ -196,19 +168,6 @@ const PagamentoInscricao: React.FC<Props> = ({
             . Depois disso a vaga volta a ficar livre. A confirmação aparece aqui sozinha, em
             poucos minutos.
           </p>
-        </>
-      )}
-
-      {current?.checkoutUrl && (
-        <>
-          <p style={{ margin: "0 0 10px" }}>
-            Valor: <strong>{formatPrice(current.amountCents)}</strong>. O pagamento com cartão é
-            feito numa página segura de pagamento; o número do cartão não passa pelo nosso site.
-          </p>
-          <a style={styles.button} href={current.checkoutUrl} rel="noopener noreferrer">
-            Ir para o pagamento
-          </a>
-          <p style={styles.small}>O link vale por 24 horas. Depois disso a vaga volta a ficar livre.</p>
         </>
       )}
 

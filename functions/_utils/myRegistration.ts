@@ -77,7 +77,6 @@ export function chargeView(charge: RegistrationCharge | null) {
   return {
     provider: charge.provider,
     amountCents: charge.amountCents,
-    pix: charge.pix ?? null,
-    checkoutUrl: charge.checkoutUrl ?? null,
+    pix: charge.pix,
   };
 }

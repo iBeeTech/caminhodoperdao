@@ -22,7 +22,6 @@ import {
 } from "../../_utils/hosting";
 import {
   CheckoutEnv,
-  getCheckoutMode,
   loadRegistrationCharge,
   registrationPriceCents,
 } from "../../_utils/checkout";
@@ -41,8 +40,7 @@ type Env = UserAuthEnv & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & Cp
  * ## Cobrança (desde 17/12/2026)
  *
  * A inscrição nasce `PENDING` e a cobrança é gerada logo em seguida, pelo
- * checkout escolhido em `PAYMENT_CHECKOUT` (ver `_utils/checkout.ts`): PIX da
- * Woovi por padrão, ou cartão pelo gateway de `_utils/cardGateway.ts`. O webhook de cada um marca
+ * PIX da Woovi (ver `_utils/checkout.ts`). O webhook da Woovi marca
  * `PAID`. Se gerar a cobrança falhar, a inscrição continua de pé (a vaga já
  * foi reservada) e a pessoa tenta de novo em `POST /api/me/registration/payment`.
  *
@@ -118,7 +116,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     ]);
 
     // A cobrança em aberto volta para a tela: quem fechou a aba antes de pagar
-    // encontra o mesmo PIX (ou o mesmo link do cartão) quando volta.
+    // encontra o mesmo PIX quando volta.
     const pendingCharge =
       registration?.status === "PENDING"
         ? await loadRegistrationCharge(
@@ -172,7 +170,6 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         limit: limits.maxRegistrationsSleep,
       },
       checkout: {
-        mode: getCheckoutMode(context.env),
         priceCents: registrationPriceCents(context.env, false),
         monasteryPriceCents: registrationPriceCents(context.env, true),
       },
