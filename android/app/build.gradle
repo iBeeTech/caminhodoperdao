@@ -23,7 +23,7 @@ plugins {
 def twaManifest = [
     applicationId: 'br.com.caminhodoperdao.app',
     hostName: 'caminhodoperdao.com.br', // The domain being opened in the TWA.
-    launchUrl: '/?utm_source=app', // The start path for the TWA. Must be relative to the domain.
+    launchUrl: '/?utm_source=android_app', // The start path for the TWA. Must be relative to the domain.
     name: 'Caminho do Perdão', // The application name.
     launcherName: 'Caminho', // The name shown on the Android Launcher.
     themeColor: '#1D2C5E', // The color used for the status bar.

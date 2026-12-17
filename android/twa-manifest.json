@@ -12,7 +12,7 @@
   "navigationDividerColorDark": "#1D2C5E",
   "backgroundColor": "#1D2C5E",
   "enableNotifications": false,
-  "startUrl": "/?utm_source=app",
+  "startUrl": "/?utm_source=android_app",
   "iconUrl": "https://caminhodoperdao.com.br/icons/icon-512.png",
   "maskableIconUrl": "https://caminhodoperdao.com.br/icons/icon-maskable-512.png",
   "monochromeIconUrl": "https://caminhodoperdao.com.br/icons/icon-monochrome-512.png",

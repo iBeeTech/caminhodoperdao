@@ -30,9 +30,9 @@ os comandos `bubblewrap build` e `bubblewrap update` funcionam aqui dentro.
 |---|---|
 | `../public/manifest.json` | Manifest da PWA (nome, cores, ícones, atalhos) |
 | `../public/icons/` | Ícones gerados do emblema da logo (normal, maskable, monocromático) |
-| `../public/sw.js` | Service worker: página offline, cache de JS/CSS/imagens. Nunca guarda `/api` |
+| `../public/sw.js` | Service worker: página offline, cache de JS/CSS/imagens. Nunca guarda `/api`. O leitor de QR do credenciamento reabre sem sinal se já foi aberto online |
 | `../public/offline.html` | Tela "Você está sem conexão" |
-| `../public/_headers` | `sw.js` sem cache no CDN e cabeçalhos do `assetlinks.json` |
+| `../public/_headers` | `sw.js` e `manifest.json` sem cache no CDN |
 | `twa-manifest.json` | Configuração do app (pacote, nome, cores, chave de assinatura) |
 | `app/` | Projeto Android (Gradle) pronto para gerar o `.aab` |
 | `assetlinks.template.json` | Modelo do arquivo que prova que o app e o site são do mesmo dono |
@@ -44,7 +44,7 @@ Dados do app:
   publicação.** Se quiser outro, troque `packageId` no `twa-manifest.json` e rode
   `bubblewrap update` **antes** de subir o primeiro `.aab`.
 - **Nome na loja:** Caminho do Perdão · **Nome no ícone:** Caminho
-- **Abre em:** `/?utm_source=app` (o Amplitude separa quem veio do app)
+- **Abre em:** `/?utm_source=android_app` (no Amplitude, quem instalou pelo Chrome aparece como `utm_source=pwa`)
 - **Versão:** 1.0.0 (versionCode 1)
 
 ## Passo a passo
@@ -93,6 +93,10 @@ No Android Studio: **Build › Generate Signed App Bundle** com a mesma chave.
 
 A cada versão nova: aumente `appVersionCode` (e `appVersionName`) no
 `twa-manifest.json`, rode `bubblewrap update` e depois `bubblewrap build`.
+
+Depois de um `bubblewrap update`, confira o `build.gradle` da raiz: o gerador
+volta a escrever `jcenter()`, que está descontinuado. Troque de novo por
+`mavenCentral()`.
 
 ### 4. Conta de desenvolvedor na Google Play
 
