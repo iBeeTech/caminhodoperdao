@@ -240,6 +240,11 @@ export interface MyRegistration {
     paidAt: string | null;
     /** Cobrança em aberto da inscrição pendente (null se venceu ou não há). */
     payment: RegistrationPayment | null;
+    /**
+     * Token do QR code de credenciamento (migration 041). Só vem com a
+     * inscrição PAGA; null nos outros casos.
+     */
+    checkinToken: string | null;
   } | null;
 }
 

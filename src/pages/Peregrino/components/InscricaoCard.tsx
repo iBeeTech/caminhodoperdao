@@ -2,6 +2,7 @@ import React from "react";
 import { theme } from "../../../styles/theme";
 import ProfileForm from "./ProfileForm";
 import PagamentoInscricao from "./PagamentoInscricao";
+import CredencialQr from "./CredencialQr";
 import {
   AcolhimentoFields,
   AcolhimentoResumo,
@@ -589,6 +590,13 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
               initialError={paymentError}
               onRegistrationChanged={setData}
               onSessionExpired={onSessionExpired}
+            />
+          )}
+          {/* Paga: o QR que a equipe lê na chegada (migration 041). */}
+          {registration.status === "PAID" && registration.checkinToken && (
+            <CredencialQr
+              token={registration.checkinToken}
+              editionLabel={`${data.walkLabel} ${data.eventYear}`}
             />
           )}
           {/* Já inscrita: o que ela combinou de acolhimento — e, para quem não

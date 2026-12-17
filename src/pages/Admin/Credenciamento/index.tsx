@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import AuthNotice from "../AuthNotice";
 import { byName, formatCheckinTime, formatDob, formatName, inc, shortEmail } from "../Inscritos/format";
 import { Registration } from "../Inscritos/types";
@@ -102,6 +103,11 @@ const s: Record<string, React.CSSProperties> = {
     color: "#374151", fontWeight: 700, fontSize: "0.8rem", cursor: "pointer",
   },
   empty: { color: "#777", padding: "1.5rem 0" },
+  qrLink: {
+    display: "block", textAlign: "center", padding: "0.85rem", borderRadius: 12,
+    background: "#15803d", color: "#fff", fontWeight: 800, textDecoration: "none",
+    margin: "0 0 0.8rem",
+  },
 };
 
 const tag = (color: string, bg: string, border: string): React.CSSProperties => ({
@@ -150,7 +156,9 @@ const CredenciamentoPage: React.FC = () => {
       return;
     }
     setLoading(true);
-    fetch(`/api/admin/registrations?t=${Date.now()}`, {
+    // `current=1`: só a caminhada em andamento (ano + caminhada, migration 040).
+    // Sem o filtro, em 2027 a portaria da Quaresma listaria quem é de agosto.
+    fetch(`/api/admin/registrations?current=1&t=${Date.now()}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (res) => {
@@ -240,6 +248,11 @@ const CredenciamentoPage: React.FC = () => {
           kind: "error",
           text: `${formatName(reg.name)} não está com a inscrição paga — não pode ser credenciado.`,
         });
+      } else if (data.error === "other_edition") {
+        setFeedback({
+          kind: "error",
+          text: `${formatName(reg.name)} é de outra caminhada — não pode ser credenciado aqui. Atualize a lista.`,
+        });
       } else if (res.status === 401 || res.status === 403) {
         setFeedback({ kind: "error", text: "Sessão expirada. Entre de novo no admin." });
       } else if (res.status === 404) {
@@ -272,6 +285,10 @@ const CredenciamentoPage: React.FC = () => {
   return (
     <div style={s.page}>
       <h1 style={s.title}>Credenciamento</h1>
+
+      <Link to="/admin/credenciamento/qr" style={s.qrLink}>
+        📷 Ler QR code dos peregrinos
+      </Link>
 
       <input
         style={s.search}
