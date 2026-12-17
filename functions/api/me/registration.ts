@@ -6,6 +6,7 @@ import {
   RegistrationWindowEnv,
   getRegistrationWindow,
 } from "../../_utils/registrationWindow";
+import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 import { CapacityEnv, getCapacityLimits } from "../../_utils/capacity";
 import { bindInviteCode, evaluateInvite, normalizeInviteCode } from "../../_utils/inviteCodes";
 import { insertRegistration } from "../../_utils/registrations";
@@ -238,6 +239,16 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const window = getRegistrationWindow(context.env);
   if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
+
+  // A chave de inscrições (/admin/sistema) barra inscrição NOVA. Antes quem
+  // barrava era o login; com o login sempre aberto (17/12/2026), a guarda
+  // tem de estar aqui. A lista de exceção continua valendo.
+  //
+  // 409 (como registration_closed), e NÃO o 403 da guarda: a tela trata 401
+  // e 403 como sessão vencida e desloga a pessoa.
+  if (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) {
+    return conflict("enrollment_closed");
+  }
 
   // Aceite de termos é individual e por edição: o de um ano não vale para o
   // outro, e o da pessoa que cedeu a vaga não vale para quem recebe.

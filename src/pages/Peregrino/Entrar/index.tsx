@@ -13,11 +13,11 @@ import logo from "../../../assets/logo.png";
  * lá em vez de bater numa parede — foi o motivo de o login ter um erro próprio
  * para "e-mail não confirmado".
  *
- * ⚠️ **Com as inscrições encerradas (flag `enrollment`), o formulário CONTINUA
- * na tela**, com um aviso em cima. Escondê-lo trancaria também quem está na
- * lista de exceção — e a lista existe exatamente para alguém entrar num
- * momento em que ninguém mais entra. Quem não está nela recebe a recusa do
- * servidor, que é quem decide de verdade.
+ * Com as inscrições encerradas (flag `enrollment`), ENTRAR continua livre
+ * (decisão de 17/12/2026): quem já tem conta precisa ver a inscrição e abrir o
+ * QR do credenciamento depois que as inscrições fecham. A chave barra só
+ * criar conta nova e fazer inscrição nova — e a tela avisa isso em cima, sem
+ * esconder o formulário (a lista de exceção ainda cria conta).
  */
 
 /**
@@ -28,9 +28,24 @@ type Step = "login" | "signup" | "confirm" | "forgot" | "reset";
 
 const MIN_PASSWORD_LENGTH = 8;
 
-/** A mesma frase do aviso e da recusa do servidor — uma explicação só. */
+/** Recusa do servidor ao criar conta com as inscrições encerradas. */
 const CLOSED_MESSAGE =
-  "As inscrições estão encerradas. Não é possível entrar nem criar conta no momento.";
+  "As inscrições estão encerradas, por isso não dá para criar conta nova agora. Se você já tem conta, é só entrar.";
+
+/** Aviso em cima do formulário: informa, não é erro (entrar funciona). */
+const CLOSED_NOTICE =
+  "As inscrições estão encerradas. Quem já tem conta entra normalmente para ver a inscrição e o QR do credenciamento; só não dá para criar conta nova agora.";
+
+const infoBox: React.CSSProperties = {
+  background: "#eff6ff",
+  border: "1px solid #bfdbfe",
+  borderRadius: 8,
+  padding: 12,
+  color: "#1e3a8a",
+  fontSize: 14,
+  marginBottom: 16,
+  lineHeight: 1.5,
+};
 const OTP_LENGTH = 6;
 
 const s = peregrinoStyles;
@@ -99,10 +114,6 @@ const PeregrinoEntrar: React.FC = () => {
         setCode("");
         setStep("confirm");
         setError(null);
-        return;
-      }
-      if (data.error === "enrollment_closed") {
-        setError(CLOSED_MESSAGE);
         return;
       }
       setError("E-mail ou senha incorretos.");
@@ -270,16 +281,9 @@ const PeregrinoEntrar: React.FC = () => {
       const data = (await response.json().catch(() => ({}))) as {
         token?: string;
         error?: string;
-        loginBlocked?: boolean;
       };
       if (response.ok && data.token) {
         goToDashboard(data.token);
-        return;
-      }
-      if (response.ok && data.loginBlocked) {
-        // Senha trocada, mas a entrada está fechada (inscrições encerradas).
-        backToLogin();
-        setError(`Sua senha nova foi salva. ${CLOSED_MESSAGE}`);
         return;
       }
       setError(
@@ -469,9 +473,8 @@ const PeregrinoEntrar: React.FC = () => {
           <>
             <h1 style={s.title}>{step === "login" ? "Entrar" : "Criar conta"}</h1>
             {isClosed && (
-              <div style={s.error} role="status">
-                {CLOSED_MESSAGE} Se a organização liberou o seu acesso, entre normalmente
-                por aqui.
+              <div style={infoBox} role="status">
+                {CLOSED_NOTICE}
               </div>
             )}
             <p style={s.help}>
