@@ -28,6 +28,8 @@ export const Grid = styled.ul`
   display: grid;
   gap: 24px;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* Cronograma de agosto aberto não estica os outros dois cartões. */
+  align-items: start;
 `;
 
 export const Card = styled.li<{ $muted?: boolean }>`
