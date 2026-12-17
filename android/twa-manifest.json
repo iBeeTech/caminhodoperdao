@@ -1,0 +1,61 @@
+{
+  "packageId": "br.com.caminhodoperdao.app",
+  "host": "caminhodoperdao.com.br",
+  "name": "Caminho do Perdão",
+  "launcherName": "Caminho",
+  "display": "standalone",
+  "themeColor": "#1D2C5E",
+  "themeColorDark": "#1D2C5E",
+  "navigationColor": "#1D2C5E",
+  "navigationColorDark": "#1D2C5E",
+  "navigationDividerColor": "#1D2C5E",
+  "navigationDividerColorDark": "#1D2C5E",
+  "backgroundColor": "#1D2C5E",
+  "enableNotifications": false,
+  "startUrl": "/?utm_source=android_app",
+  "iconUrl": "https://caminhodoperdao.com.br/icons/icon-512.png",
+  "maskableIconUrl": "https://caminhodoperdao.com.br/icons/icon-maskable-512.png",
+  "monochromeIconUrl": "https://caminhodoperdao.com.br/icons/icon-monochrome-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./upload-keystore.jks",
+    "alias": "upload"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Meu Caminho",
+      "shortName": "Meu Caminho",
+      "url": "https://caminhodoperdao.com.br/dashboard",
+      "chosenIconUrl": "https://caminhodoperdao.com.br/icons/icon-192.png"
+    },
+    {
+      "name": "Fotos",
+      "shortName": "Fotos",
+      "url": "https://caminhodoperdao.com.br/gallery",
+      "chosenIconUrl": "https://caminhodoperdao.com.br/icons/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://caminhodoperdao.com.br/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://caminhodoperdao.com.br/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}

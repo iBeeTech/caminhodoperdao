@@ -1,0 +1,179 @@
+/* Service worker do Caminho do Perdão.
+ *
+ * Existe para três coisas: o site poder ser instalado (PWA e app Android via
+ * TWA), abrir rápido na segunda visita, e mostrar uma página "sem conexão"
+ * em vez da tela de erro do navegador — a Quaresma sai à meia-noite e o
+ * credenciamento é no mosteiro, onde o sinal é fraco.
+ *
+ * O que NÃO entra no cache, de propósito:
+ *  - /api/* e /webhooks: inscrição, login, pagamento, admin. Dado pessoal e
+ *    estado que muda a cada segundo (vagas, status do PIX). Sempre rede.
+ *  - Qualquer coisa que não seja GET, e qualquer outra origem (Woovi,
+ *    Amplitude, Google Fonts, ViaCEP).
+ *  - /ort/ (motor wasm da busca por rosto, dezenas de MB).
+ *  - As páginas HTML em si: navegação é sempre rede primeiro. Só se a rede
+ *    falhar é que aparece /offline.html. Assim um deploy novo nunca fica
+ *    preso atrás de um index.html velho.
+ *  - Respostas em HTML pedidas como JS/CSS/imagem. O _redirects devolve o
+ *    index.html com 200 para qualquer arquivo que não existe (ex.: chunk de
+ *    um deploy antigo); guardar isso travaria o erro no cache.
+ *
+ * Exceção: o leitor de QR do credenciamento (/admin/credenciamento/qr).
+ * Ele foi feito para funcionar sem sinal no mosteiro, com a lista guardada
+ * no aparelho. Se a equipe recarregar a página sem internet, o SW devolve a
+ * última casca do app (index.html) que viu online, em vez da página offline,
+ * e o leitor volta a abrir com a lista e a fila que já estão no celular.
+ *
+ * Para forçar todo mundo a largar o cache antigo, suba a VERSAO.
+ */
+const VERSAO = "v1";
+const CACHE_BASE = `cdp-base-${VERSAO}`;
+const CACHE_ESTATICO = `cdp-estatico-${VERSAO}`;
+const CACHE_IMAGENS = `cdp-imagens-${VERSAO}`;
+const LIMITE_IMAGENS = 60;
+// Cada deploy gera JS/CSS com hash novo; sem teto, o cache só cresceria.
+const LIMITE_ESTATICO = 150;
+
+/** Telas que abrem offline com a casca do app (ver cabeçalho). */
+const ROTAS_COM_CASCA_OFFLINE = ["/admin/credenciamento/qr"];
+const CHAVE_CASCA = "/__casca-do-app";
+
+const PRE_CACHE = [
+  "/offline.html",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/manifest.json",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_BASE).then((cache) => cache.addAll(PRE_CACHE)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  const atuais = [CACHE_BASE, CACHE_ESTATICO, CACHE_IMAGENS];
+  event.waitUntil(
+    caches
+      .keys()
+      .then((nomes) =>
+        Promise.all(
+          nomes.filter((n) => n.startsWith("cdp-") && !atuais.includes(n)).map((n) => caches.delete(n))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+function ehImagem(pathname) {
+  return /\.(png|jpe?g|webp|avif|gif|svg|ico)$/i.test(pathname);
+}
+
+function ehHtml(resp) {
+  return (resp.headers.get("content-type") || "").includes("text/html");
+}
+
+/** Só guarda resposta boa e do tipo certo (nunca o index.html do fallback). */
+function podeGuardar(resp) {
+  return resp.ok && !ehHtml(resp);
+}
+
+/**
+ * Guarda a casca do app e o JS/CSS que ela carrega. Na primeira visita o SW
+ * ainda não controlava a página quando o main.js baixou, então sem isto a
+ * casca abriria offline sem o código do app.
+ */
+async function guardarCasca(resp) {
+  const html = await resp.clone().text();
+  const base = await caches.open(CACHE_BASE);
+  await base.put(CHAVE_CASCA, resp);
+  const arquivos = [...html.matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]);
+  const estatico = await caches.open(CACHE_ESTATICO);
+  await Promise.all(
+    arquivos.map(async (caminho) => {
+      if (await estatico.match(caminho)) return;
+      try {
+        const r = await fetch(caminho);
+        if (podeGuardar(r)) await estatico.put(caminho, r);
+      } catch {
+        // sem rede agora: fica para a próxima visita
+      }
+    })
+  );
+}
+
+async function limitarCache(nome, maximo) {
+  const cache = await caches.open(nome);
+  const chaves = await cache.keys();
+  for (let i = 0; i < chaves.length - maximo; i++) {
+    await cache.delete(chaves[i]);
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/webhooks")) return;
+  if (url.pathname.startsWith("/ort/")) return;
+
+  // Navegação: rede primeiro, página offline se não houver conexão.
+  if (req.mode === "navigate") {
+    const comCasca = ROTAS_COM_CASCA_OFFLINE.includes(url.pathname);
+    event.respondWith(
+      fetch(req)
+        .then((resp) => {
+          if (comCasca && resp.ok && ehHtml(resp)) {
+            event.waitUntil(guardarCasca(resp.clone()));
+          }
+          return resp;
+        })
+        .catch(async () => {
+          if (comCasca) {
+            const casca = await caches.match(CHAVE_CASCA, { cacheName: CACHE_BASE });
+            if (casca) return casca;
+          }
+          return caches.match("/offline.html", { cacheName: CACHE_BASE });
+        })
+    );
+    return;
+  }
+
+  // JS/CSS do build do CRA: nome com hash, nunca muda. Cache primeiro.
+  if (url.pathname.startsWith("/static/")) {
+    event.respondWith(
+      caches.open(CACHE_ESTATICO).then(async (cache) => {
+        const salvo = await cache.match(req);
+        if (salvo) return salvo;
+        const resp = await fetch(req);
+        if (podeGuardar(resp)) {
+          cache.put(req, resp.clone()).then(() => limitarCache(CACHE_ESTATICO, LIMITE_ESTATICO));
+        }
+        return resp;
+      })
+    );
+    return;
+  }
+
+  // Imagens do próprio site: mostra a do cache e atualiza por trás.
+  if (ehImagem(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_IMAGENS).then(async (cache) => {
+        // caches.match (e não cache.match): os ícones pré-carregados moram no
+        // CACHE_BASE, e a página offline precisa deles sem rede.
+        const salvo = await caches.match(req);
+        const daRede = fetch(req)
+          .then((resp) => {
+            if (podeGuardar(resp)) {
+              cache.put(req, resp.clone()).then(() => limitarCache(CACHE_IMAGENS, LIMITE_IMAGENS));
+            }
+            return resp;
+          })
+          .catch(() => salvo || Response.error());
+        return salvo || daRede;
+      })
+    );
+  }
+});
