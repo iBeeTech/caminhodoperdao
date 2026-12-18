@@ -15,8 +15,9 @@ import { RegistrationWindow } from "./registrationWindow";
  *
  * O que muda para o testador, e só para ele:
  *
- * - **Valor.** Toda cobrança de inscrição que ele gera (a dele e a de quem ele
- *   inscreve como dependente) sai por R$ 1,00. O valor da caminhada para os
+ * - **Valor.** Todo PIX de inscrição que ele gera (a dele e a de quem ele
+ *   inscreve como dependente) sai por R$ 1,00. Outras cobranças (troca para
+ *   pernoite, Loja) seguem o preço normal. O valor da caminhada para os
  *   outros não muda. Quem decide é o e-mail da CONTA que gera o PIX, na hora em
  *   que o PIX é gerado (`chargeRegistration`): desligar a chave vale para o
  *   próximo PIX, não para um já emitido.
@@ -71,6 +72,41 @@ export async function setTestPayment(DB: D1Database, email: string, on: boolean)
     .bind(email.trim().toLowerCase(), on ? 1 : 0)
     .run();
   return Boolean(result?.meta?.changes);
+}
+
+/**
+ * A cobrança desta inscrição foi gerada com o valor de teste? Consulta à parte e
+ * tolerante: sem a coluna (048 não aplicada) é "não", e quem chama segue a regra
+ * de sempre (confirmar pagamento, numerar) sem quebrar.
+ */
+export async function isTestRegistration(DB: D1Database, registrationId: string): Promise<boolean> {
+  try {
+    const row = await DB.prepare("SELECT test_payment FROM registrations WHERE id = ?1")
+      .bind(registrationId)
+      .first<{ test_payment: number | null }>();
+    return Number(row?.test_payment) === 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * PIX de teste ainda em aberto que este e-mail gerou (a inscrição dele e as de
+ * quem ele inscreveu, que guardam o e-mail do titular). Usado ao desligar a
+ * chave, para apagar na Woovi os PIX de R$ 1,00 que ainda dariam para pagar.
+ */
+export async function pendingTestCharges(
+  DB: D1Database,
+  email: string
+): Promise<Array<{ id: string; payment_ref: string }>> {
+  const result = await DB.prepare(
+    `SELECT id, payment_ref FROM registrations
+      WHERE test_payment = 1 AND status = 'PENDING' AND payment_provider = 'woovi'
+        AND payment_ref IS NOT NULL AND payment_ref != '' AND lower(email) = ?1`
+  )
+    .bind(email.trim().toLowerCase())
+    .all<{ id: string; payment_ref: string }>();
+  return result.results ?? [];
 }
 
 /** A janela que o testador vê: aberta, fora das datas. */

@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { Walk, isWalk } from "./eventYear";
+import { isTestRegistration } from "./testPayment";
 
 /**
  * Número da inscrição paga, sequencial DENTRO da edição (ano + caminhada).
@@ -59,22 +60,6 @@ export async function nextSequenceNumber(
     if (match) max = Math.max(max, Number(match[1]));
   }
   return `${prefix}${formatRegistrationNumber(max + 1, year, walk)}`;
-}
-
-/**
- * A cobrança desta inscrição foi de teste (R$ 1,00, migration 048)? Consulta à
- * parte e tolerante: sem a coluna (048 não aplicada), confirmar pagamento tem
- * de continuar funcionando, com a numeração de sempre.
- */
-async function isTestRegistration(DB: D1Database, registrationId: string): Promise<boolean> {
-  try {
-    const row = await DB.prepare("SELECT test_payment FROM registrations WHERE id = ?1")
-      .bind(registrationId)
-      .first<{ test_payment: number | null }>();
-    return Number(row?.test_payment) === 1;
-  } catch {
-    return false;
-  }
 }
 
 export async function nextRegistrationNumber(

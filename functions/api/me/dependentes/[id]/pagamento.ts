@@ -2,8 +2,7 @@
 import { conflict, json, notFound, serverError } from "../../../../_utils/responses";
 import { authorizeUserRequest } from "../../../../_utils/userAuth";
 import { getCurrentEdition } from "../../../../_utils/eventYear";
-import { loadRegistrationCharge } from "../../../../_utils/checkout";
-import { chargeRegistration, chargeView } from "../../../../_utils/myRegistration";
+import { chargeRegistration, chargeToReuse, chargeView } from "../../../../_utils/myRegistration";
 import { getDependentRegistration } from "../../../../_utils/dependents";
 import { DependentsEnv } from "../../../../_utils/dependentsView";
 
@@ -26,11 +25,9 @@ export const onRequestPost: PagesFunction<DependentsEnv> = async context => {
     if (registration.status === "PAID") return conflict("already_paid");
     if (registration.status !== "PENDING") return conflict("registration_not_pending");
 
-    const existing = await loadRegistrationCharge(
-      env.DB,
-      registration.payment_provider,
-      registration.payment_ref
-    );
+    // Cobrança ainda válida volta; a de outro valor (a chave do PIX de teste
+    // mudou) é apagada na Woovi e outra é gerada.
+    const existing = await chargeToReuse(env, registration, auth.email, true);
     if (existing) return json(200, { payment: chargeView(existing), paymentError: null });
 
     const result = await chargeRegistration(env, {

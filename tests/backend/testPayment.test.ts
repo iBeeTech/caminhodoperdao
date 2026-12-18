@@ -11,7 +11,8 @@ import {
   setTestPayment,
   windowForTester,
 } from "../../functions/_utils/testPayment";
-import { chargeRegistration } from "../../functions/_utils/myRegistration";
+import { chargeRegistration, chargeToReuse } from "../../functions/_utils/myRegistration";
+import { pendingTestCharges } from "../../functions/_utils/testPayment";
 import { assignRegistrationNumber } from "../../functions/_utils/registrationNumber";
 import { addBypass } from "../../functions/_utils/enrollmentGate";
 import { getRegistrationWindow } from "../../functions/_utils/registrationWindow";
@@ -47,6 +48,8 @@ CREATE TABLE payments (
 let sqlite: any;
 let DB: D1Database;
 let charged: number[];
+let deletedRefs: string[];
+let deleteOk: boolean;
 
 const env = () => ({
   DB,
@@ -74,10 +77,16 @@ beforeEach(() => {
   DB = d1(sqlite);
 
   charged = [];
+  deletedRefs = [];
+  deleteOk = true;
   let n = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: unknown, init?: RequestInit) => {
+    vi.fn(async (url: unknown, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        deletedRefs.push(String(url).split("/").pop() ?? "");
+        return new Response("{}", { status: deleteOk ? 200 : 400 });
+      }
       const body = JSON.parse(String(init?.body ?? "{}"));
       charged.push(body.value);
       n += 1;
@@ -203,6 +212,55 @@ describe("cobrança", () => {
       { registrationId: "r4", name: "Cassio", email: "cassio@exemplo.com", sleepAtMonastery: false, edition: EDITION }
     );
     expect(result.charge?.amountCents).toBe(100);
+  });
+});
+
+describe("PIX já gerado quando a chave muda", () => {
+  const input = {
+    registrationId: "r5",
+    name: "Cassio",
+    email: "cassio@exemplo.com",
+    sleepAtMonastery: false,
+    edition: EDITION,
+  };
+  const reg = () => {
+    const r = row("r5");
+    return { id: r.id, payment_provider: r.payment_provider, payment_ref: r.payment_ref };
+  };
+
+  beforeEach(async () => {
+    await addBypass(DB, { email: "cassio@exemplo.com", note: "", createdBy: "admin" });
+    await setTestPayment(DB, "cassio@exemplo.com", true);
+    addRegistration("r5", "cassio@exemplo.com");
+    await chargeRegistration(env(), input);
+  });
+
+  it("com a chave igual, o PIX de teste volta", async () => {
+    const reused = await chargeToReuse(env(), reg(), "cassio@exemplo.com", true);
+    expect(reused?.amountCents).toBe(100);
+    expect(deletedRefs).toEqual([]);
+  });
+
+  it("desligada, o PIX de R$ 1,00 não volta e é apagado na Woovi", async () => {
+    await setTestPayment(DB, "cassio@exemplo.com", false);
+    expect(await chargeToReuse(env(), reg(), "cassio@exemplo.com", false)).toBeNull();
+    expect(deletedRefs).toEqual([]);
+
+    expect(await chargeToReuse(env(), reg(), "cassio@exemplo.com", true)).toBeNull();
+    expect(deletedRefs).toEqual(["tx-1"]);
+  });
+
+  it("se a Woovi não apaga (já foi pago), o PIX velho continua e nenhum outro sai", async () => {
+    await setTestPayment(DB, "cassio@exemplo.com", false);
+    deleteOk = false;
+    const reused = await chargeToReuse(env(), reg(), "cassio@exemplo.com", true);
+    expect(reused?.amountCents).toBe(100);
+  });
+
+  it("lista os PIX de teste em aberto da conta, para apagar ao desligar", async () => {
+    expect(await pendingTestCharges(DB, "Cassio@Exemplo.com")).toEqual([{ id: "r5", payment_ref: "tx-1" }]);
+    sqlite.prepare("UPDATE registrations SET status = 'PAID' WHERE id = 'r5'").run();
+    expect(await pendingTestCharges(DB, "cassio@exemplo.com")).toEqual([]);
   });
 });
 

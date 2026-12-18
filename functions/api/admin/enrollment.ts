@@ -13,9 +13,10 @@ import {
   removeBypass,
   setEnrollmentOpen,
 } from "../../_utils/enrollmentGate";
-import { listTestPayers, setTestPayment } from "../../_utils/testPayment";
+import { listTestPayers, pendingTestCharges, setTestPayment } from "../../_utils/testPayment";
+import { deleteWooviCharge } from "../../_utils/woovi";
 
-type Env = AdminAuthEnv & { DB: D1Database };
+type Env = AdminAuthEnv & { DB: D1Database; WOOVI_APP_ID?: string };
 
 /**
  * A chave das inscrições e a lista de exceção, para o `/admin/sistema`.
@@ -34,6 +35,25 @@ type Env = AdminAuthEnv & { DB: D1Database };
  * só o admin geral: R$ 1,00 no lugar do valor da caminhada é dinheiro que não
  * entra, a mesma régua das cortesias.
  */
+
+/** Apaga na Woovi os PIX de teste em aberto deste e-mail. Devolve quantos. */
+async function invalidateTestCharges(env: Env, email: string): Promise<number> {
+  if (!env.WOOVI_APP_ID) return 0;
+  let count = 0;
+  try {
+    for (const charge of await pendingTestCharges(env.DB, email)) {
+      try {
+        const { deleted } = await deleteWooviCharge(env.WOOVI_APP_ID, charge.payment_ref);
+        if (deleted) count += 1;
+      } catch (error) {
+        console.error(`PIX de teste ${charge.id}: não deu para apagar na Woovi:`, error);
+      }
+    }
+  } catch (error) {
+    console.error("PIX de teste: não deu para listar os PIX em aberto:", error);
+  }
+  return count;
+}
 
 /** O estado que a tela desenha, igual em toda resposta. */
 async function state(DB: D1Database) {
@@ -112,7 +132,15 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       if (typeof body.on !== "boolean") return badRequest("invalid_on");
       const changed = await setTestPayment(context.env.DB, email, body.on);
       if (!changed) return badRequest("not_in_bypass");
-      return json(200, await state(context.env.DB));
+      // Desligar apaga na Woovi os PIX de R$ 1,00 ainda em aberto desta conta:
+      // sem isso, um PIX de teste emitido antes continuaria pagável até vencer
+      // (code review de 18/12/2026). A inscrição continua pendente; quem entrar
+      // de novo gera o PIX com o valor normal. Falha de um não para os outros.
+      let invalidated = 0;
+      if (!body.on) {
+        invalidated = await invalidateTestCharges(context.env, email);
+      }
+      return json(200, { ...(await state(context.env.DB)), invalidated });
     }
 
     return badRequest("invalid_action");

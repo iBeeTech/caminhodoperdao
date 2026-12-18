@@ -23,10 +23,9 @@ import {
 } from "../../_utils/hosting";
 import {
   CheckoutEnv,
-  loadRegistrationCharge,
   registrationPriceCents,
 } from "../../_utils/checkout";
-import { chargeRegistration, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
+import { chargeRegistration, chargeToReuse, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
 import { ensureCheckinToken } from "../../_utils/checkin";
 import { displayedPrice, isTestPayer, windowForTester } from "../../_utils/testPayment";
 
@@ -132,11 +131,8 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     // encontra o mesmo PIX quando volta.
     const pendingCharge =
       registration?.status === "PENDING"
-        ? await loadRegistrationCharge(
-            context.env.DB,
-            registration.payment_provider,
-            registration.payment_ref
-          )
+        ? // PIX de teste (048): o de outro valor do que vale hoje não volta.
+          await chargeToReuse(context.env, registration, auth.email, false)
         : null;
 
     // QR do credenciamento (migration 041): só para inscrição PAGA. Pendente não

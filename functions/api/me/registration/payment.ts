@@ -2,8 +2,8 @@
 import { conflict, json, serverError } from "../../../_utils/responses";
 import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { EventWalkEnv, getCurrentEdition } from "../../../_utils/eventYear";
-import { CheckoutEnv, loadRegistrationCharge } from "../../../_utils/checkout";
-import { chargeRegistration, chargeView, loadMyRegistration } from "../../../_utils/myRegistration";
+import { CheckoutEnv } from "../../../_utils/checkout";
+import { chargeRegistration, chargeToReuse, chargeView, loadMyRegistration } from "../../../_utils/myRegistration";
 
 type Env = UserAuthEnv & EventWalkEnv & CheckoutEnv;
 
@@ -30,11 +30,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (registration.status === "PAID") return conflict("already_paid");
     if (registration.status !== "PENDING") return conflict("registration_not_pending");
 
-    const existing = await loadRegistrationCharge(
-      context.env.DB,
-      registration.payment_provider,
-      registration.payment_ref
-    );
+    // Cobrança ainda válida volta; a de outro valor (a chave do PIX de teste
+    // mudou) é apagada na Woovi e outra é gerada.
+    const existing = await chargeToReuse(context.env, registration, auth.email, true);
     if (existing) return json(200, { payment: chargeView(existing), paymentError: null });
 
     const name = await context.env.DB.prepare("SELECT name FROM users WHERE id = ?1")

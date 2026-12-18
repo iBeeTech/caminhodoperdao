@@ -178,8 +178,8 @@ const AdminSistema: React.FC = () => {
     load();
   }, [load]);
 
-  const send = async (body: Record<string, unknown>) => {
-    if (!token) return;
+  const send = async (body: Record<string, unknown>): Promise<boolean> => {
+    if (!token) return false;
     setIsBusy(true);
     setActionError(null);
     try {
@@ -199,7 +199,7 @@ const AdminSistema: React.FC = () => {
                 ? "Este e-mail não está mais na lista. Recarregue a página."
                 : "Não foi possível salvar. Tente de novo."
         );
-        return;
+        return false;
       }
       setState({
         enrollmentOpen: data.enrollmentOpen,
@@ -207,8 +207,10 @@ const AdminSistema: React.FC = () => {
         testPayers: data.testPayers ?? [],
       });
       setIsConfirmingClose(false);
+      return true;
     } catch {
       setActionError("Falha de conexão. Tente de novo.");
+      return false;
     } finally {
       setIsBusy(false);
     }
@@ -316,7 +318,9 @@ const AdminSistema: React.FC = () => {
           <strong>PIX de teste:</strong> ligado, a pessoa se inscreve mesmo fora das datas e
           paga <strong>R$ 1,00</strong> em cada inscrição que fizer (a dela e a de quem ela
           inscrever), para testar o pagamento de verdade. A inscrição paga ganha número
-          "T-", fora da sequência dos peregrinos. Vale para o próximo PIX gerado.
+          "T-", fora da sequência dos peregrinos. Desligar apaga os PIX de R$ 1,00 ainda
+          em aberto dessa conta. As inscrições de teste ocupam vaga enquanto ativas:
+          cancele-as antes de abrir as inscrições de verdade.
         </p>
         {testers.size > 0 && (
           <div style={{ ...s.warnBox, marginTop: 0, marginBottom: 14 }}>
@@ -325,7 +329,8 @@ const AdminSistema: React.FC = () => {
                 ? "1 e-mail paga R$ 1,00."
                 : `${testers.size} e-mails pagam R$ 1,00.`}
             </strong>{" "}
-            Desligue o PIX de teste de todos antes de abrir as inscrições de verdade.
+            Desligue o PIX de teste de todos e cancele as inscrições de teste (número T-)
+            antes de abrir as inscrições de verdade.
           </div>
         )}
 
@@ -370,12 +375,14 @@ const AdminSistema: React.FC = () => {
             type="button"
             style={{ ...s.primaryBtn, ...(isBusy || !newEmail.trim() ? s.btnOff : {}) }}
             onClick={async () => {
-              await send({
+              const ok = await send({
                 action: "addBypass",
                 email: newEmail,
                 note: newNote,
                 testPayment: newTestPayment,
               });
+              // Com erro, o que foi digitado fica (inclusive a caixa do teste).
+              if (!ok) return;
               setNewEmail("");
               setNewNote("");
               setNewTestPayment(false);

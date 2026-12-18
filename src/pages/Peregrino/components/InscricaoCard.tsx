@@ -728,8 +728,8 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
           {data.testPayment ? (
             <div style={styles.warn}>
               <strong>Modo de teste.</strong> Sua conta está liberada para testar o
-              pagamento: a inscrição abre fora das datas e cada PIX que você gerar sai por
-              R$ 1,00, inclusive o de quem você inscrever.
+              pagamento: a inscrição abre fora das datas, e o PIX da sua inscrição e o de
+              quem você inscrever saem por R$ 1,00.
             </div>
           ) : (
             data.isForced && (

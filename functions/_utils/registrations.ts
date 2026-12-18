@@ -243,6 +243,18 @@ export async function updatePaymentRef(
     "UPDATE registrations SET payment_ref = ?, payment_provider = ? WHERE id = ? AND status = 'PENDING'"
   ).bind(paymentRef, provider, registrationId);
   await stmt.run();
+  // Este caminho (reemissão antiga, por telefone) cobra sempre o valor normal:
+  // a inscrição deixa de ser de teste (migration 048), senão um PIX de valor
+  // cheio seria numerado na sequência "T-". Sem a coluna, nada a fazer.
+  try {
+    await DB.prepare(
+      "UPDATE registrations SET test_payment = 0 WHERE id = ? AND status = 'PENDING'"
+    )
+      .bind(registrationId)
+      .run();
+  } catch {
+    // 048 não aplicada.
+  }
 }
 
 export async function markAsPaid(DB: D1Database, phone: string, paymentRef: string): Promise<void> {
