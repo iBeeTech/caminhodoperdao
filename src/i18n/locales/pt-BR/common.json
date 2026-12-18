@@ -100,7 +100,7 @@
             },
             "onePerWalk": {
                 "title": "Uma inscrição por pessoa em cada caminhada",
-                "desc": "Cada pessoa se inscreve uma vez por caminhada, com o próprio CPF."
+                "desc": "Cada CPF entra uma vez por caminhada. Pela sua conta, em Meu Caminho, você também inscreve outras pessoas (pais, avós), cada uma com o seu PIX."
             },
             "registrationWindow": {
                 "title": "Inscrições de {{opens}} a {{closes}}",
@@ -112,12 +112,16 @@
                 "desc": "Depois desse prazo a inscrição é cancelada, mas dá para refazer em Meu Caminho."
             },
             "paymentReceipt": {
-                "title": "Comprovante por e-mail",
-                "desc": "Assim que o PIX é confirmado, o comprovante chega no e-mail da sua conta."
+                "title": "Confirmação em Meu Caminho",
+                "desc": "Quando o PIX cai, a inscrição aparece como confirmada em Meu Caminho, e o número dela fica em \"Ver meu QR Code\". O comprovante do PIX fica no app do seu banco."
+            },
+            "checkinQr": {
+                "title": "QR code para o credenciamento",
+                "desc": "Com a inscrição paga, toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
             },
             "shop": {
                 "title": "Camiseta e outros itens são à parte",
-                "desc": "Compre na Loja do site, com retirada no dia da caminhada. Não precisa estar inscrito."
+                "desc": "Compre na Loja do site (precisa de conta, não de inscrição) e retire no credenciamento, no dia da caminhada."
             },
             "shopCancel": {
                 "title": "Cancelar pedido da Loja?",
@@ -125,7 +129,7 @@
             },
             "registrationCancel": {
                 "title": "Cancelar inscrição?",
-                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\"."
+                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\". Para quem você inscreveu, toque em \"Cancelar inscrição\" no nome da pessoa. Se já estava paga, o pedido de devolução vai para a organização, com a chave PIX do seu Perfil (sem ela, a devolução é combinada pelo WhatsApp)."
             }
         },
         "whatsapp": "Conversar por WhatsApp",
