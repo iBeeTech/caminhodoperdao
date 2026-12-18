@@ -8,6 +8,13 @@ import { formatCepBR } from "../../utils/formatters/cep";
 import { canonicalizeCpf, isValidCpf } from "../../utils/validators/cpf";
 import { useAddressByCep } from "../../hooks/useAddressByCep";
 import {
+  STAFF_CODE_HEADER,
+  initialStaffCode,
+  isStaffCodeError,
+  normalizeStaffCode,
+  rememberStaffCode,
+} from "./staffCode";
+import {
   BackButton,
   DangerButton,
   ErrorText,
@@ -111,6 +118,64 @@ const StaffPageComponent: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isCancelOpen, setIsCancelOpen] = React.useState(false);
   const [isCanceling, setIsCanceling] = React.useState(false);
+  // Código do link da equipe. Sem ele (ou errado), a tela pede o código.
+  const [staffCode, setStaffCode] = React.useState<string | null>(() => initialStaffCode());
+  const [codeChecked, setCodeChecked] = React.useState(false);
+  const [codeInput, setCodeInput] = React.useState("");
+  const [codeError, setCodeError] = React.useState<string | null>(null);
+  const [isCheckingCode, setIsCheckingCode] = React.useState(false);
+
+  const dropCode = React.useCallback(
+    (error: "staff_closed" | "invalid_staff_code") => {
+      rememberStaffCode(null);
+      setStaffCode(null);
+      setCodeChecked(false);
+      setCodeError(t(`errors.${error}`));
+    },
+    [t]
+  );
+
+  /** fetch das rotas /api/staff/* com o código; código recusado volta para a tela do código. */
+  const staffFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), [STAFF_CODE_HEADER]: staffCode ?? "" },
+    });
+    if (response.status === 403) {
+      const data = (await response.clone().json().catch(() => ({}))) as { error?: string };
+      if (isStaffCodeError(data.error)) dropCode(data.error);
+    }
+    return response;
+  };
+
+  const checkCode = React.useCallback(
+    async (code: string) => {
+      setIsCheckingCode(true);
+      setCodeError(null);
+      try {
+        const response = await fetch("/api/staff/check", { headers: { [STAFF_CODE_HEADER]: code } });
+        if (response.ok) {
+          rememberStaffCode(code);
+          setStaffCode(code);
+          setCodeChecked(true);
+          return;
+        }
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        dropCode(isStaffCodeError(data.error) ? data.error : "invalid_staff_code");
+      } catch {
+        setCodeError(t("genericError"));
+      } finally {
+        setIsCheckingCode(false);
+      }
+    },
+    [dropCode, t]
+  );
+
+  // Veio pelo link com ?c=: confere uma vez antes de mostrar o formulário.
+  React.useEffect(() => {
+    if (staffCode && !codeChecked) checkCode(staffCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));
@@ -176,7 +241,7 @@ const StaffPageComponent: React.FC = () => {
   const lookupByCpf = async (
     cpfDigits: string
   ): Promise<{ found: boolean; peregrino: boolean; data?: Record<string, unknown> }> => {
-    const response = await fetch(`/api/staff/registration?cpf=${encodeURIComponent(cpfDigits)}`);
+    const response = await staffFetch(`/api/staff/registration?cpf=${encodeURIComponent(cpfDigits)}`);
     if (!response.ok) return { found: false, peregrino: false };
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown> & {
       found?: boolean;
@@ -330,7 +395,7 @@ const StaffPageComponent: React.FC = () => {
     try {
       const isEdit = step === "edit";
       const url = isEdit ? "/api/staff/registration" : "/api/staff/register";
-      const response = await fetch(url, {
+      const response = await staffFetch(url, {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload()),
@@ -364,7 +429,7 @@ const StaffPageComponent: React.FC = () => {
   const confirmCancel = async () => {
     setIsCanceling(true);
     try {
-      const response = await fetch("/api/staff/registration", {
+      const response = await staffFetch("/api/staff/registration", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cpf: canonicalizeCpf(form.cpf) }),
@@ -547,6 +612,9 @@ const StaffPageComponent: React.FC = () => {
     </>
   );
 
+
+  // Sem código conferido, a tela só mostra o pedido do código.
+  const shownStep: Step | "code" = codeChecked ? step : "code";
   return (
     <StaffPage>
       <StaffContainer>
@@ -559,9 +627,31 @@ const StaffPageComponent: React.FC = () => {
         </MotivationCard>
 
         <StaffCard>
-          {topMessage && step === "intent" && <SuccessBanner>{topMessage}</SuccessBanner>}
+          {shownStep === "code" && (
+            <>
+              <StaffTitle>{t("code.title")}</StaffTitle>
+              <StaffSubtitle>{t("code.subtitle")}</StaffSubtitle>
+              <SignupForm
+                noValidate
+                onSubmit={e => {
+                  e.preventDefault();
+                  const code = normalizeStaffCode(codeInput);
+                  if (code) checkCode(code);
+                }}
+              >
+                <FormField label={t("code.label")} htmlFor="staff-code" error={codeError ?? undefined}>
+                  <Input id="staff-code" type="text" value={codeInput} autoComplete="off"
+                    onChange={e => setCodeInput(e.target.value.toUpperCase())} />
+                </FormField>
+                <PrimaryButton type="submit" disabled={isCheckingCode || !normalizeStaffCode(codeInput)}>
+                  {isCheckingCode ? t("code.checking") : t("code.submit")}
+                </PrimaryButton>
+              </SignupForm>
+            </>
+          )}
+          {topMessage && shownStep === "intent" && <SuccessBanner>{topMessage}</SuccessBanner>}
 
-          {step === "intent" && (
+          {shownStep === "intent" && (
             <>
               <IntentTitle>{t("intent.title")}</IntentTitle>
               <IntentGrid>
@@ -577,7 +667,7 @@ const StaffPageComponent: React.FC = () => {
             </>
           )}
 
-          {step === "registerCheck" && (
+          {shownStep === "registerCheck" && (
             <>
               <BackButton type="button" onClick={() => resetAll("intent")}>← {t("back")}</BackButton>
               <StaffTitle>{t("register.title")}</StaffTitle>
@@ -601,7 +691,7 @@ const StaffPageComponent: React.FC = () => {
             </>
           )}
 
-          {step === "check" && (
+          {shownStep === "check" && (
             <>
               <BackButton type="button" onClick={() => resetAll("intent")}>← {t("back")}</BackButton>
               <StaffTitle>{t("check.title")}</StaffTitle>
@@ -619,7 +709,7 @@ const StaffPageComponent: React.FC = () => {
             </>
           )}
 
-          {isFormStep && (
+          {codeChecked && isFormStep && (
             <>
               <BackButton type="button" onClick={() => resetAll("intent")}>← {t("back")}</BackButton>
               {isEdit ? (
