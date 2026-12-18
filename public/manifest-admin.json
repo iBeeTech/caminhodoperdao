@@ -1,0 +1,33 @@
+{
+  "id": "/admin",
+  "name": "Admin · Caminho do Perdão",
+  "short_name": "Admin CdP",
+  "description": "Painel de administração do Caminho do Perdão. Pede login de admin.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/admin?utm_source=pwa-admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#14532d",
+  "background_color": "#f6f6f7",
+  "icons": [
+    { "src": "/icons/admin-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/admin-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/admin-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/admin-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Inscritos",
+      "url": "/admin/inscritos",
+      "icons": [{ "src": "/icons/admin-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Leitor de QR",
+      "description": "Credenciamento na chegada",
+      "url": "/admin/credenciamento/qr",
+      "icons": [{ "src": "/icons/admin-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

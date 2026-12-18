@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { GROUPS } from "../AdminLayout";
 import { isPasswordChangePending, isSuperAdmin } from "../../../utils/auth/superAdmin";
 import AdminController from "../Controller";
+import InstalarAppAdmin from "./InstalarAppAdmin";
 
 /**
  * `/admin` — o painel com tudo o que o admin pode fazer.
@@ -105,6 +106,8 @@ const AdminPainel: React.FC = () => {
         Tudo o que dá para fazer por aqui. As mesmas opções estão no menu do topo — esta
         tela existe para você ver todas de uma vez.
       </p>
+
+      <InstalarAppAdmin />
 
       {groups.map(group => (
         <section key={group.label}>

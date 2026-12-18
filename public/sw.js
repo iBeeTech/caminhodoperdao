@@ -50,6 +50,10 @@ const PRE_CACHE = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/manifest.json",
+  // App do admin (ver src/utils/pwa/adminApp.ts): o leitor de QR abre sem
+  // sinal no mosteiro, e o app dele aponta para estes.
+  "/manifest-admin.json",
+  "/icons/admin-icon-192.png",
 ];
 
 /**

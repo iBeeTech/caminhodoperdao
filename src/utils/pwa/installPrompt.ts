@@ -21,30 +21,56 @@ export type InstallOutcome = "accepted" | "dismissed" | "unavailable";
 export interface InstallPromptState {
   /** O Chrome deixou instalar agora com um toque. */
   canPrompt: boolean;
+  /**
+   * Tela em que o convite chegou. O convite vale para o manifesto que a página
+   * apontava naquela hora: chegado fora de /admin, instala o app dos
+   * peregrinos, e não o do admin (ver utils/pwa/adminApp).
+   */
+  capturedPath: string | null;
   /** A instalação terminou nesta visita. */
   installed: boolean;
+  /**
+   * Tela de onde saiu a instalação (a do convite aceito, ou a aberta quando o
+   * Chrome avisou que instalou). Diz qual dos dois apps foi instalado.
+   */
+  installedPath: string | null;
 }
 
 const ROTA_INSTALAR = "/instalar";
 
 let deferred: BeforeInstallPromptEvent | null = null;
+let capturedPath: string | null = null;
 let installed = false;
-let snapshot: InstallPromptState = { canPrompt: false, installed: false };
+let installedPath: string | null = null;
+let snapshot: InstallPromptState = {
+  canPrompt: false,
+  capturedPath: null,
+  installed: false,
+  installedPath: null,
+};
 let captured = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
-  snapshot = { canPrompt: deferred !== null, installed };
+  snapshot = {
+    canPrompt: deferred !== null,
+    capturedPath: deferred ? capturedPath : null,
+    installed,
+    installedPath,
+  };
   listeners.forEach(l => l());
 }
 
 function onBeforeInstallPrompt(event: Event): void {
   if (window.location.pathname.startsWith(ROTA_INSTALAR)) event.preventDefault();
   deferred = event as BeforeInstallPromptEvent;
+  capturedPath = window.location.pathname;
   notify();
 }
 
 function onAppInstalled(): void {
+  // Aceito pelo nosso botão: já sabemos de que tela era o convite.
+  if (!installed) installedPath = deferred ? capturedPath : window.location.pathname;
   deferred = null;
   installed = true;
   notify();
@@ -77,11 +103,15 @@ export function getInstallPromptState(): InstallPromptState {
 export async function promptInstall(): Promise<InstallOutcome> {
   const event = deferred;
   if (!event) return "unavailable";
+  const path = capturedPath;
   deferred = null;
   try {
     await event.prompt();
     const choice = await event.userChoice;
-    if (choice.outcome === "accepted") installed = true;
+    if (choice.outcome === "accepted") {
+      installed = true;
+      installedPath = path;
+    }
     return choice.outcome;
   } catch {
     return "unavailable";
@@ -97,8 +127,10 @@ export function __resetInstallPromptForTests(): void {
     window.removeEventListener("appinstalled", onAppInstalled);
   }
   deferred = null;
+  capturedPath = null;
   installed = false;
+  installedPath = null;
   captured = false;
   listeners.clear();
-  snapshot = { canPrompt: false, installed: false };
+  snapshot = { canPrompt: false, capturedPath: null, installed: false, installedPath: null };
 }
