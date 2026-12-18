@@ -5,7 +5,7 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from "../../../utils/pwa/installPrompt";
-import { ehRotaAdmin } from "../../../utils/pwa/adminApp";
+import { abertoPeloAppAdmin, ehRotaAdmin } from "../../../utils/pwa/adminApp";
 import { AddSquareIcon, DotsVerticalIcon, ShareIcon } from "../../Instalar/Icons";
 
 /**
@@ -15,7 +15,8 @@ import { AddSquareIcon, DotsVerticalIcon, ShareIcon } from "../../Instalar/Icons
  * abre direto em /admin e continua pedindo o login de admin. Ver
  * utils/pwa/adminApp.
  *
- * - Já aberto como app: não aparece. Escondido: vira uma linha que reabre.
+ * - Aberto pelo app do admin: não aparece. Pelo app dos peregrinos: explica
+ *   que é preciso abrir /admin no navegador. Escondido: vira uma linha que reabre.
  * - Android/computador com o convite do Chrome: um botão instala na hora.
  * - Sem convite: os passos pelo menu do Chrome.
  * - iPhone: os passos pelo Compartilhar do Safari (a Apple não deixa botão).
@@ -87,7 +88,26 @@ const InstalarAppAdmin: React.FC = () => {
     getInstallPromptState,
   );
 
-  if (noApp) return null;
+  // Dentro do próprio app do admin, nada a oferecer.
+  if (noApp && abertoPeloAppAdmin()) return null;
+
+  // Dentro do app dos peregrinos o menu do navegador não instala outro app:
+  // só dá para explicar o caminho.
+  if (noApp) {
+    return (
+      <section style={s.card} aria-label="Instalar o app do admin">
+        <img src="/icons/admin-icon-192.png" alt="" style={s.icone} />
+        <div style={s.corpo}>
+          <p style={s.titulo}>Existe um app só do admin</p>
+          <p style={s.texto}>
+            Você está no app dos peregrinos. Para instalar o do admin, abra
+            caminhodoperdao.com.br/admin no {plataforma.os === "ios" ? "Safari" : "Chrome"} e
+            siga os passos que aparecem aqui.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   // Dispensado vira uma linha só, para dar para voltar aos passos.
   if (dispensado) {
@@ -114,7 +134,7 @@ const InstalarAppAdmin: React.FC = () => {
   // Só usa o convite do Chrome se ele chegou numa tela do admin: o que chega
   // em outra tela instala o app dos peregrinos.
   const podeBotao = convite.canPrompt && ehRotaAdmin(convite.capturedPath ?? "");
-  const instalado = convite.installed && ehRotaAdmin(window.location.pathname);
+  const instalado = convite.installed && ehRotaAdmin(convite.installedPath ?? "");
 
   const dispensar = () => {
     try {

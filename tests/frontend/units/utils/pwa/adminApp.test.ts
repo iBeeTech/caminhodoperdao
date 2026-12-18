@@ -8,9 +8,11 @@ import * as path from "path";
 import {
   APP_ADMIN,
   APP_SITE,
+  abertoPeloAppAdmin,
   aplicarAppDaRota,
   appDaRota,
   ehRotaAdmin,
+  guardarPrimeiraRota,
 } from "../../../../../src/utils/pwa/adminApp";
 
 const PUBLIC = path.resolve(__dirname, "../../../../../public");
@@ -84,5 +86,20 @@ describe("adminApp", () => {
     expect(html).toContain(`%PUBLIC_URL%${APP_ADMIN.appleIcon}`);
     expect(html).toContain(`"${APP_ADMIN.appleTitle}"`);
     expect(html).toContain(`"${APP_ADMIN.themeColor}"`);
+  });
+
+  it("sabe se a janela do app instalado começou no admin", () => {
+    window.sessionStorage.clear();
+    window.history.pushState({}, "", "/admin?utm_source=pwa-admin");
+    guardarPrimeiraRota();
+    window.history.pushState({}, "", "/admin/inscritos");
+    guardarPrimeiraRota();
+    expect(abertoPeloAppAdmin()).toBe(true);
+
+    window.sessionStorage.clear();
+    window.history.pushState({}, "", "/");
+    guardarPrimeiraRota();
+    window.history.pushState({}, "", "/admin");
+    expect(abertoPeloAppAdmin()).toBe(false);
   });
 });

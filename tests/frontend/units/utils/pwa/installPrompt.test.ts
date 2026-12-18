@@ -29,7 +29,7 @@ describe("installPrompt", () => {
 
   it("sem convite, não oferece o botão", async () => {
     captureInstallPrompt();
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false, installedPath: null });
     await expect(promptInstall()).resolves.toBe("unavailable");
   });
 
@@ -60,7 +60,7 @@ describe("installPrompt", () => {
     window.dispatchEvent(event);
     await expect(promptInstall()).resolves.toBe("accepted");
     expect(event.prompt).toHaveBeenCalledTimes(1);
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true, installedPath: "/" });
     await expect(promptInstall()).resolves.toBe("unavailable");
   });
 
@@ -68,14 +68,14 @@ describe("installPrompt", () => {
     captureInstallPrompt();
     window.dispatchEvent(fakePrompt("dismissed"));
     await expect(promptInstall()).resolves.toBe("dismissed");
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false, installedPath: null });
   });
 
   it("appinstalled marca como instalado", () => {
     captureInstallPrompt();
     window.dispatchEvent(fakePrompt("accepted"));
     window.dispatchEvent(new Event("appinstalled"));
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true, installedPath: "/" });
   });
 
   it("se o Chrome falhar ao abrir a janela, cai nos passos pelo menu", async () => {
@@ -96,5 +96,14 @@ describe("installPrompt", () => {
     window.history.pushState({}, "", "/dashboard");
     window.dispatchEvent(fakePrompt("accepted"));
     expect(getInstallPromptState().capturedPath).toBe("/dashboard");
+  });
+
+  it("guarda de que tela saiu a instalação, para cada app saber se foi ele", async () => {
+    captureInstallPrompt();
+    window.history.pushState({}, "", "/admin");
+    window.dispatchEvent(fakePrompt("accepted"));
+    window.history.pushState({}, "", "/instalar");
+    await expect(promptInstall()).resolves.toBe("accepted");
+    expect(getInstallPromptState().installedPath).toBe("/admin");
   });
 });

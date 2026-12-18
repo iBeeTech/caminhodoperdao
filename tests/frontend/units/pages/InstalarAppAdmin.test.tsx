@@ -48,6 +48,7 @@ describe("InstalarAppAdmin", () => {
     __resetInstallPromptForTests();
     setStandalone(false);
     window.localStorage.clear();
+    window.sessionStorage.clear();
     window.history.pushState({}, "", "/admin");
     captureInstallPrompt();
   });
@@ -57,6 +58,28 @@ describe("InstalarAppAdmin", () => {
     setUserAgent(UA.androidChrome);
     const { container } = render(<InstalarAppAdmin />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("no app dos peregrinos: explica que é preciso abrir /admin no navegador", () => {
+    setStandalone(true);
+    setUserAgent(UA.androidChrome);
+    window.sessionStorage.setItem("cpd_primeira_rota", "/");
+    render(<InstalarAppAdmin />);
+    expect(screen.getByText(/Você está no app dos peregrinos/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Instalar o app do admin/ })).not.toBeInTheDocument();
+  });
+
+  it("instalação que saiu de fora do admin não vira \"pronto\" no cartão", () => {
+    setUserAgent(UA.androidChrome);
+    window.history.pushState({}, "", "/instalar");
+    act(() => {
+      window.dispatchEvent(fakePrompt());
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    window.history.pushState({}, "", "/admin");
+    render(<InstalarAppAdmin />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Instalar app")).toBeInTheDocument();
   });
 
   it("iPhone: passos do Compartilhar, sem botão", () => {

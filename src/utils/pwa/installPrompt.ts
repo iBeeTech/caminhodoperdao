@@ -29,6 +29,11 @@ export interface InstallPromptState {
   capturedPath: string | null;
   /** A instalação terminou nesta visita. */
   installed: boolean;
+  /**
+   * Tela de onde saiu a instalação (a do convite aceito, ou a aberta quando o
+   * Chrome avisou que instalou). Diz qual dos dois apps foi instalado.
+   */
+  installedPath: string | null;
 }
 
 const ROTA_INSTALAR = "/instalar";
@@ -36,12 +41,23 @@ const ROTA_INSTALAR = "/instalar";
 let deferred: BeforeInstallPromptEvent | null = null;
 let capturedPath: string | null = null;
 let installed = false;
-let snapshot: InstallPromptState = { canPrompt: false, capturedPath: null, installed: false };
+let installedPath: string | null = null;
+let snapshot: InstallPromptState = {
+  canPrompt: false,
+  capturedPath: null,
+  installed: false,
+  installedPath: null,
+};
 let captured = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
-  snapshot = { canPrompt: deferred !== null, capturedPath: deferred ? capturedPath : null, installed };
+  snapshot = {
+    canPrompt: deferred !== null,
+    capturedPath: deferred ? capturedPath : null,
+    installed,
+    installedPath,
+  };
   listeners.forEach(l => l());
 }
 
@@ -53,6 +69,8 @@ function onBeforeInstallPrompt(event: Event): void {
 }
 
 function onAppInstalled(): void {
+  // Aceito pelo nosso botão: já sabemos de que tela era o convite.
+  if (!installed) installedPath = deferred ? capturedPath : window.location.pathname;
   deferred = null;
   installed = true;
   notify();
@@ -85,11 +103,15 @@ export function getInstallPromptState(): InstallPromptState {
 export async function promptInstall(): Promise<InstallOutcome> {
   const event = deferred;
   if (!event) return "unavailable";
+  const path = capturedPath;
   deferred = null;
   try {
     await event.prompt();
     const choice = await event.userChoice;
-    if (choice.outcome === "accepted") installed = true;
+    if (choice.outcome === "accepted") {
+      installed = true;
+      installedPath = path;
+    }
     return choice.outcome;
   } catch {
     return "unavailable";
@@ -107,7 +129,8 @@ export function __resetInstallPromptForTests(): void {
   deferred = null;
   capturedPath = null;
   installed = false;
+  installedPath = null;
   captured = false;
   listeners.clear();
-  snapshot = { canPrompt: false, capturedPath: null, installed: false };
+  snapshot = { canPrompt: false, capturedPath: null, installed: false, installedPath: null };
 }

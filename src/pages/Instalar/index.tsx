@@ -609,8 +609,10 @@ const Instalar: React.FC = () => {
   // Convite que chegou numa tela do admin instala o app do admin, e não este.
   const canPrompt = prompt.canPrompt && !ehRotaAdmin(prompt.capturedPath ?? "");
 
+  const installedHere = prompt.installed && !ehRotaAdmin(prompt.installedPath ?? "");
+
   let content: React.ReactNode;
-  if (standalone || prompt.installed) {
+  if (standalone || installedHere) {
     content = <InstalledView alreadyInApp={standalone} />;
   } else if (platform.inAppBrowser) {
     content = <InAppView platform={platform} />;

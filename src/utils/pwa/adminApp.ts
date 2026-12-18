@@ -14,8 +14,9 @@
  *  - no public/index.html, por um script curto antes do app carregar, para a
  *    primeira visita já abrir com o manifesto certo (é nela que o Chrome
  *    decide se oferece a instalação);
- *  - aqui, quando o roteador muda de tela sem recarregar (do site para o
- *    admin e de volta). Ver useManifestDaRota no AdminLayout.
+ *  - aqui (aplicarAppDaRota), quando o roteador muda de tela sem recarregar
+ *    (do site para o admin e de volta). Quem chama é o componente
+ *    src/components/app/ManifestDaRota.tsx, montado no App.
  *
  * O iPhone não usa o manifesto para o ícone: usa o apple-touch-icon e o
  * apple-mobile-web-app-title da página aberta na hora do "Adicionar à Tela de
@@ -66,4 +67,33 @@ export function aplicarAppDaRota(doc: Document, pathname: string): void {
   trocarAtributo(doc, 'link[rel="apple-touch-icon"]', "href", app.appleIcon);
   trocarAtributo(doc, 'meta[name="apple-mobile-web-app-title"]', "content", app.appleTitle);
   trocarAtributo(doc, 'meta[name="theme-color"]', "content", app.themeColor);
+}
+
+const PRIMEIRA_ROTA_KEY = "cpd_primeira_rota";
+
+/**
+ * Guarda a primeira tela aberta nesta janela. Chamar uma vez, antes do
+ * primeiro render. O app do admin sempre começa numa tela de /admin; o dos
+ * peregrinos começa em "/" e nunca passa por /admin antes (ver AppGuard).
+ * O sessionStorage é por janela, então cada app instalado tem o seu.
+ */
+export function guardarPrimeiraRota(): void {
+  try {
+    if (!window.sessionStorage.getItem(PRIMEIRA_ROTA_KEY)) {
+      window.sessionStorage.setItem(PRIMEIRA_ROTA_KEY, window.location.pathname);
+    }
+  } catch {
+    // sessionStorage bloqueado: abertoPeloAppAdmin cai na tela atual
+  }
+}
+
+/** A janela de app instalado em que estamos é a do admin (e não a dos peregrinos)? */
+export function abertoPeloAppAdmin(): boolean {
+  let primeira: string | null = null;
+  try {
+    primeira = window.sessionStorage.getItem(PRIMEIRA_ROTA_KEY);
+  } catch {
+    primeira = null;
+  }
+  return ehRotaAdmin(primeira ?? window.location.pathname);
 }
