@@ -35,8 +35,8 @@ import { RegistrationWindow } from "./registrationWindow";
 
 export const TEST_PAYMENT_CENTS = 100;
 
-/** Este e-mail gera PIX de teste? Falha de leitura = não. */
-export async function isTestPayer(DB: D1Database, email: string | null | undefined): Promise<boolean> {
+/** Este e-mail gera PIX de teste? null = não deu para ler. */
+export async function readTestPayer(DB: D1Database, email: string | null | undefined): Promise<boolean | null> {
   const normalized = (email ?? "").trim().toLowerCase();
   if (!normalized) return false;
   try {
@@ -45,9 +45,14 @@ export async function isTestPayer(DB: D1Database, email: string | null | undefin
       .first<{ test_payment: number | null }>();
     return Number(row?.test_payment) === 1;
   } catch (error) {
-    console.error("leitura do PIX de teste falhou — valor normal:", error);
-    return false;
+    console.error("leitura do PIX de teste falhou:", error);
+    return null;
   }
+}
+
+/** Este e-mail gera PIX de teste? Falha de leitura = não (valor normal). */
+export async function isTestPayer(DB: D1Database, email: string | null | undefined): Promise<boolean> {
+  return (await readTestPayer(DB, email)) === true;
 }
 
 /** E-mails com o PIX de teste ligado. Sem a 048, lista vazia. */
@@ -80,13 +85,18 @@ export async function setTestPayment(DB: D1Database, email: string, on: boolean)
  * de sempre (confirmar pagamento, numerar) sem quebrar.
  */
 export async function isTestRegistration(DB: D1Database, registrationId: string): Promise<boolean> {
+  return (await readTestRegistration(DB, registrationId)) === true;
+}
+
+/** Como `isTestRegistration`, mas null quando não deu para ler. */
+export async function readTestRegistration(DB: D1Database, registrationId: string): Promise<boolean | null> {
   try {
     const row = await DB.prepare("SELECT test_payment FROM registrations WHERE id = ?1")
       .bind(registrationId)
       .first<{ test_payment: number | null }>();
     return Number(row?.test_payment) === 1;
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -248,6 +248,23 @@ describe("PIX já gerado quando a chave muda", () => {
 
     expect(await chargeToReuse(env(), reg(), "cassio@exemplo.com", true)).toBeNull();
     expect(deletedRefs).toEqual(["tx-1"]);
+    // O PIX apagado não volta para nenhuma tela, nem numa segunda tentativa.
+    expect(await chargeToReuse(env(), reg(), "cassio@exemplo.com", true)).toBeNull();
+    expect(deletedRefs).toEqual(["tx-1"]);
+  });
+
+  it("não deu para ler as marcas: o PIX velho continua, nada é apagado", async () => {
+    await setTestPayment(DB, "cassio@exemplo.com", false);
+    sqlite.exec("ALTER TABLE enrollment_bypass RENAME TO bypass_fora");
+    const reused = await chargeToReuse(env(), reg(), "cassio@exemplo.com", true);
+    expect(reused?.amountCents).toBe(100);
+    expect(deletedRefs).toEqual([]);
+  });
+
+  it("sem a chave da Woovi, o PIX velho continua e nenhum outro sai", async () => {
+    await setTestPayment(DB, "cassio@exemplo.com", false);
+    const reused = await chargeToReuse({ ...env(), WOOVI_APP_ID: undefined }, reg(), "cassio@exemplo.com", true);
+    expect(reused?.amountCents).toBe(100);
   });
 
   it("se a Woovi não apaga (já foi pago), o PIX velho continua e nenhum outro sai", async () => {

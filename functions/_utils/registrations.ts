@@ -239,21 +239,23 @@ export async function updatePaymentRef(
   provider: string,
   paymentRef: string
 ): Promise<void> {
-  const stmt = DB.prepare(
-    "UPDATE registrations SET payment_ref = ?, payment_provider = ? WHERE id = ? AND status = 'PENDING'"
-  ).bind(paymentRef, provider, registrationId);
-  await stmt.run();
   // Este caminho (reemissão antiga, por telefone) cobra sempre o valor normal:
-  // a inscrição deixa de ser de teste (migration 048), senão um PIX de valor
-  // cheio seria numerado na sequência "T-". Sem a coluna, nada a fazer.
+  // a inscrição deixa de ser de teste (migration 048) no MESMO UPDATE, senão um
+  // PIX de valor cheio poderia ser numerado na sequência "T-". Sem a coluna
+  // (048 não aplicada), o UPDATE de sempre.
   try {
     await DB.prepare(
-      "UPDATE registrations SET test_payment = 0 WHERE id = ? AND status = 'PENDING'"
+      "UPDATE registrations SET payment_ref = ?, payment_provider = ?, test_payment = 0 WHERE id = ? AND status = 'PENDING'"
     )
-      .bind(registrationId)
+      .bind(paymentRef, provider, registrationId)
       .run();
-  } catch {
-    // 048 não aplicada.
+  } catch (error) {
+    if (!String(error).includes("test_payment")) throw error;
+    await DB.prepare(
+      "UPDATE registrations SET payment_ref = ?, payment_provider = ? WHERE id = ? AND status = 'PENDING'"
+    )
+      .bind(paymentRef, provider, registrationId)
+      .run();
   }
 }
 

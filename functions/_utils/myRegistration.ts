@@ -7,7 +7,7 @@ import {
   createRegistrationCharge,
   loadRegistrationCharge,
 } from "./checkout";
-import { isTestPayer, isTestRegistration } from "./testPayment";
+import { isTestPayer, readTestPayer, readTestRegistration } from "./testPayment";
 import { deleteWooviCharge } from "./woovi";
 
 /**
@@ -88,7 +88,7 @@ async function bindCharge(
     // Sem a 048 a coluna não existe. Aí ninguém é testador (isTestPayer lê a
     // mesma migration), e o UPDATE de sempre basta. Testador sem a coluna não
     // existe: se existir, a cobrança falha em vez de numerar errado.
-    if (testPayment) throw error;
+    if (testPayment || !String(error).includes("test_payment")) throw error;
     await DB.prepare(
       `UPDATE registrations
           SET payment_provider = ?2, payment_ref = ?3, created_at = datetime('now')
@@ -99,15 +99,47 @@ async function bindCharge(
   }
 }
 
+/** Tira a marca de teste de uma inscrição pendente. Sem a 048, nada a fazer. */
+async function clearTestMark(DB: D1Database, registrationId: string): Promise<void> {
+  try {
+    await DB.prepare("UPDATE registrations SET test_payment = 0 WHERE id = ?1 AND status = 'PENDING'")
+      .bind(registrationId)
+      .run();
+  } catch {
+    // 048 não aplicada, ou banco fora: a próxima cobrança grava a marca certa.
+  }
+}
+
+/**
+ * Tira de circulação um PIX de inscrição: apaga na Woovi e dá a cobrança local
+ * por vencida, para nenhuma tela mostrar de novo um QR que não paga mais.
+ * Devolve false quando a Woovi não apagou (provavelmente já foi pago): aí o
+ * PIX continua valendo e nada local muda.
+ */
+export async function retireCharge(env: CheckoutEnv, paymentRef: string): Promise<boolean> {
+  if (!env.WOOVI_APP_ID) return false;
+  const { deleted, status } = await deleteWooviCharge(env.WOOVI_APP_ID, paymentRef);
+  // 404: a Woovi já não tem a cobrança (apagada antes). Conta como apagada.
+  if (!deleted && status !== 404) return false;
+  await env.DB.prepare(
+    `UPDATE payments SET status = 'expired', expires_at = ?2, updated_at = ?2
+      WHERE (correlation_id = ?1 OR provider_charge_id = ?1) AND status != 'paid'`
+  )
+    .bind(paymentRef, Date.now())
+    .run();
+  return true;
+}
+
 /**
  * O PIX já gerado para esta inscrição, se ainda serve.
  *
  * Não serve quando o valor de teste mudou desde que ele foi gerado (a chave do
  * PIX de teste foi ligada ou desligada para esta conta): com `invalidate`, o
- * PIX velho é apagado na Woovi antes de a pessoa gerar outro, para não ficar
- * um PIX de R$ 1,00 pagável depois de o teste acabar (code review de
- * 18/12/2026). Se a Woovi não apagar (provavelmente acabou de ser pago), o PIX
- * velho continua valendo e nenhum outro é gerado.
+ * PIX velho sai de circulação antes de a pessoa gerar outro, para não ficar um
+ * PIX de R$ 1,00 pagável depois de o teste acabar (code review de 18/12/2026).
+ * Se não der para tirar (a Woovi não apagou, provavelmente acabou de ser pago;
+ * ou não deu para ler as marcas), o PIX velho continua valendo e nenhum outro
+ * é gerado: dois PIX pagáveis para a mesma vaga é o pior caso.
  *
  * `email` é o da conta que gera o PIX, o mesmo que `chargeRegistration` usa.
  */
@@ -121,17 +153,14 @@ export async function chargeToReuse(
   if (!existing) return null;
 
   const [tester, marked] = await Promise.all([
-    isTestPayer(env.DB, email),
-    isTestRegistration(env.DB, registration.id),
+    readTestPayer(env.DB, email),
+    readTestRegistration(env.DB, registration.id),
   ]);
-  if (tester === marked) return existing;
+  if (tester === null || marked === null || tester === marked) return existing;
   if (!invalidate) return null;
 
-  if (env.WOOVI_APP_ID && registration.payment_ref) {
-    const { deleted } = await deleteWooviCharge(env.WOOVI_APP_ID, registration.payment_ref);
-    if (!deleted) return existing;
-  }
-  return null;
+  if (!registration.payment_ref) return existing;
+  return (await retireCharge(env, registration.payment_ref)) ? null : existing;
 }
 
 export async function chargeRegistration(
@@ -142,11 +171,25 @@ export async function chargeRegistration(
     // PIX de teste (migration 048): decidido aqui, pelo e-mail da conta que gera
     // o PIX, porque todo caminho que cobra inscrição passa por esta função (a do
     // titular, a do dependente e o "gerar pagamento" de novo).
-    const testPayment = await isTestPayer(env.DB, input.email);
-    const charge = await createRegistrationCharge(env, { ...input, testPayment });
+    let testPayment = await isTestPayer(env.DB, input.email);
+    let charge = await createRegistrationCharge(env, { ...input, testPayment });
     await bindCharge(env.DB, input.registrationId, charge, testPayment);
+
+    // A chave pode ter sido desligada enquanto o PIX de R$ 1,00 era gerado; o
+    // admin, ao desligar, só apaga os PIX que já estavam amarrados. Confere de
+    // novo e troca uma vez pelo valor normal (code review de 18/12/2026).
+    if (testPayment && !(await isTestPayer(env.DB, input.email))) {
+      if (await retireCharge(env, charge.paymentRef)) {
+        testPayment = false;
+        charge = await createRegistrationCharge(env, { ...input, testPayment });
+        await bindCharge(env.DB, input.registrationId, charge, testPayment);
+      }
+    }
     return { charge, paymentError: null };
   } catch (error) {
+    // Sem PIX novo, a inscrição não pode ficar com a marca de teste de um PIX
+    // antigo (ex.: linha cancelada e reativada por outra pessoa).
+    await clearTestMark(env.DB, input.registrationId);
     const code = error instanceof CheckoutError ? error.code : "payment_creation_failed";
     console.error(`cobrança da inscrição ${input.registrationId} falhou (${code}):`, error);
     return { charge: null, paymentError: code };

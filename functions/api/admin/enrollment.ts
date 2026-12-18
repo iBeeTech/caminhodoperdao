@@ -14,7 +14,7 @@ import {
   setEnrollmentOpen,
 } from "../../_utils/enrollmentGate";
 import { listTestPayers, pendingTestCharges, setTestPayment } from "../../_utils/testPayment";
-import { deleteWooviCharge } from "../../_utils/woovi";
+import { retireCharge } from "../../_utils/myRegistration";
 
 type Env = AdminAuthEnv & { DB: D1Database; WOOVI_APP_ID?: string };
 
@@ -43,8 +43,7 @@ async function invalidateTestCharges(env: Env, email: string): Promise<number> {
   try {
     for (const charge of await pendingTestCharges(env.DB, email)) {
       try {
-        const { deleted } = await deleteWooviCharge(env.WOOVI_APP_ID, charge.payment_ref);
-        if (deleted) count += 1;
+        if (await retireCharge(env, charge.payment_ref)) count += 1;
       } catch (error) {
         console.error(`PIX de teste ${charge.id}: não deu para apagar na Woovi:`, error);
       }
@@ -122,8 +121,11 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (body.action === "removeBypass") {
       const email = typeof body.email === "string" ? body.email : "";
       if (!email) return badRequest("invalid_email");
+      // Sair da lista tira o PIX de teste junto: os PIX de R$ 1,00 em aberto
+      // desta conta saem de circulação antes (code review de 18/12/2026).
+      const invalidated = await invalidateTestCharges(context.env, email.trim().toLowerCase());
       await removeBypass(context.env.DB, email);
-      return json(200, await state(context.env.DB));
+      return json(200, { ...(await state(context.env.DB)), invalidated });
     }
 
     if (body.action === "setTestPayment") {
