@@ -9,6 +9,8 @@ export interface Album {
   status?: string;
   thumbnailText?: string;
   coverUrl?: string;
+  /** Quantas fotos o álbum tem no R2 (2025 em diante). 0/ausente = sem álbum lá. */
+  total?: number;
 }
 
 export interface GalleryContent {

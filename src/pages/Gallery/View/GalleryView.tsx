@@ -76,7 +76,7 @@ const GalleryView: React.FC<GalleryViewProps> = ({ content, onOpenAlbum }) => {
                     <AlbumButton
                       type="button"
                       onClick={() => onOpenAlbum(album.year)}
-                      disabled={!album.photos.length}
+                      disabled={!album.photos.length && !album.total}
                     >
                       {t("actions.viewAlbum")}
                     </AlbumButton>

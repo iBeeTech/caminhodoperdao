@@ -6,6 +6,7 @@ import GalleryView from "../View/GalleryView";
 import { Album, GalleryContent, GalleryPhoto } from "../Model";
 import { GALLERY_CTAS } from "../../../utils/analytics/catalog/ctas";
 import { GALLERY_SECTIONS } from "../../../utils/analytics/catalog/sections";
+import { buscarAlbum, urlDaMiniatura } from "../../../services/fotos/fotos.service";
 
 interface GalleryApiAlbum {
   year: number;
@@ -36,23 +37,51 @@ const GalleryController: React.FC = () => {
       "/gallery/gallery.json";
     const controller = new AbortController();
 
-    const loadGallery = async () => {
+    const loadGallery = async (): Promise<number[]> => {
       try {
         const response = await fetch(galleryUrl, { signal: controller.signal });
         if (!response.ok) {
-          return;
+          return FALLBACK_ALBUMS.map(album => album.year);
         }
         const data = (await response.json()) as GalleryApiResponse;
         const normalized = normalizeAlbums(data?.albums);
         if (normalized.length) {
           setAlbums(normalized);
+          return normalized.map(album => album.year);
         }
       } catch {
         // keep fallback albums
       }
+      return FALLBACK_ALBUMS.map(album => album.year);
     };
 
-    loadGallery();
+    // As fotos de 2025 e 2026 moram no R2 (/api/fotos/album), não no
+    // gallery.json, que só lista os anos. Sem isto a lista mostrava "Em breve"
+    // e o botão do álbum ficava desligado, embora o álbum abrisse pelo endereço.
+    const loadR2 = async (anos: number[]) => {
+      const manifestos = await Promise.all(
+        anos.map(ano => buscarAlbum(ano, controller.signal).catch(() => null))
+      );
+      if (controller.signal.aborted) return;
+      setAlbums(current => {
+        const todos = [...current];
+        for (const manifesto of manifestos) {
+          if (!manifesto?.fotos?.length) continue;
+          const extra = {
+            total: manifesto.total || manifesto.fotos.length,
+            coverUrl: urlDaMiniatura(manifesto.ano, manifesto.fotos[0].n),
+          };
+          const i = todos.findIndex(album => album.year === manifesto.ano);
+          if (i >= 0) todos[i] = { ...todos[i], ...extra, coverUrl: todos[i].coverUrl || extra.coverUrl };
+          else todos.push({ year: manifesto.ano, photos: [], ...extra });
+        }
+        return todos.sort((a, b) => b.year - a.year);
+      });
+    };
+
+    // Primeiro a lista de anos, depois as fotos do R2 por cima dela: se as duas
+    // corressem juntas, o gallery.json chegando depois apagaria as do R2.
+    loadGallery().then(loadR2);
 
     return () => controller.abort();
   }, []);
@@ -65,8 +94,13 @@ const GalleryController: React.FC = () => {
         ...album,
         status:
           album.status ??
-          (album.photos.length ? t("albums.defaultStatus") : t("albums.comingSoon")),
-        thumbnailText: album.photos.length ? undefined : t("albums.placeholderThumb"),
+          (album.total
+            ? `${album.total.toLocaleString("pt-BR")} fotos`
+            : album.photos.length
+              ? t("albums.defaultStatus")
+              : t("albums.comingSoon")),
+        thumbnailText:
+          album.photos.length || album.total ? undefined : t("albums.placeholderThumb"),
       })),
     }),
     [albums, t]
