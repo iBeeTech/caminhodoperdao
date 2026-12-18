@@ -25,8 +25,10 @@
  * e o leitor volta a abrir com a lista e a fila que já estão no celular.
  *
  * Para forçar todo mundo a largar o cache antigo, suba a VERSAO.
+ * (v2: a v1 guardava /offline.html como resposta de redirecionamento, que o
+ * navegador recusa numa navegação; sem rede aparecia o erro do navegador.)
  */
-const VERSAO = "v1";
+const VERSAO = "v2";
 const CACHE_BASE = `cdp-base-${VERSAO}`;
 const CACHE_ESTATICO = `cdp-estatico-${VERSAO}`;
 const CACHE_IMAGENS = `cdp-imagens-${VERSAO}`;
@@ -50,9 +52,37 @@ const PRE_CACHE = [
   "/manifest.json",
 ];
 
+/**
+ * O Cloudflare Pages responde /offline.html com um 308 para /offline (URL sem
+ * extensão). Uma resposta que veio de redirecionamento não pode responder a
+ * uma navegação: o navegador mostra erro de rede no lugar da página. Por isso
+ * guarda (e devolve) uma cópia sem a marca de redirecionamento.
+ */
+async function semRedirecionamento(resp) {
+  if (!resp || !resp.redirected) return resp;
+  const corpo = await resp.blob();
+  return new Response(corpo, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers: resp.headers,
+  });
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_BASE).then((cache) => cache.addAll(PRE_CACHE)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_BASE)
+      .then((cache) =>
+        Promise.all(
+          PRE_CACHE.map(async (caminho) => {
+            const resp = await fetch(caminho, { cache: "no-cache" });
+            // Como o addAll: se faltar um arquivo, a instalação falha inteira.
+            if (!resp.ok) throw new Error(`pré-cache falhou: ${caminho} (${resp.status})`);
+            await cache.put(caminho, await semRedirecionamento(resp));
+          })
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -154,9 +184,12 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => {
           if (comCasca) {
             const casca = await caches.match(CHAVE_CASCA, { cacheName: CACHE_BASE });
-            if (casca) return casca;
+            if (casca) return semRedirecionamento(casca);
           }
-          return caches.match("/offline.html", { cacheName: CACHE_BASE });
+          const offline = await caches.match("/offline.html", { cacheName: CACHE_BASE });
+          // Sem a página guardada, o erro do navegador (Response.error) em vez
+          // de undefined, que o respondWith rejeitaria do mesmo jeito.
+          return (await semRedirecionamento(offline)) || Response.error();
         })
     );
     return;

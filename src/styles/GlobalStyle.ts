@@ -24,6 +24,10 @@ export const GlobalStyle = createGlobalStyle`
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+    /* Palavra maior que a linha (título grande numa tela de 320px, e-mail,
+       endereço) quebra em vez de empurrar a página para o lado. Só age
+       quando a palavra não cabe; o resto do texto quebra como sempre. */
+    overflow-wrap: break-word;
   }
 
   #root {

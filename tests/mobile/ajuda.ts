@@ -20,15 +20,36 @@ export const test = base.extend({
 
 export { expect };
 
-/** A página não pode ser mais larga que a tela (rolagem para o lado no celular). */
+/**
+ * A página não pode ser mais larga que a tela (rolagem para o lado no celular).
+ * Quando falha, a mensagem já diz quais elementos passam da borda direita,
+ * para não ter de adivinhar pelo print.
+ */
 export async function semRolagemLateral(page: Page): Promise<void> {
-  const larguras = await page.evaluate(() => ({
-    pagina: document.documentElement.scrollWidth,
-    tela: window.innerWidth,
-  }));
+  const larguras = await page.evaluate(() => {
+    const tela = window.innerWidth;
+    const pagina = document.documentElement.scrollWidth;
+    const culpados: string[] = [];
+    if (pagina > tela + 1) {
+      const fora = Array.from(document.body.querySelectorAll<HTMLElement>("*")).filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.right > tela + 1;
+      });
+      // Só os mais de dentro: o pai de quem estoura também "estoura".
+      const folhas = fora.filter(el => !fora.some(outro => outro !== el && el.contains(outro)));
+      for (const el of folhas.slice(0, 5)) {
+        const r = el.getBoundingClientRect();
+        const classe = typeof el.className === "string" && el.className ? `.${el.className.split(/\s+/)[0]}` : "";
+        const texto = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+        culpados.push(`<${el.tagName.toLowerCase()}${classe}> até ${Math.round(r.right)}px "${texto}"`);
+      }
+    }
+    return { pagina, tela, culpados };
+  });
+  const detalhe = larguras.culpados.length ? `; passam da borda: ${larguras.culpados.join(" | ")}` : "";
   expect(
     larguras.pagina,
-    `a página tem ${larguras.pagina}px para uma tela de ${larguras.tela}px`
+    `a página tem ${larguras.pagina}px para uma tela de ${larguras.tela}px${detalhe}`
   ).toBeLessThanOrEqual(larguras.tela + 1);
 }
 
