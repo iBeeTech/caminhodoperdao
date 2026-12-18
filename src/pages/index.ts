@@ -7,6 +7,7 @@ export { default as AdminPainel } from "./Admin/Painel";
 export { default as AdminPlanilhas } from "./Admin/Planilhas";
 export { default as AdminEstorno } from "./Admin/Estorno";
 export { default as AdminInscritos } from "./Admin/Inscritos";
+export { default as AdminCortesias } from "./Admin/Cortesias";
 export { default as AdminCredenciamento } from "./Admin/Credenciamento";
 export { default as AdminLeitorCredenciamento } from "./Admin/Credenciamento/Leitor";
 export { default as AdminListaEspera } from "./Admin/ListaEspera";

@@ -11,6 +11,10 @@ vi.mock("../../functions/_utils/enforceCapacity", () => ({
 }));
 vi.mock("../../functions/_utils/registrationEmail", () => ({
   enviarEmailDeInscricaoConfirmadaEmSegundoPlano: vi.fn(async () => undefined),
+  reenviarEmailsQueFalharam: vi.fn(async () => 0),
+  emSegundoPlano: vi.fn(async (_ctx: unknown, trabalho: Promise<unknown>) => {
+    await trabalho;
+  }),
 }));
 
 import { onRequestPost as webhookPost, expectedAmountCents } from "../../functions/api/webhooks";

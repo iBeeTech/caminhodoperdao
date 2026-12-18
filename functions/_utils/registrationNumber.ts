@@ -30,7 +30,7 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
 
 /**
  * Próximo número livre de uma sequência ("" para peregrino, "S-" staff,
- * "M-" inscrição manual) na edição (ano + caminhada).
+ * "M-" inscrição manual, "C-" cortesia criada no admin) na edição (ano + caminhada).
  *
  * Usa o MAIOR número já gravado na edição + 1, em qualquer status. Antes era
  * COUNT(pagas) + 1, que repetia número sempre que uma inscrição numerada era
@@ -40,7 +40,7 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
  */
 export async function nextSequenceNumber(
   DB: D1Database,
-  prefix: "" | "S-" | "M-",
+  prefix: "" | "S-" | "M-" | "C-",
   year: number,
   walk: Walk
 ): Promise<string> {

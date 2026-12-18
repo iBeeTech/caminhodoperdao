@@ -35,6 +35,13 @@ export interface Registration {
    */
   registered_by_name?: string | null;
   registered_by_email?: string | null;
+  /**
+   * E-mail com o QR do credenciamento (migration 047). sent_at em ms; null =
+   * ainda não saiu. attempts 0 = nunca tentado (inscrição paga antes da 047).
+   */
+  confirmation_email_sent_at?: number | null;
+  confirmation_email_attempts?: number | null;
+  confirmation_email_error?: string | null;
 }
 
 export interface Tshirt {

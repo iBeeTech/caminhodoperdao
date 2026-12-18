@@ -152,6 +152,9 @@ const InscritosPage: React.FC = () => {
   // filtros camisetas
   const [cNome, setCNome] = React.useState("");
   const [cStatus, setCStatus] = React.useState("");
+  // Reenvio do e-mail com QR (migration 047): id da inscrição → mensagem.
+  const [emailMsg, setEmailMsg] = React.useState<Record<string, string>>({});
+  const [sendingEmail, setSendingEmail] = React.useState<string | null>(null);
 
   const load = React.useCallback(() => {
     if (!token) {
@@ -186,6 +189,38 @@ const InscritosPage: React.FC = () => {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // Manda de novo o e-mail com o QR para o e-mail da própria inscrição.
+  const resendEmail = React.useCallback(
+    async (r: Registration) => {
+      if (!token) return;
+      setSendingEmail(r.id);
+      try {
+        const res = await fetch("/api/admin/registration-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ id: r.id }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        const msg = res.ok
+          ? "✅ E-mail com QR reenviado."
+          : data.error === "too_soon"
+            ? "Acabou de ser enviado. Espere um minuto para reenviar."
+            : "⚠️ O e-mail não saiu. Tente de novo em alguns minutos.";
+        setEmailMsg(prev => ({ ...prev, [r.id]: msg }));
+        if (res.ok) {
+          setRegs(prev =>
+            prev.map(x => (x.id === r.id ? { ...x, confirmation_email_sent_at: Date.now(), confirmation_email_error: null } : x))
+          );
+        }
+      } catch {
+        setEmailMsg(prev => ({ ...prev, [r.id]: "⚠️ Falha de conexão. Tente de novo." }));
+      } finally {
+        setSendingEmail(null);
+      }
+    },
+    [token]
+  );
 
   // Consulta a Woovi e atualiza o status (PAID/CANCELED) das inscrições pendentes.
   const handleReconcilePix = React.useCallback(async () => {
@@ -598,6 +633,25 @@ const InscritosPage: React.FC = () => {
                     </div>
                   )}
                   <div style={s.cardEmail}>{r.email || "—"}</div>
+                  {r.status === "PAID" && r.archived !== 1 && r.email && (
+                    <div style={s.cardRow}>
+                      {r.confirmation_email_sent_at
+                        ? `✉️ QR enviado em ${new Date(r.confirmation_email_sent_at).toLocaleDateString("pt-BR")}`
+                        : r.confirmation_email_error
+                          ? "⚠️ E-mail com QR falhou"
+                          : "✉️ E-mail com QR: sem registro"}
+                      {" "}
+                      <button
+                        type="button"
+                        onClick={() => resendEmail(r)}
+                        disabled={sendingEmail === r.id}
+                        style={{ marginLeft: 6, fontSize: 12, padding: "2px 8px", borderRadius: 6, border: "1px solid #d1d5db", background: "#fff", cursor: "pointer" }}
+                      >
+                        {sendingEmail === r.id ? "Enviando..." : "Reenviar e-mail com QR"}
+                      </button>
+                      {emailMsg[r.id] && <div style={{ fontSize: 12, marginTop: 4 }}>{emailMsg[r.id]}</div>}
+                    </div>
+                  )}
                 </div>
               );
             })}

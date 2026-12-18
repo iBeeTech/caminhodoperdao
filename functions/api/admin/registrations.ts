@@ -2,8 +2,13 @@
 import { AdminAuthEnv, authorizeAdminRequest } from "../../_utils/adminAuth";
 import { ensureEditionCheckinTokens } from "../../_utils/checkin";
 import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
+import {
+  RegistrationEmailEnv,
+  emSegundoPlano,
+  reenviarEmailsQueFalharam,
+} from "../../_utils/registrationEmail";
 
-type Env = AdminAuthEnv & EventWalkEnv & { DB: D1Database };
+type Env = AdminAuthEnv & EventWalkEnv & RegistrationEmailEnv & { DB: D1Database };
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,6 +44,10 @@ interface Row {
    */
   registered_by_name: string | null;
   registered_by_email: string | null;
+  /** E-mail com o QR (migration 047). NULL no arquivo. */
+  confirmation_email_sent_at: number | null;
+  confirmation_email_attempts: number | null;
+  confirmation_email_error: string | null;
 }
 
 // As colunas pedidas às duas tabelas. registrations_old nasceu de um
@@ -55,6 +64,11 @@ const COLUMNS = `id, name, phone, email, status, sleep_at_monastery, pernoite_gr
 const REGISTERED_BY = `(SELECT u.name FROM users u WHERE u.id = registrations.registered_by_user_id) AS registered_by_name,
             (SELECT u.email FROM users u WHERE u.id = registrations.registered_by_user_id) AS registered_by_email`;
 const NO_REGISTERED_BY = "NULL AS registered_by_name, NULL AS registered_by_email";
+
+// E-mail com o QR (migration 047): só a tabela viva tem essas colunas.
+const EMAIL_STATUS = `confirmation_email_sent_at, confirmation_email_attempts, confirmation_email_error`;
+const NO_EMAIL_STATUS =
+  "NULL AS confirmation_email_sent_at, NULL AS confirmation_email_attempts, NULL AS confirmation_email_error";
 
 // GET /api/admin/registrations -> TODAS as inscrições (inclui staff) para a tela
 // /admin/inscritos. O total bate com a tabela registrations; os callouts de pagos
@@ -122,14 +136,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // `walk` (migration 040) existe só na tabela viva: o arquivo de 2026 é
   // inteiro da caminhada de agosto, então ele recebe o valor fixo.
   const sql = hasArchive
-    ? `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY} FROM registrations
+    ? `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY}, ${EMAIL_STATUS} FROM registrations
        UNION ALL
-       SELECT ${COLUMNS}, 'agosto' AS walk, 1 AS archived, ${NO_REGISTERED_BY} FROM registrations_old
+       SELECT ${COLUMNS}, 'agosto' AS walk, 1 AS archived, ${NO_REGISTERED_BY}, ${NO_EMAIL_STATUS} FROM registrations_old
        ORDER BY name COLLATE NOCASE`
-    : `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY} FROM registrations
+    : `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY}, ${EMAIL_STATUS} FROM registrations
        ORDER BY name COLLATE NOCASE`;
 
-  const result = await context.env.DB.prepare(sql).all<Row>();
+  let result;
+  try {
+    result = await context.env.DB.prepare(sql).all<Row>();
+  } catch (error) {
+    // Antes da migration 047 as colunas do e-mail não existem: a lista não
+    // pode sumir por isso.
+    if (!/no such column/i.test(String(error))) throw error;
+    result = await context.env.DB.prepare(sql.split(EMAIL_STATUS).join(NO_EMAIL_STATUS)).all<Row>();
+  }
+
+  // Abrir a lista de inscritos também dá a volta no reenvio de e-mails que
+  // falharam (migration 047), em segundo plano.
+  await emSegundoPlano(context, reenviarEmailsQueFalharam(context.env));
 
   return new Response(JSON.stringify({ registrations: result.results ?? [] }), {
     status: 200,

@@ -4,11 +4,15 @@ import {
   StaffRegistrationEnv,
   createStaffRegistration,
 } from "../../_utils/staffRegistration";
+import {
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../../_utils/registrationEmail";
 
 // Inscrição gratuita de staff. Sem validação de convite: o acesso é controlado
 // pela distribuição do link /staff (apenas a equipe recebe). A inscrição entra
 // direto como PAID/cortesia, contando no grupo correto (mosteiro x geral).
-export const onRequestPost: PagesFunction<StaffRegistrationEnv> = async context => {
+export const onRequestPost: PagesFunction<StaffRegistrationEnv & RegistrationEmailEnv> = async context => {
   let body: Record<string, unknown>;
   try {
     body = (await context.request.json()) as Record<string, unknown>;
@@ -51,6 +55,9 @@ export const onRequestPost: PagesFunction<StaffRegistrationEnv> = async context 
   if (!result.ok) {
     return json(result.status, { error: result.error });
   }
+
+  // Equipe também recebe o e-mail com o QR do credenciamento.
+  await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, result.registrationId);
 
   return json(200, {
     status: "PAID",
