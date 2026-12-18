@@ -30,7 +30,14 @@ test.use({ trace: "off", video: "off" });
 async function entrar(page: Page): Promise<void> {
   await page.goto("/entrar");
   await page.getByLabel("E-mail").fill(EMAIL);
-  await page.getByLabel("Senha").fill(SENHA);
+  // A senha entra direto no campo, sem o passo "fill": o relatório do
+  // Playwright escreve o texto de cada fill nos passos, e a senha iria junto.
+  await page.getByLabel("Senha").evaluate((campo, valor) => {
+    const input = campo as HTMLInputElement;
+    const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    definir?.call(input, valor);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, SENHA);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe("/dashboard");
   await fecharAvisoInicial(page);
@@ -57,12 +64,26 @@ test("inscrição de teste até a tela do PIX (R$ 1,00)", async ({ page }, info)
 
   await entrar(page);
 
-  // Espera o cartão da SUA inscrição carregar. Sem o botão "Quero me
-  // inscrever" nele, a conta já tem inscrição (as de dependentes ficam em outro
+  // Este teste cria dado em produção: falhou, não repete sozinho (a repetição
+  // esconderia a falha atrás de um "já tem inscrição").
+  test.skip(info.retry > 0, "não repete: este teste cria inscrição em produção");
+
+  // Espera o cartão da SUA inscrição carregar (as de dependentes ficam em outro
   // cartão e não contam aqui).
   await expect(page.getByText(/^Inscrição — /).first()).toBeVisible({ timeout: 20_000 });
   const quero = page.getByRole("button", { name: "Quero me inscrever" });
-  test.skip(!(await quero.isVisible()), "sua conta já tem inscrição nesta caminhada: nada a criar");
+  const fechadas = page.getByRole("button", { name: /^Inscrições (encerradas|ainda fechadas)$/ });
+  const pronto = await quero
+    .or(fechadas)
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(
+    pronto && (await fechadas.isVisible()),
+    "inscrições fechadas para a sua conta: ligue a chave 'PIX de teste' em /admin/sistema"
+  );
+  test.skip(!pronto, "sua conta já tem inscrição nesta caminhada: nada a criar");
 
   // Trava de segurança: este aviso só aparece com a chave "PIX de teste"
   // ligada na conta. Sem ele, não envia nada (seria uma inscrição de valor cheio).
@@ -77,7 +98,7 @@ test("inscrição de teste até a tela do PIX (R$ 1,00)", async ({ page }, info)
   await termo.check();
   await page.getByRole("button", { name: "Confirmar inscrição" }).click();
 
-  const pagamento = page.getByRole("region", { name: "Pagamento da inscrição" });
+  const pagamento = page.getByRole("region", { name: "Pagamento da inscrição", exact: true });
   await expect(pagamento).toBeVisible({ timeout: 30_000 });
   await expect(pagamento.getByText(/Pague\s+R\$\s*1,00/)).toBeVisible();
   await expect(pagamento.getByRole("button", { name: /Copiar código/ })).toBeVisible();
