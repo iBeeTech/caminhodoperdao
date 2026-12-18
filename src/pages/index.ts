@@ -40,3 +40,4 @@ export { default as Loja } from "./Loja";
 export { default as Peregrinos } from "./Peregrinos";
 export { default as AdminLoja } from "./Admin/Loja";
 export { default as Instalar } from "./Instalar";
+export { default as Mais } from "./Mais";

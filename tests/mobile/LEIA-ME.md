@@ -36,6 +36,7 @@ Vendo a tela: `npm run test:celular -- --headed`.
 | --- | --- | --- |
 | `publico.spec.ts` | Home, aviso "Antes de começar", cartaz, login, loja, mapa, fotos, /meu-qr, termo; nenhuma página com rolagem para o lado | Não |
 | `app.spec.ts` | Manifesto e ícones, ícone do iPhone, service worker, o Chrome dizendo que dá para instalar, página "sem conexão" | Não |
+| `modo-app.spec.ts` | Visual de app quando o site está instalado: abas embaixo, aba "Mais", seta de voltar, abas somem com o teclado e no admin; no navegador comum nada muda. Pulado se o site no ar ainda não tiver o modo app | Não |
 | `conta.spec.ts` | Só com `PW_EMAIL` e `PW_SENHA`: entra na sua conta, abre o Meu Caminho e o /meu-qr | Não (só entra) |
 | `conta.spec.ts` + `PW_CRIAR_INSCRICAO=sim` | Faz a inscrição até a tela do PIX de R$ 1,00 e para | **Sim**: cria uma inscrição pendente |
 

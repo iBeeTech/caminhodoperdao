@@ -16,6 +16,7 @@ import {
 } from "./Header.styles";
 import AccountMenu from "./AccountMenu";
 import { useUserSession } from "../../../utils/auth/useUserSession";
+import { useAppMode } from "../../../utils/pwa/appMode";
 
 /**
  * Cabeçalho do site.
@@ -110,7 +111,19 @@ const triggerStyle: React.CSSProperties = {
   gap: 4,
 };
 
-const Header: React.FC<HeaderProps> = ({ title, showNavigation = true }) => {
+/**
+ * No app instalado o cabeçalho do site não aparece: no lugar dele fica a barra
+ * do app (título da tela, voltar e a foto da conta), montada uma vez acima das
+ * rotas (AppTopo, em components/app/AppChrome), e a navegação vai para as abas
+ * de baixo.
+ */
+const Header: React.FC<HeaderProps> = props => {
+  const appMode = useAppMode();
+  if (appMode) return null;
+  return <SiteHeader {...props} />;
+};
+
+const SiteHeader: React.FC<HeaderProps> = ({ title, showNavigation = true }) => {
   const { t } = useTranslation("common");
   const { navigationLinkClicked, navigationMenuToggled } = useAnalytics();
   const { isLoggedIn } = useUserSession();

@@ -1,8 +1,8 @@
 import React from "react";
 import styled from "styled-components";
 import { theme } from "../../../styles/theme";
-import { clearUserToken, getUserToken, signOutUser } from "../../../utils/auth/userSession";
-import { readMyQrs } from "../../../utils/checkin/myQrCache";
+import { clearUserToken, getUserToken } from "../../../utils/auth/userSession";
+import { PHOTO_CACHE_KEY, sairDaConta } from "../../../utils/auth/sairDaConta";
 import { useUserSession } from "../../../utils/auth/useUserSession";
 import MapaSwitch from "./MapaSwitch";
 
@@ -188,8 +188,9 @@ const AuthSignup = styled.a`
 
 /** Chave do cache da foto na sessão. Exportada para o perfil poder limpá-la
  * assim que a pessoa troca a imagem — senão o avatar do topo só mudaria na
- * próxima aba aberta. */
-export const PHOTO_CACHE_KEY = "peregrino_photo";
+ * próxima aba aberta. Mora em utils/auth/sairDaConta (a tela "Mais" também sai
+ * da conta) e segue exportada daqui para quem já importava. */
+export { PHOTO_CACHE_KEY };
 
 async function fetchPhotoDataUrl(): Promise<string | null> {
   const token = getUserToken();
@@ -353,20 +354,7 @@ const AccountMenu: React.FC = () => {
             role="menuitem"
             style={{ ...styles.item, ...styles.itemDanger }}
             onClick={() => {
-              // Sair apaga os QRs guardados para usar sem sinal (o da pessoa e
-              // os dos dependentes que ela inscreveu). Na fila do mosteiro, sem
-              // sinal, não dá para entrar de novo: avisa antes.
-              const savedQrs = readMyQrs().length;
-              const warning =
-                savedQrs > 1
-                  ? `Ao sair, os ${savedQrs} QR codes de credenciamento guardados neste celular (o seu e os das pessoas que você inscreveu) serão apagados. Para vê-los de novo, será preciso entrar com internet. Sair mesmo assim?`
-                  : "Ao sair, o QR code de credenciamento guardado neste celular será apagado. Para vê-lo de novo, será preciso entrar com internet. Sair mesmo assim?";
-              if (savedQrs > 0 && !window.confirm(warning)) {
-                return;
-              }
-              signOutUser();
-              sessionStorage.removeItem(PHOTO_CACHE_KEY);
-              window.location.assign("/");
+              sairDaConta();
             }}
           >
             Sair

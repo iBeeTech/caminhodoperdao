@@ -14,6 +14,7 @@ import {
   WalksSection,
 } from "./components";
 import { LandingPage, MainContent } from "./LandingView.styles";
+import { useAppMode } from "../../../utils/pwa/appMode";
 
 /**
  * \u26a0\ufe0f A home N\u00c3O tem mais inscri\u00e7\u00e3o nem venda de camiseta (04/08/2026).
@@ -106,6 +107,9 @@ const LandingView: React.FC<LandingViewProps> = ({
   onCallToAction,
   getNextWhatsappUrl,
 }) => {
+  // No app instalado o rodapé de site sai: contato e redes sociais ficam na
+  // aba "Mais", e o fim da página encosta nas abas de baixo.
+  const appMode = useAppMode();
   return (
     <LandingPage>
       <Header />
@@ -171,15 +175,17 @@ const LandingView: React.FC<LandingViewProps> = ({
         </TrackSection>
       </MainContent>
 
-      <TrackSection
-        pageName="landing"
-        sectionId={LANDING_SECTIONS.FOOTER.id}
-        sectionName={LANDING_SECTIONS.FOOTER.name}
-        position={LANDING_SECTIONS.FOOTER.position}
-        as="footer"
-      >
-        <FooterSection getNextWhatsappUrl={getNextWhatsappUrl} />
-      </TrackSection>
+      {!appMode && (
+        <TrackSection
+          pageName="landing"
+          sectionId={LANDING_SECTIONS.FOOTER.id}
+          sectionName={LANDING_SECTIONS.FOOTER.name}
+          position={LANDING_SECTIONS.FOOTER.position}
+          as="footer"
+        >
+          <FooterSection getNextWhatsappUrl={getNextWhatsappUrl} />
+        </TrackSection>
+      )}
     </LandingPage>
   );
 };

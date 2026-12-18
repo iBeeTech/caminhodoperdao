@@ -121,6 +121,14 @@ const ROUTE_SEO: SeoRouteConfig[] = [
     ],
   },
   {
+    // Aba "Mais" do app instalado: não é página para buscador.
+    path: "/mais",
+    title: "Mais | Caminho do Perdao",
+    description: "Menu do aplicativo do Caminho do Perdao.",
+    keywords: "caminho do perdao",
+    robots: "noindex, nofollow",
+  },
+  {
     path: "/admin",
     title: "Area Administrativa | Caminho do Perdao",
     description: "Area administrativa do Caminho do Perdao.",
