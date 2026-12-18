@@ -30,6 +30,13 @@ export const TermsTitle = styled.h1`
   text-transform: uppercase;
   letter-spacing: 0.02em;
   line-height: 1.2;
+
+  /* "CORRESPONSABILIDADE" em caixa alta não cabe inteira numa tela de 320px
+     (iPhone SE de 1ª geração) com 1.5rem. */
+  @media (max-width: 359px) {
+    font-size: 1.15rem;
+    letter-spacing: 0;
+  }
 `;
 
 export const TermsSubtitle = styled.h2`

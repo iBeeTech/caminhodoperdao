@@ -121,7 +121,9 @@ const s: Record<string, React.CSSProperties> = {
     justifyContent: "center",
   },
   stepIcon: { flex: "0 0 auto", color: c.primary, display: "flex" },
-  stepText: { margin: 0, fontSize: 21 },
+  // minWidth 0: sem isso o texto do passo (item de flex) não encolhe abaixo da
+  // maior palavra e empurra a página para o lado.
+  stepText: { margin: 0, fontSize: 21, minWidth: 0, overflowWrap: "break-word" },
   subTitle: { margin: "28px 0 8px", fontSize: 24, color: c.primary },
   warning: {
     padding: "18px 18px",
@@ -181,24 +183,64 @@ const s: Record<string, React.CSSProperties> = {
 /** Quanto esperar pelo convite do Chrome antes de mostrar os passos pelo menu. */
 const ESPERA_CONVITE_MS = 2500;
 
+/**
+ * Celulares de 320px (iPhone SE de 1ª geração, Androids pequenos): com a letra
+ * grande desta página, "“Compartilhar”" não cabia ao lado do número e do
+ * ícone. Nessas telas o passo fica mais compacto; de 360px para cima, igual.
+ */
+const TELA_ESTREITA = "(max-width: 359px)";
+
+function useTelaEstreita(): boolean {
+  const [estreita, setEstreita] = React.useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(TELA_ESTREITA).matches
+  );
+  React.useEffect(() => {
+    const mq = window.matchMedia?.(TELA_ESTREITA);
+    if (!mq) return;
+    const mudou = () => setEstreita(mq.matches);
+    mudou();
+    // Safari antes do iOS 14 só tem addListener (iPhone SE de 1ª geração).
+    if (mq.addEventListener) {
+      mq.addEventListener("change", mudou);
+      return () => mq.removeEventListener("change", mudou);
+    }
+    mq.addListener?.(mudou);
+    return () => mq.removeListener?.(mudou);
+  }, []);
+  return estreita;
+}
+
+/** Calculado uma vez em Instalar e lido pelos passos. */
+const TelaEstreita = React.createContext(false);
+
+const passoEstreito: React.CSSProperties = { gap: 10, padding: "14px 12px" };
+const numeroEstreito: React.CSSProperties = { width: 36, height: 36, fontSize: 20 };
+const textoEstreito: React.CSSProperties = { fontSize: 19 };
+
 interface StepProps {
   n: number;
   icon?: React.ReactNode;
   children: React.ReactNode;
 }
 
-const Step: React.FC<StepProps> = ({ n, icon, children }) => (
-  <li style={s.step}>
-    <span style={s.stepNumber} aria-hidden="true">
-      {n}
-    </span>
-    {icon && <span style={s.stepIcon}>{icon}</span>}
-    <p style={s.stepText}>
-      <span style={srOnly}>{`Passo ${n}: `}</span>
-      {children}
-    </p>
-  </li>
-);
+const Step: React.FC<StepProps> = ({ n, icon, children }) => {
+  const estreita = React.useContext(TelaEstreita);
+  return (
+    <li style={estreita ? { ...s.step, ...passoEstreito } : s.step}>
+      <span
+        style={estreita ? { ...s.stepNumber, ...numeroEstreito } : s.stepNumber}
+        aria-hidden="true"
+      >
+        {n}
+      </span>
+      {icon && <span style={s.stepIcon}>{icon}</span>}
+      <p style={estreita ? { ...s.stepText, ...textoEstreito } : s.stepText}>
+        <span style={srOnly}>{`Passo ${n}: `}</span>
+        {children}
+      </p>
+    </li>
+  );
+};
 
 const srOnly: React.CSSProperties = {
   position: "absolute",
@@ -546,6 +588,7 @@ const InstalledView: React.FC<{ alreadyInApp: boolean }> = ({
 );
 
 const Instalar: React.FC = () => {
+  const estreita = useTelaEstreita();
   const platform = React.useMemo(
     () =>
       typeof navigator === "undefined"
@@ -581,9 +624,9 @@ const Instalar: React.FC = () => {
   }
 
   return (
-    <>
+    <TelaEstreita.Provider value={estreita}>
       <Header />
-      <main style={s.page}>
+      <main style={estreita ? { ...s.page, padding: "24px 12px 64px" } : s.page}>
         <h1 style={s.title}>Instale o app do Caminho do Perdão</h1>
         {!standalone && !prompt.installed && (
           <p style={s.lead}>
@@ -608,7 +651,7 @@ const Instalar: React.FC = () => {
           </section>
         )}
       </main>
-    </>
+    </TelaEstreita.Provider>
   );
 };
 
