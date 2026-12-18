@@ -210,6 +210,9 @@ function useTelaEstreita(): boolean {
   return estreita;
 }
 
+/** Calculado uma vez em Instalar e lido pelos passos. */
+const TelaEstreita = React.createContext(false);
+
 const passoEstreito: React.CSSProperties = { gap: 10, padding: "14px 12px" };
 const numeroEstreito: React.CSSProperties = { width: 36, height: 36, fontSize: 20 };
 const textoEstreito: React.CSSProperties = { fontSize: 19 };
@@ -221,7 +224,7 @@ interface StepProps {
 }
 
 const Step: React.FC<StepProps> = ({ n, icon, children }) => {
-  const estreita = useTelaEstreita();
+  const estreita = React.useContext(TelaEstreita);
   return (
     <li style={estreita ? { ...s.step, ...passoEstreito } : s.step}>
       <span
@@ -621,9 +624,9 @@ const Instalar: React.FC = () => {
   }
 
   return (
-    <>
+    <TelaEstreita.Provider value={estreita}>
       <Header />
-      <main style={estreita ? { ...s.page, paddingLeft: 12, paddingRight: 12 } : s.page}>
+      <main style={estreita ? { ...s.page, padding: "24px 12px 64px" } : s.page}>
         <h1 style={s.title}>Instale o app do Caminho do Perdão</h1>
         {!standalone && !prompt.installed && (
           <p style={s.lead}>
@@ -648,7 +651,7 @@ const Instalar: React.FC = () => {
           </section>
         )}
       </main>
-    </>
+    </TelaEstreita.Provider>
   );
 };
 

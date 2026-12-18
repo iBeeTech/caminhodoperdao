@@ -80,13 +80,16 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_BASE)
       .then((cache) =>
+        // Como o addAll: baixa tudo antes e só grava se nada falhou, para não
+        // deixar o cache em uso pela metade.
         Promise.all(
           PRE_CACHE.map(async (caminho) => {
             const resp = await fetch(caminho, { cache: "no-cache" });
-            // Como o addAll: se faltar um arquivo, a instalação falha inteira.
             if (!resp.ok) throw new Error(`pré-cache falhou: ${caminho} (${resp.status})`);
-            await cache.put(caminho, await semRedirecionamento(resp));
+            return [caminho, await semRedirecionamento(resp)];
           })
+        ).then((baixados) =>
+          Promise.all(baixados.map(([caminho, resp]) => cache.put(caminho, resp)))
         )
       )
       .then(() => self.skipWaiting())
