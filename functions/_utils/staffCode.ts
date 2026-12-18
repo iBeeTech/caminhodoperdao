@@ -27,9 +27,17 @@ export function normalizeStaffCode(raw: string | null | undefined): string {
 }
 
 export function newStaffCode(): string {
-  const bytes = new Uint8Array(CODE_LENGTH);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
+  // Descarta bytes >= 248 (31 × 8): sem isso, as primeiras letras sairiam mais.
+  const limit = 256 - (256 % ALPHABET.length);
+  let out = "";
+  while (out.length < CODE_LENGTH) {
+    const bytes = new Uint8Array(CODE_LENGTH * 2);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b < limit && out.length < CODE_LENGTH) out += ALPHABET[b % ALPHABET.length];
+    }
+  }
+  return out;
 }
 
 export async function readStaffCode(DB: D1Database): Promise<string | null> {

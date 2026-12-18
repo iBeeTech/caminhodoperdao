@@ -69,3 +69,23 @@ it("outro admin não vê o formulário", () => {
   expect(screen.getByText("Só o admin geral cria cortesias.")).toBeInTheDocument();
   expect(screen.queryByText("Criar cortesia com QR")).not.toBeInTheDocument();
 });
+
+it("link da equipe: erro ao ler o código não aparece como link desligado", async () => {
+  localStorage.setItem("admin_jwt", jwt("cassiotakarada7@gmail.com"));
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).startsWith("/api/admin/staff-code") ? reply(500, {}) : reply(200, { cortesias: [] })
+  );
+  render(<AdminCortesias />);
+  expect(await screen.findByText("Não consegui ler o código da equipe agora.")).toBeInTheDocument();
+  expect(screen.queryByText("Gerar link da equipe")).not.toBeInTheDocument();
+});
+
+it("link da equipe: mostra o link com o código para copiar", async () => {
+  localStorage.setItem("admin_jwt", jwt("cassiotakarada7@gmail.com"));
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).startsWith("/api/admin/staff-code") ? reply(200, { code: "ABCD2345" }) : reply(200, { cortesias: [] })
+  );
+  render(<AdminCortesias />);
+  expect(await screen.findByText(`${window.location.origin}/staff?c=ABCD2345`)).toBeInTheDocument();
+  expect(screen.getByText("Copiar link")).toBeInTheDocument();
+});

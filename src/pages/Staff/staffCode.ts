@@ -19,15 +19,23 @@ export function normalizeStaffCode(raw: string | null | undefined): string {
 export function initialStaffCode(search: string = window.location.search): string | null {
   const fromUrl = normalizeStaffCode(new URLSearchParams(search).get("c"));
   if (fromUrl) {
-    sessionStorage.setItem(STORAGE_KEY, fromUrl);
+    rememberStaffCode(fromUrl);
     return fromUrl;
   }
-  return normalizeStaffCode(sessionStorage.getItem(STORAGE_KEY)) || null;
+  try {
+    return normalizeStaffCode(sessionStorage.getItem(STORAGE_KEY)) || null;
+  } catch {
+    return null; // navegador que bloqueia armazenamento: vale só o ?c= do link
+  }
 }
 
 export function rememberStaffCode(code: string | null): void {
-  if (code) sessionStorage.setItem(STORAGE_KEY, code);
-  else sessionStorage.removeItem(STORAGE_KEY);
+  try {
+    if (code) sessionStorage.setItem(STORAGE_KEY, code);
+    else sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Sem armazenamento, o código fica só na memória da página.
+  }
 }
 
 /** Erros do servidor que significam "o código não vale". */

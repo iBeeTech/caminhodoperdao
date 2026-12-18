@@ -135,7 +135,11 @@ const StaffPageComponent: React.FC = () => {
     [t]
   );
 
-  /** fetch das rotas /api/staff/* com o código; código recusado volta para a tela do código. */
+  /**
+   * fetch das rotas /api/staff/* com o código. Código recusado (o admin trocou
+   * ou desligou) volta para a tela do código e interrompe quem chamou: sem o
+   * throw, um 403 seria lido como "CPF não encontrado" e mudaria a etapa.
+   */
   const staffFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
     const response = await fetch(url, {
       ...init,
@@ -143,7 +147,10 @@ const StaffPageComponent: React.FC = () => {
     });
     if (response.status === 403) {
       const data = (await response.clone().json().catch(() => ({}))) as { error?: string };
-      if (isStaffCodeError(data.error)) dropCode(data.error);
+      if (isStaffCodeError(data.error)) {
+        dropCode(data.error);
+        throw new Error("staff_code_rejected");
+      }
     }
     return response;
   };
@@ -158,6 +165,11 @@ const StaffPageComponent: React.FC = () => {
           rememberStaffCode(code);
           setStaffCode(code);
           setCodeChecked(true);
+          // Recomeça do início: se o código caiu no meio de um passo, o que
+          // estava na tela pode ter ficado pela metade.
+          setStep("intent");
+          setFormError(null);
+          setIsCancelOpen(false);
           return;
         }
         const data = (await response.json().catch(() => ({}))) as { error?: string };

@@ -37,18 +37,26 @@ export function staffLink(code: string, origin: string = window.location.origin)
 }
 
 const StaffLinkCard: React.FC<{ token: string }> = ({ token }) => {
-  const [code, setCode] = React.useState<string | null | undefined>(undefined);
+  // undefined = carregando; "error" = não deu para ler (não é "desligado").
+  const [code, setCode] = React.useState<string | null | undefined | "error">(undefined);
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  const load = React.useCallback(() => {
+    setCode(undefined);
     fetch(`/api/admin/staff-code?t=${Date.now()}`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => (r.ok ? r.json() : { code: null }))
-      .then((d: { code: string | null }) => setCode(d.code ?? null))
-      .catch(() => setCode(null));
+      .then(async r => {
+        if (!r.ok) throw new Error(String(r.status));
+        const d = (await r.json()) as { code: string | null };
+        setCode(d.code ?? null);
+      })
+      .catch(() => setCode("error"));
   }, [token]);
 
+  React.useEffect(load, [load]);
+
   const act = async (action: "generate" | "disable") => {
+    if (code === "error" || code === undefined) return;
     if (action === "generate" && code && !window.confirm("O link atual da equipe vai parar de funcionar. Gerar um novo?")) return;
     if (action === "disable" && !window.confirm("Desligar o link da equipe? Ninguém mais se inscreve como equipe até você gerar outro.")) return;
     setBusy(true);
@@ -74,7 +82,7 @@ const StaffLinkCard: React.FC<{ token: string }> = ({ token }) => {
   };
 
   const copy = async () => {
-    if (!code) return;
+    if (!code || code === "error") return;
     try {
       await navigator.clipboard.writeText(staffLink(code));
       setMsg("Link copiado.");
@@ -92,6 +100,13 @@ const StaffLinkCard: React.FC<{ token: string }> = ({ token }) => {
       </p>
       {code === undefined ? (
         <p style={s.hint}>Carregando…</p>
+      ) : code === "error" ? (
+        <>
+          <p style={s.hint}>Não consegui ler o código da equipe agora.</p>
+          <button type="button" style={s.button} onClick={load}>
+            Tentar de novo
+          </button>
+        </>
       ) : code ? (
         <>
           <div style={s.link}>{staffLink(code)}</div>
