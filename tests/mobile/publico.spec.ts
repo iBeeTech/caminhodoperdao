@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-import { fecharAvisoInicial, semRolagemLateral } from "./ajuda";
+import { test, expect, fecharAvisoInicial, semRolagemLateral } from "./ajuda";
 
 /**
  * O que qualquer visitante vê, sem conta. Só lê o site.
@@ -34,12 +33,11 @@ test.describe("página inicial", () => {
     await page.goto("/");
     await fecharAvisoInicial(page);
     await page.getByRole("button", { name: "Criar conta" }).first().click();
-    // Com as inscrições encerradas pode abrir um aviso em vez do cadastro: os
-    // dois são aceitáveis, o que não pode é nada acontecer.
+    // Com as inscrições encerradas abre o aviso "As inscrições estão
+    // encerradas" em vez do cadastro: os dois valem, nada acontecer não.
+    const avisoEncerradas = page.getByRole("dialog", { name: "As inscrições estão encerradas" });
     await expect
-      .poll(async () =>
-        page.url().includes("/entrar") || (await page.getByRole("dialog").count()) > 0
-      )
+      .poll(async () => page.url().includes("/entrar") || (await avisoEncerradas.isVisible()))
       .toBe(true);
   });
 });
@@ -51,7 +49,6 @@ const PAGINAS = [
   { caminho: "/loja", titulo: "loja" },
   { caminho: "/peregrinos", titulo: "mapa de peregrinos" },
   { caminho: "/gallery", titulo: "fotos" },
-  { caminho: "/meu-qr", titulo: "meu QR sem login (vai para o login)" },
   { caminho: "/responsabilityTerms", titulo: "termo de responsabilidade" },
 ];
 
@@ -82,8 +79,10 @@ test("login: os campos aparecem e o botão só libera preenchido", async ({ page
   // Não envia: este teste não entra em conta nenhuma.
 });
 
-test("a área do peregrino manda para o login quem não entrou", async ({ page }) => {
-  await page.goto("/dashboard");
-  await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe("/entrar");
-  await expect(page.getByLabel("E-mail")).toBeVisible();
-});
+for (const caminho of ["/dashboard", "/meu-qr"]) {
+  test(`${caminho} manda para o login quem não entrou`, async ({ page }) => {
+    await page.goto(caminho);
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe("/entrar");
+    await expect(page.getByLabel("E-mail")).toBeVisible();
+  });
+}

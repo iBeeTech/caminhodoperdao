@@ -39,24 +39,32 @@ Vendo a tela: `npm run test:celular -- --headed`.
 | `conta.spec.ts` | Só com `PW_EMAIL` e `PW_SENHA`: entra na sua conta, abre o Meu Caminho e o /meu-qr | Não (só entra) |
 | `conta.spec.ts` + `PW_CRIAR_INSCRICAO=sim` | Faz a inscrição até a tela do PIX de R$ 1,00 e para | **Sim**: cria uma inscrição pendente |
 
-Com a sua conta (só lê):
+Com a sua conta (só lê). O `read -s` pede a senha sem mostrar e sem gravar
+no histórico do terminal:
 
 ```bash
-PW_EMAIL='seu@email' PW_SENHA='sua-senha' npm run test:celular
+export PW_EMAIL='seu@email'
+read -s -p 'Senha: ' PW_SENHA && export PW_SENHA
+npm run test:celular
 ```
 
-Até a tela do PIX (cria inscrição pendente, nunca paga):
+Até a tela do PIX (cria inscrição pendente, nunca paga), com as mesmas
+variáveis:
 
 ```bash
-PW_EMAIL='seu@email' PW_SENHA='sua-senha' PW_CRIAR_INSCRICAO=sim npm run test:celular -- --project="Pixel 7"
+PW_CRIAR_INSCRICAO=sim npm run test:celular -- --project="Pixel 7"
 ```
+
+Ao terminar: `unset PW_SENHA`.
 
 Esse último só envia a inscrição se a tela mostrar o aviso do PIX de teste
 (chave "PIX de teste" ligada no seu e-mail em /admin/sistema). Sem a chave,
 ele para antes, para nunca criar uma inscrição de valor cheio. O PIX fica
 aberto: pague no banco para testar o resto, ou deixe vencer.
 
-Outro site (um preview, por exemplo): `PW_BASE_URL=https://... npm run test:celular`.
+Outro endereço: `PW_BASE_URL=https://... npm run test:celular`. Os previews
+do Cloudflare ficam atrás do login do Cloudflare Access, então lá estes testes
+não passam da tela de login do Access.
 
 ## O que só o celular de verdade faz
 

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./ajuda";
 
 /**
  * O site como app (PWA): manifesto, ícones, service worker, a checagem de
@@ -90,11 +90,19 @@ test("sem internet: aparece a página 'sem conexão' em vez do erro do navegador
     await navigator.serviceWorker.ready;
   });
 
+  // Corta a rede de dois jeitos: o modo offline do navegador e, por garantia,
+  // derrubando no contexto toda requisição que sair (inclusive as do service
+  // worker, que o Chrome do Playwright deixa o contexto interceptar). O que o
+  // SW guardou no cache (a página "sem conexão") continua respondendo.
+  const derrubar = (rota: { abort: (motivo?: string) => Promise<void> }) =>
+    rota.abort("internetdisconnected");
+  await context.route("**/*", derrubar);
   await context.setOffline(true);
   try {
     await page.goto("/fotos-que-nao-existem-offline", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Você está sem conexão" })).toBeVisible();
   } finally {
     await context.setOffline(false);
+    await context.unroute("**/*", derrubar);
   }
 });

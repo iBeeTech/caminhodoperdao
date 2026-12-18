@@ -1,5 +1,5 @@
-import { test, expect, Page } from "@playwright/test";
-import { fecharAvisoInicial, ligado, semRolagemLateral } from "./ajuda";
+import type { Page } from "@playwright/test";
+import { test, expect, fecharAvisoInicial, ligado, semRolagemLateral } from "./ajuda";
 
 /**
  * Com a SUA conta. Só roda se você passar PW_EMAIL e PW_SENHA.
@@ -12,13 +12,20 @@ import { fecharAvisoInicial, ligado, semRolagemLateral } from "./ajuda";
  *   paga: pagar o PIX é no app do seu banco. Roda só no Pixel 7, para não criar
  *   três vezes.
  *
- * A senha fica só no seu terminal; não salve em arquivo do projeto.
+ * A senha fica só no seu terminal; não salve em arquivo do projeto. O rastro
+ * e o vídeo das falhas ficam desligados aqui, para a senha não ir parar no
+ * relatório.
  */
 
 const EMAIL = process.env.PW_EMAIL || "";
 const SENHA = process.env.PW_SENHA || "";
 
 test.skip(!EMAIL || !SENHA, "passe PW_EMAIL e PW_SENHA para rodar os testes da conta");
+
+// O rastro (trace) e o vídeo de uma falha guardariam a senha digitada no
+// relatório. Aqui ficam desligados; fica só a foto da tela (a senha aparece
+// como pontinhos).
+test.use({ trace: "off", video: "off" });
 
 async function entrar(page: Page): Promise<void> {
   await page.goto("/entrar");
@@ -50,10 +57,12 @@ test("inscrição de teste até a tela do PIX (R$ 1,00)", async ({ page }, info)
 
   await entrar(page);
 
-  const jaTem = page.getByText(/Aguardando pagamento|Inscrição confirmada/).first();
+  // Espera o cartão da SUA inscrição carregar. Sem o botão "Quero me
+  // inscrever" nele, a conta já tem inscrição (as de dependentes ficam em outro
+  // cartão e não contam aqui).
+  await expect(page.getByText(/^Inscrição — /).first()).toBeVisible({ timeout: 20_000 });
   const quero = page.getByRole("button", { name: "Quero me inscrever" });
-  await expect(jaTem.or(quero)).toBeVisible({ timeout: 20_000 });
-  test.skip(await jaTem.isVisible(), "sua conta já tem inscrição nesta caminhada: nada a criar");
+  test.skip(!(await quero.isVisible()), "sua conta já tem inscrição nesta caminhada: nada a criar");
 
   // Trava de segurança: este aviso só aparece com a chave "PIX de teste"
   // ligada na conta. Sem ele, não envia nada (seria uma inscrição de valor cheio).
