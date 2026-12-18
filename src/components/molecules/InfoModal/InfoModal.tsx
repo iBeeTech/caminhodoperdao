@@ -32,8 +32,9 @@ const WA_NUMBER = "5516982221415";
  *
  * Revisto de novo em 17/12/2026, depois dos dependentes (migration 046): uma
  * conta inscreve outras pessoas, cada uma com o seu PIX, e o QR do
- * credenciamento fica em /meu-qr. O site não manda e-mail de comprovante: a
- * confirmação aparece em Meu Caminho.
+ * credenciamento fica em /meu-qr. Quando o PIX cai, o site manda um e-mail
+ * com o número e o QR (functions/_utils/registrationEmail.ts); o comprovante
+ * do PIX em si fica no banco.
  */
 
 const ITEM_KEYS = [

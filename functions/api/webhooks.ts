@@ -7,6 +7,10 @@ import {
 import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
+  BackgroundContext,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from '../_utils/registrationEmail';
+import {
   confirmarPedidoDeFotos,
   findPhotoOrderByPaymentRefs,
 } from '../_utils/photoOrderDelivery';
@@ -205,7 +209,7 @@ async function confirmWithWoovi(
  * reenvia) ou dois avisos simultâneos não geram número duplicado, não
  * reenviam e-mail e não recontam vagas.
  */
-async function applyPaid(env: any, refs: string[]): Promise<boolean> {
+async function applyPaid(env: any, refs: string[], ctx?: BackgroundContext): Promise<boolean> {
   const db = env.DB;
   let matchedAny = false;
 
@@ -218,6 +222,9 @@ async function applyPaid(env: any, refs: string[]): Promise<boolean> {
     const outcome = await confirmRegistrationPayment(db, registration.id, refs[0]);
     if (outcome.kind === 'paid') {
       console.log(`Inscrição ${registration.id} paga (número ${outcome.registrationNumber}).`);
+      // Só na passagem para PAGA: aviso repetido volta already_paid e não reenvia.
+      // Nunca lança, então falha de e-mail não vira 500 nem desfaz o pagamento.
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(ctx, env, registration.id);
     } else if (outcome.kind === 'late_payment') {
       console.warn(`Inscrição ${registration.id} paga depois de cancelada: enviada para conferência.`);
     } else {
@@ -346,7 +353,11 @@ function textResponse(body: string, status: number): Response {
  * Respostas: 401 sem assinatura válida; 503 quando não dá para conferir agora
  * (sem chave pública, Woovi fora do ar) — a Woovi tenta de novo; 200 no resto.
  */
-export const onRequestPost = async (context: { request: Request; env: any }) => {
+export const onRequestPost = async (context: {
+  request: Request;
+  env: any;
+  waitUntil?: (promise: Promise<unknown>) => void;
+}) => {
   const { request, env } = context;
 
   let rawBody: string;
@@ -408,7 +419,7 @@ export const onRequestPost = async (context: { request: Request; env: any }) => 
         );
         return textResponse('OK', 200);
       }
-      const matched = await applyPaid(env, refs);
+      const matched = await applyPaid(env, refs, context);
       if (!matched) console.warn(`Nenhum registro para a cobrança paga ${refs.join(', ')}.`);
     } else if (charge.status === 'EXPIRED') {
       const matched = await applyExpired(env, refs);

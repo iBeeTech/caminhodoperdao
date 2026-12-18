@@ -6,6 +6,7 @@ import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../../_utils/userProfil
 import { newCheckinToken } from "../../../_utils/checkin";
 import { generateTransferCode } from "../../../_utils/transferCode";
 import { blockedRegistration, isPastWalkDay } from "../../../_utils/transferRules";
+import { enviarEmailDeInscricaoConfirmadaEmSegundoPlano } from "../../../_utils/registrationEmail";
 
 type Env = UserAuthEnv & EventWalkEnv;
 
@@ -367,6 +368,15 @@ export const onRequestPost: PagesFunction<Env> = async context => {
             WHERE id = ?1`
         ).bind(transfer.id, auth.sub, now),
       ]);
+
+      // Quem recebe ganha o QR novo por e-mail, como quem pagou (só se a vaga
+      // já está paga; o envio confere e nunca lança).
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(
+        context,
+        context.env,
+        transfer.registration_id,
+        "transferencia"
+      );
 
       return json(200, { accepted: true, registrationId: transfer.registration_id });
     }

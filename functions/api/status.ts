@@ -6,13 +6,18 @@ import { expirePending, getByPhone, getByCpfEncrypted } from "../_utils/registra
 import { getPaymentByRef } from "../_utils/payments";
 import { getWooviChargeStatus } from "../_utils/woovi";
 import { confirmRegistrationPayment } from "../_utils/registrationPayment";
+import {
+  BackgroundContext,
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../_utils/registrationEmail";
 import { encryptCpf } from "../_utils/cpfCrypto";
 import { canonicalizeCpf, isValidCpf } from "../_utils/cpfValidation";
 import { enforceCapacity } from "../_utils/enforceCapacity";
 import type { CapacityEnv } from "../_utils/capacity";
 import { getPaymentDeadlineHours } from "../_utils/registrationSettings";
 
-interface Env extends CapacityEnv, EventWalkEnv {
+interface Env extends CapacityEnv, EventWalkEnv, RegistrationEmailEnv {
   DB: D1Database;
   WOOVI_APP_ID?: string;
   CPF_ENCRYPTION_KEY?: string;
@@ -23,7 +28,8 @@ export async function handleStatus(
   env: Env,
   phone: string | null,
   name: string | null,
-  cpf: string | null
+  cpf: string | null,
+  ctx?: BackgroundContext
 ): Promise<Response> {
   let registration = null;
 
@@ -79,6 +85,11 @@ export async function handleStatus(
             registration.id,
             registration.payment_ref
           );
+
+          // Esta consulta pode ser quem percebeu o PIX antes do webhook.
+          if (outcome.kind === "paid") {
+            await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(ctx, env, registration.id);
+          }
 
           if (outcome.kind === "paid" || outcome.kind === "already_paid") {
             registration.status = "PAID";
@@ -148,7 +159,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const cpf = url.searchParams.get("cpf");
   const phone = url.searchParams.get("phone");
   const name = url.searchParams.get("name");
-  return handleStatus(context.env, phone, name, cpf);
+  return handleStatus(context.env, phone, name, cpf, context);
 };
 
 // DELETE /api/status -> cancela a inscrição (status CANCELED) identificada pelo CPF.

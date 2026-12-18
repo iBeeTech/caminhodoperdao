@@ -6,6 +6,7 @@ import {
 } from "../../_utils/adminAuth";
 import { enforceCapacity } from "../../_utils/enforceCapacity";
 import { listLatePayments, resolveLatePayment } from "../../_utils/latePayments";
+import { enviarEmailDeInscricaoConfirmadaEmSegundoPlano } from "../../_utils/registrationEmail";
 
 type Env = AdminAuthEnv & { DB: D1Database; [key: string]: any };
 
@@ -63,7 +64,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   // Reativar ocupa uma vaga paga: se bateu o teto, os pendentes são cancelados.
-  if (action === "reativar") await enforceCapacity(context.env as any);
+  if (action === "reativar") {
+    await enforceCapacity(context.env as any);
+    // Reativada = paga agora, com número: a pessoa recebe o mesmo e-mail com QR.
+    if (result.registrationNumber) {
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, id);
+    }
+  }
 
   return json({ ok: true, registrationNumber: result.registrationNumber ?? null });
 };

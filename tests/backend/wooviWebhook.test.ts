@@ -9,10 +9,14 @@ vi.mock("../../functions/_utils/woovi", () => ({
 vi.mock("../../functions/_utils/enforceCapacity", () => ({
   enforceCapacity: vi.fn(async () => undefined),
 }));
+vi.mock("../../functions/_utils/registrationEmail", () => ({
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano: vi.fn(async () => undefined),
+}));
 
 import { onRequestPost as webhookPost, expectedAmountCents } from "../../functions/api/webhooks";
 import { getWooviCharge } from "../../functions/_utils/woovi";
 import { enforceCapacity } from "../../functions/_utils/enforceCapacity";
+import { enviarEmailDeInscricaoConfirmadaEmSegundoPlano } from "../../functions/_utils/registrationEmail";
 import {
   getWooviPublicKeys,
   publicKeyToDer,
@@ -23,6 +27,7 @@ import {
 
 const getCharge = getWooviCharge as unknown as ReturnType<typeof vi.fn>;
 const capacity = enforceCapacity as unknown as ReturnType<typeof vi.fn>;
+const confirmationEmail = enviarEmailDeInscricaoConfirmadaEmSegundoPlano as unknown as ReturnType<typeof vi.fn>;
 
 // ---------- chaves ----------
 
@@ -245,6 +250,8 @@ function wooviSays(status: string, ref: string, value = 5000) {
 beforeEach(() => {
   getCharge.mockReset();
   capacity.mockClear();
+  confirmationEmail.mockReset();
+  confirmationEmail.mockResolvedValue(undefined);
   resetWooviKeyCache();
 });
 
@@ -535,6 +542,42 @@ describe("webhook da Woovi: confirmação e idempotência", () => {
 
     expect(env.DB.registrations[0].status).toBe("CANCELED");
     expect(env.DB.registrations[1].status).toBe("PAID");
+  });
+});
+
+describe("webhook da Woovi: e-mail de inscrição confirmada", () => {
+  it("manda uma vez só, mesmo com o aviso repetido", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+    await send(env, body("COMPLETED", "REF-A"));
+
+    expect(confirmationEmail).toHaveBeenCalledTimes(1);
+    expect(confirmationEmail).toHaveBeenCalledWith(expect.anything(), env, "ana");
+  });
+
+  it("pagamento de inscrição cancelada não manda e-mail (vai para conferência)", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A", { status: "CANCELED" }));
+    wooviSays("COMPLETED", "REF-A");
+
+    await send(env, body("COMPLETED", "REF-A"));
+    expect(confirmationEmail).not.toHaveBeenCalled();
+  });
+
+  it("manda o e-mail sem segurar a resposta quando o runtime oferece waitUntil", async () => {
+    const env = makeEnv();
+    env.DB.registrations.push(reg("ana", "REF-A"));
+    wooviSays("COMPLETED", "REF-A");
+    const raw = body("COMPLETED", "REF-A");
+    const waitUntil = vi.fn();
+
+    await webhookPost({ request: request(raw, await sign(woovi.privateKey, raw)), env, waitUntil });
+
+    const [ctx] = confirmationEmail.mock.calls[0];
+    expect(ctx.waitUntil).toBe(waitUntil);
   });
 });
 

@@ -112,12 +112,12 @@
                 "desc": "Depois desse prazo a inscrição é cancelada, mas dá para refazer em Meu Caminho."
             },
             "paymentReceipt": {
-                "title": "Confirmação em Meu Caminho",
-                "desc": "Quando o PIX cai, a inscrição aparece como confirmada em Meu Caminho, e o número dela fica em \"Ver meu QR Code\". O comprovante do PIX fica no app do seu banco."
+                "title": "Confirmação por e-mail",
+                "desc": "Quando o PIX cai, você recebe um e-mail com o número da inscrição e o QR code do credenciamento. De quem você inscreveu pela sua conta, chega um e-mail por pessoa no seu e-mail. O comprovante do PIX fica no app do seu banco."
             },
             "checkinQr": {
                 "title": "QR code para o credenciamento",
-                "desc": "Com a inscrição paga, toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
+                "desc": "Quem paga por PIX recebe ele no e-mail de confirmação, e ele também fica no site: toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
             },
             "shop": {
                 "title": "Camiseta e outros itens são à parte",
