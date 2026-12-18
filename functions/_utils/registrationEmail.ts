@@ -55,6 +55,26 @@ interface RegistrationRow {
   user_id: string | null;
   is_staff: number | null;
   payment_provider: string | null;
+  /** Lido à parte (migration 047). */
+  confirmation_email_reason?: string | null;
+}
+
+const MOTIVOS: readonly MotivoDaConfirmacao[] = ["pagamento", "transferencia", "equipe", "cortesia"];
+
+function isMotivo(value: unknown): value is MotivoDaConfirmacao {
+  return typeof value === "string" && (MOTIVOS as readonly string[]).includes(value);
+}
+
+/** Motivo gravado no último envio "novo"; null sem a 047. */
+async function lerMotivoGuardado(DB: D1Database, id: string): Promise<string | null> {
+  try {
+    const row = await DB.prepare("SELECT confirmation_email_reason AS r FROM registrations WHERE id = ?1")
+      .bind(id)
+      .first<{ r: string | null }>();
+    return row?.r ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Tentativas do reenvio automático, contando a primeira. */
@@ -256,6 +276,7 @@ export async function enviarEmailDeInscricaoConfirmada(
       .bind(registrationId)
       .first<RegistrationRow>();
 
+    if (reg) reg.confirmation_email_reason = await lerMotivoGuardado(env.DB, reg.id);
     if (!reg || reg.status !== "PAID" || !reg.registration_number) {
       console.warn(`E-mail de confirmação não enviado: inscrição ${registrationId} não está paga.`);
       return "nao_confirmada";
@@ -266,7 +287,17 @@ export async function enviarEmailDeInscricaoConfirmada(
       return "sem_email";
     }
 
-    const claim = await registrarTentativa(env.DB, reg.id, modo);
+    const gratuita = reg.payment_provider === "cortesia";
+    const motivoFinal: MotivoDaConfirmacao =
+      modo !== "novo" && isMotivo(reg.confirmation_email_reason)
+        ? reg.confirmation_email_reason
+        : motivo === "pagamento" && gratuita
+          ? reg.is_staff
+            ? "equipe"
+            : "cortesia"
+          : motivo;
+
+    const claim = await registrarTentativa(env.DB, reg.id, modo, motivoFinal);
     if (claim !== "ok") return claim;
 
     const token = await ensureCheckinToken(env.DB, reg.id);
@@ -275,10 +306,6 @@ export async function enviarEmailDeInscricaoConfirmada(
       console.warn(`E-mail de confirmação não enviado: inscrição ${registrationId} sem token de QR.`);
       return "falhou";
     }
-
-    const gratuita = reg.payment_provider === "cortesia";
-    const motivoFinal: MotivoDaConfirmacao =
-      motivo === "pagamento" && gratuita ? (reg.is_staff ? "equipe" : "cortesia") : motivo;
 
     const walk: Walk = isWalk(reg.walk) ? reg.walk : "agosto";
     const walkRow = reg.event_year ? await readWalk(env.DB, reg.event_year, walk) : null;
@@ -342,7 +369,8 @@ export async function enviarEmailDeInscricaoConfirmada(
 async function registrarTentativa(
   DB: D1Database,
   id: string,
-  modo: ModoDeEnvio
+  modo: ModoDeEnvio,
+  motivo: MotivoDaConfirmacao
 ): Promise<"ok" | "aguarde" | "nada_a_fazer"> {
   const agora = Date.now();
   try {
@@ -350,10 +378,11 @@ async function registrarTentativa(
       await DB.prepare(
         `UPDATE registrations
             SET confirmation_email_attempts = 1, confirmation_email_sent_at = NULL,
-                confirmation_email_last_attempt_at = ?2, confirmation_email_error = NULL
+                confirmation_email_last_attempt_at = ?2, confirmation_email_error = NULL,
+                confirmation_email_reason = ?3
           WHERE id = ?1`
       )
-        .bind(id, agora)
+        .bind(id, agora, motivo)
         .run();
       return "ok";
     }
@@ -373,7 +402,10 @@ async function registrarTentativa(
     const r = await DB.prepare(
       `UPDATE registrations
           SET confirmation_email_attempts = confirmation_email_attempts + 1,
-              confirmation_email_last_attempt_at = ?2
+              confirmation_email_last_attempt_at = ?2,
+              -- A tela mostra o resultado DESTA tentativa: um reenvio que
+              -- falhar não pode continuar aparecendo como "enviado em".
+              confirmation_email_sent_at = NULL
         WHERE id = ?1
           AND (confirmation_email_last_attempt_at IS NULL OR confirmation_email_last_attempt_at <= ?3)`
     )
@@ -395,8 +427,16 @@ async function registrarResultado(DB: D1Database, id: string, erro: string | nul
         .bind(id, Date.now())
         .run();
     } else {
-      await DB.prepare("UPDATE registrations SET confirmation_email_error = ?2 WHERE id = ?1")
-        .bind(id, erro.slice(0, 80))
+      // MAX(…, 1): se o registro da tentativa falhou antes do envio, a falha
+      // ainda precisa entrar no reenvio automático (que procura tentativas >= 1).
+      await DB.prepare(
+        `UPDATE registrations
+            SET confirmation_email_error = ?2,
+                confirmation_email_attempts = MAX(confirmation_email_attempts, 1),
+                confirmation_email_last_attempt_at = COALESCE(confirmation_email_last_attempt_at, ?3)
+          WHERE id = ?1`
+      )
+        .bind(id, erro.slice(0, 80), Date.now())
         .run();
     }
   } catch (error) {

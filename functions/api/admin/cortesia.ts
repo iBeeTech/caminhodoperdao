@@ -2,7 +2,7 @@
 import { AdminAuthEnv, authorizeSuperAdminRequest } from "../../_utils/adminAuth";
 import { EventWalkEnv, getCurrentEdition } from "../../_utils/eventYear";
 import { CapacityEnv, getCapacityLimits } from "../../_utils/capacity";
-import { countActive, countActiveStaff } from "../../_utils/registrations";
+import { countActive, countActiveSleepNonStaff, countActiveStaff } from "../../_utils/registrations";
 import { ensureEditionCheckinTokens, newCheckinToken } from "../../_utils/checkin";
 import { nextSequenceNumber } from "../../_utils/registrationNumber";
 import { isValidEmail } from "../../_utils/validation";
@@ -61,16 +61,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   const edition = getCurrentEdition(context.env);
   await ensureEditionCheckinTokens(context.env.DB, edition);
-  const { results } = await context.env.DB.prepare(
-    `SELECT id, name, email, phone, registration_number, is_staff, sleep_at_monastery,
-            checkin_token, checked_in_at, confirmation_email_sent_at, confirmation_email_error
-       FROM registrations
-      WHERE payment_provider = 'cortesia' AND status = 'PAID'
-        AND event_year = ?1 AND walk = ?2
-      ORDER BY created_at DESC`
-  )
-    .bind(edition.year, edition.walk)
-    .all<CortesiaRow>();
+  const listar = (emailCols: string) =>
+    context.env.DB.prepare(
+      `SELECT id, name, email, phone, registration_number, is_staff, sleep_at_monastery,
+              checkin_token, checked_in_at, ${emailCols}
+         FROM registrations
+        WHERE payment_provider = 'cortesia' AND status = 'PAID'
+          AND event_year = ?1 AND walk = ?2
+        ORDER BY created_at DESC`
+    )
+      .bind(edition.year, edition.walk)
+      .all<CortesiaRow>();
+  let results: CortesiaRow[] | undefined;
+  try {
+    results = (await listar("confirmation_email_sent_at, confirmation_email_error")).results;
+  } catch (error) {
+    // Sem a migration 047, a lista sai sem a situação do e-mail.
+    if (!/no such column/i.test(String(error))) throw error;
+    results = (await listar("NULL AS confirmation_email_sent_at, NULL AS confirmation_email_error")).results;
+  }
 
   return json({ edition, cortesias: results ?? [] });
 };
@@ -130,9 +139,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (email) await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, id);
 
   const limits = getCapacityLimits(context.env);
-  const [total, staff] = await Promise.all([
+  const [total, staff, sleepers] = await Promise.all([
     countActive(context.env.DB, edition),
     countActiveStaff(context.env.DB, edition),
+    countActiveSleepNonStaff(context.env.DB, edition),
   ]);
 
   return json(
@@ -148,6 +158,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         pilgrimLimit: limits.maxRegistrationsNonStaff,
         staff,
         staffLimit: limits.maxRegistrationsStaff,
+        sleepers,
+        sleepLimit: limits.maxRegistrationsSleep,
       },
     },
     201

@@ -143,7 +143,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     : `SELECT ${COLUMNS}, walk, 0 AS archived, ${REGISTERED_BY}, ${EMAIL_STATUS} FROM registrations
        ORDER BY name COLLATE NOCASE`;
 
-  const result = await context.env.DB.prepare(sql).all<Row>();
+  let result;
+  try {
+    result = await context.env.DB.prepare(sql).all<Row>();
+  } catch (error) {
+    // Antes da migration 047 as colunas do e-mail não existem: a lista não
+    // pode sumir por isso.
+    if (!/no such column/i.test(String(error))) throw error;
+    result = await context.env.DB.prepare(sql.split(EMAIL_STATUS).join(NO_EMAIL_STATUS)).all<Row>();
+  }
 
   // Abrir a lista de inscritos também dá a volta no reenvio de e-mails que
   // falharam (migration 047), em segundo plano.

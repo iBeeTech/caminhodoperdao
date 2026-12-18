@@ -14,6 +14,9 @@
 --   automático esperar entre uma tentativa e outra.
 -- - confirmation_email_error: motivo da última falha (ex.: "resend_500"), para
 --   o admin ver por que não saiu.
+-- - confirmation_email_reason: por que a vaga foi confirmada ("pagamento",
+--   "transferencia", "equipe", "cortesia"), para o reenvio repetir a mesma
+--   frase de abertura (quem recebeu uma transferência não pagou PIX).
 --
 -- ⚠️ ORDEM: só ADITIVA (colunas nulas ou com padrão). Aplicar ANTES de publicar
 -- o código que a usa:
@@ -23,6 +26,7 @@ ALTER TABLE registrations ADD COLUMN confirmation_email_sent_at INTEGER;
 ALTER TABLE registrations ADD COLUMN confirmation_email_attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE registrations ADD COLUMN confirmation_email_last_attempt_at INTEGER;
 ALTER TABLE registrations ADD COLUMN confirmation_email_error TEXT;
+ALTER TABLE registrations ADD COLUMN confirmation_email_reason TEXT;
 
 -- O reenvio automático procura e-mails pagos que falharam; sem índice, seria
 -- uma varredura da tabela inteira a cada aviso da Woovi.

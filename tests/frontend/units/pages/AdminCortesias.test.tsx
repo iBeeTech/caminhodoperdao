@@ -33,7 +33,7 @@ beforeEach(() => {
           checkinToken: "0".repeat(32),
           equipe: false,
           emailQueued: true,
-          capacity: { pilgrims: 1, pilgrimLimit: 130, staff: 0, staffLimit: 50 },
+          capacity: { pilgrims: 1, pilgrimLimit: 130, staff: 0, staffLimit: 50, sleepers: 0, sleepLimit: 40 },
       });
     }
     return reply(200, { cortesias: [] });

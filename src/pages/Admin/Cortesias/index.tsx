@@ -33,7 +33,14 @@ interface Created {
   checkinToken: string;
   equipe: boolean;
   emailQueued: boolean;
-  capacity: { pilgrims: number; pilgrimLimit: number; staff: number; staffLimit: number };
+  capacity: {
+    pilgrims: number;
+    pilgrimLimit: number;
+    staff: number;
+    staffLimit: number;
+    sleepers: number;
+    sleepLimit: number;
+  };
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -117,13 +124,18 @@ export async function drawQr(token: string): Promise<string> {
 
 const QrImage: React.FC<{ token: string; name: string; number: string | null }> = ({ token, name, number }) => {
   const [src, setSrc] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
   React.useEffect(() => {
     let alive = true;
-    drawQr(token).then(url => alive && setSrc(url)).catch(() => alive && setSrc(null));
+    setFailed(false);
+    drawQr(token)
+      .then(url => alive && setSrc(url))
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
   }, [token]);
+  if (failed) return <p style={s.hint}>Não foi possível desenhar o QR. Recarregue a página.</p>;
   if (!src) return <p style={s.hint}>Desenhando o QR…</p>;
   return (
     <>
@@ -157,6 +169,7 @@ const AdminCortesias: React.FC = () => {
   const [list, setList] = React.useState<Cortesia[]>([]);
   const [openQr, setOpenQr] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [resending, setResending] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     if (!token) return;
@@ -227,17 +240,25 @@ const AdminCortesias: React.FC = () => {
   };
 
   const resend = async (c: Cortesia) => {
+    if (resending) return;
+    setResending(c.id);
     setNotice(null);
-    const res = await fetch("/api/admin/registration-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id: c.id }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (res.ok) setNotice(`E-mail com QR reenviado para ${c.name}.`);
-    else if (data.error === "too_soon") setNotice("Acabou de ser enviado. Espere um minuto para reenviar.");
-    else setNotice(`O e-mail para ${c.name} não saiu. Tente de novo em alguns minutos.`);
-    await load();
+    try {
+      const res = await fetch("/api/admin/registration-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ id: c.id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) setNotice(`E-mail com QR reenviado para ${c.name}.`);
+      else if (data.error === "too_soon") setNotice("Acabou de ser enviado. Espere um minuto para reenviar.");
+      else setNotice(`O e-mail para ${c.name} não saiu. Tente de novo em alguns minutos.`);
+      await load();
+    } catch {
+      setNotice("Falha de conexão. Tente de novo.");
+    } finally {
+      setResending(null);
+    }
   };
 
   const cap = created?.capacity;
@@ -264,6 +285,9 @@ const AdminCortesias: React.FC = () => {
           )}
           {cap && cap.pilgrims > cap.pilgrimLimit && (
             <div style={{ ...s.error, marginTop: 10 }}>A lotação de peregrinos passou do limite.</div>
+          )}
+          {cap && cap.sleepers > cap.sleepLimit && (
+            <div style={{ ...s.error, marginTop: 10 }}>As camas do mosteiro passaram do limite.</div>
           )}
         </div>
       )}
@@ -341,8 +365,8 @@ const AdminCortesias: React.FC = () => {
                   </button>
                 )}
                 {c.email && (
-                  <button type="button" style={s.small} onClick={() => resend(c)}>
-                    Reenviar e-mail
+                  <button type="button" style={s.small} onClick={() => resend(c)} disabled={resending !== null}>
+                    {resending === c.id ? "Enviando..." : "Reenviar e-mail"}
                   </button>
                 )}
               </div>

@@ -383,4 +383,21 @@ describe("equipe e cortesia", () => {
     expect(email.bodyText).toContain("Sua inscrição de cortesia está confirmada.");
     expect(email.bodyHtml).not.toContain("/meu-qr");
   });
+
+  it("reenvio de uma vaga recebida por transferência repete a frase da transferência", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("erro", { status: 500 }));
+    await enviarEmailDeInscricaoConfirmada(env, "r1", "transferencia");
+    sqlite.prepare("UPDATE registrations SET confirmation_email_last_attempt_at = 0 WHERE id = 'r1'").run();
+    fetchMock.mockClear();
+    expect(await reenviarEmailsQueFalharam(env)).toBe(1);
+    expect(sentBody().text).toContain("A vaga que transferiram para você");
+  });
+
+  it("reenvio do admin que falha não continua aparecendo como enviado", async () => {
+    await enviarEmailDeInscricaoConfirmada(env, "r1");
+    sqlite.prepare("UPDATE registrations SET confirmation_email_last_attempt_at = 0 WHERE id = 'r1'").run();
+    fetchMock.mockResolvedValueOnce(new Response("erro", { status: 500 }));
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1", "pagamento", "admin")).toBe("falhou");
+    expect(estado("r1")).toMatchObject({ sent: null, error: "resend_500" });
+  });
 });
