@@ -8,7 +8,9 @@ import { confirmRegistrationPayment } from "../_utils/registrationPayment";
 import { enforceCapacity } from '../_utils/enforceCapacity';
 import {
   BackgroundContext,
+  emSegundoPlano,
   enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+  reenviarEmailsQueFalharam,
 } from '../_utils/registrationEmail';
 import {
   confirmarPedidoDeFotos,
@@ -433,6 +435,10 @@ export const onRequestPost = async (context: {
     console.error('Erro ao aplicar o webhook da Woovi:', error);
     return textResponse('try again later', 500);
   }
+
+  // Carona no aviso da Woovi para tentar de novo e-mails de confirmação que
+  // falharam antes (migration 047). Em segundo plano e sem lançar.
+  await emSegundoPlano(context, reenviarEmailsQueFalharam(env));
 
   return textResponse('OK', 200);
 };

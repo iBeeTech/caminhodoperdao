@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { inflateSync } from "node:zlib";
 import jsQR from "jsqr";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { d1, openSqlite } from "./helpers/sqliteD1";
 import { qrPng } from "../../functions/_utils/qrPng";
 import {
@@ -9,6 +11,7 @@ import {
   checkinQrText,
   enviarEmailDeInscricaoConfirmada,
   enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+  reenviarEmailsQueFalharam,
   linhasDoCredenciamento,
   montarEmailDeConfirmacao,
   nomeDaCaminhada,
@@ -164,7 +167,8 @@ const SCHEMA = `
 CREATE TABLE registrations (
   id TEXT PRIMARY KEY, email TEXT, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
   registration_number TEXT, event_year INTEGER, walk TEXT, sleep_at_monastery INTEGER NOT NULL DEFAULT 0,
-  dependent_id TEXT, registered_by_user_id TEXT, checkin_token TEXT
+  dependent_id TEXT, registered_by_user_id TEXT, checkin_token TEXT,
+  user_id TEXT, is_staff INTEGER NOT NULL DEFAULT 0, payment_provider TEXT
 );
 CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT);
 CREATE TABLE walk_settings (
@@ -186,10 +190,14 @@ beforeEach(() => {
     INSERT INTO walk_settings VALUES (2027, 'quaresma', '1ª',
       'Credenciamento no Mosteiro de Claraval às 23h.' || char(10) || 'Saída à meia-noite.',
       '2027-03-06', NULL, NULL, NULL);
-    INSERT INTO registrations VALUES ('r1', 'joao@exemplo.com', 'João', 'PAID', '001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL);
-    INSERT INTO registrations VALUES ('r2', 'maria@exemplo.com', 'Dona Rosa', 'PAID', '002-2027-Q', 2027, 'quaresma', 0, 'd1', 'u1', NULL);
-    INSERT INTO registrations VALUES ('r3', 'ana@exemplo.com', 'Ana', 'PENDING', NULL, 2027, 'quaresma', 0, NULL, NULL, NULL);
+    INSERT INTO registrations VALUES ('r1', 'joao@exemplo.com', 'João', 'PAID', '001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL, 'u9', 0, 'woovi');
+    INSERT INTO registrations VALUES ('r2', 'maria@exemplo.com', 'Dona Rosa', 'PAID', '002-2027-Q', 2027, 'quaresma', 0, 'd1', 'u1', NULL, NULL, 0, 'woovi');
+    INSERT INTO registrations VALUES ('r3', 'ana@exemplo.com', 'Ana', 'PENDING', NULL, 2027, 'quaresma', 0, NULL, NULL, NULL, 'u8', 0, 'woovi');
+    INSERT INTO registrations VALUES ('r4', 'equipe@exemplo.com', 'Zé da Equipe', 'PAID', 'S-001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL, NULL, 1, 'cortesia');
+    INSERT INTO registrations VALUES ('r5', '', 'Sem E-mail', 'PAID', 'C-001-2027-Q', 2027, 'quaresma', 0, NULL, NULL, NULL, NULL, 0, 'cortesia');
   `);
+  // A migration de verdade, por cima do esquema mínimo.
+  sqlite.exec(readFileSync(join(__dirname, "../../migrations/047_confirmation_email.sql"), "utf8"));
   env = { DB: d1(sqlite), RESEND_API_KEY: "re_teste", SITE_URL: "https://caminhodoperdao.com.br" };
   fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
   globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -211,7 +219,7 @@ function sentBody(): any {
 
 describe("enviarEmailDeInscricaoConfirmada", () => {
   it("manda para o e-mail da inscrição, com o QR da pessoa como imagem embutida", async () => {
-    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe(true);
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe("enviado");
 
     const body = sentBody();
     expect(body.to).toEqual(["joao@exemplo.com"]);
@@ -236,7 +244,7 @@ describe("enviarEmailDeInscricaoConfirmada", () => {
   });
 
   it("dependente: vai para o e-mail do titular, falando com ele, com o QR do dependente", async () => {
-    expect(await enviarEmailDeInscricaoConfirmada(env, "r2")).toBe(true);
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r2")).toBe("enviado");
     const body = sentBody();
     expect(body.to).toEqual(["maria@exemplo.com"]);
     expect(body.subject).toContain("Inscrição de Dona Rosa confirmada");
@@ -244,24 +252,24 @@ describe("enviarEmailDeInscricaoConfirmada", () => {
   });
 
   it("não manda nada para inscrição que não está paga", async () => {
-    expect(await enviarEmailDeInscricaoConfirmada(env, "r3")).toBe(false);
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r3")).toBe("nao_confirmada");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("falha do Resend não lança: só devolve false", async () => {
     fetchMock.mockResolvedValueOnce(new Response("erro", { status: 500 }));
-    await expect(enviarEmailDeInscricaoConfirmada(env, "r1")).resolves.toBe(false);
+    await expect(enviarEmailDeInscricaoConfirmada(env, "r1")).resolves.toBe("falhou");
   });
 
   it("erro inesperado (banco fora) também não lança", async () => {
     const broken = { ...env, DB: { prepare: () => { throw new Error("D1 fora"); } } };
-    await expect(enviarEmailDeInscricaoConfirmada(broken, "r1")).resolves.toBe(false);
+    await expect(enviarEmailDeInscricaoConfirmada(broken, "r1")).resolves.toBe("falhou");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("sem a tabela walk_settings, manda mesmo assim, sem data", async () => {
     sqlite.exec("DROP TABLE walk_settings");
-    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe(true);
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe("enviado");
     const text = sentBody().text;
     expect(text).toContain("- Caminhada: Caminhada Quaresmal 2027\n");
   });
@@ -270,7 +278,109 @@ describe("enviarEmailDeInscricaoConfirmada", () => {
     const pendentes: Promise<unknown>[] = [];
     await enviarEmailDeInscricaoConfirmadaEmSegundoPlano({ waitUntil: (p) => pendentes.push(p) }, env, "r1");
     expect(pendentes).toHaveLength(1);
-    await expect(pendentes[0]).resolves.toBe(true);
+    await expect(pendentes[0]).resolves.toBe("enviado");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------- registro e reenvio (migration 047) ----------
+
+function estado(id: string) {
+  return sqlite
+    .prepare(
+      `SELECT confirmation_email_sent_at AS sent, confirmation_email_attempts AS attempts,
+              confirmation_email_last_attempt_at AS last, confirmation_email_error AS error
+         FROM registrations WHERE id = ?`
+    )
+    .get(id);
+}
+
+describe("registro e reenvio do e-mail com QR", () => {
+  it("envio que deu certo fica registrado com a data", async () => {
+    await enviarEmailDeInscricaoConfirmada(env, "r1");
+    const e = estado("r1");
+    expect(e.attempts).toBe(1);
+    expect(e.sent).toBeGreaterThan(0);
+    expect(e.error).toBeNull();
+  });
+
+  it("falha fica registrada com o motivo, e o reenvio automático tenta de novo depois da espera", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("erro", { status: 500 }));
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe("falhou");
+    expect(estado("r1")).toMatchObject({ attempts: 1, sent: null, error: "resend_500" });
+
+    // Logo depois: ainda dentro da espera, não reenvia.
+    expect(await reenviarEmailsQueFalharam(env)).toBe(0);
+
+    // Passada a espera, reenvia e registra.
+    sqlite.prepare("UPDATE registrations SET confirmation_email_last_attempt_at = 0 WHERE id = 'r1'").run();
+    expect(await reenviarEmailsQueFalharam(env)).toBe(1);
+    expect(estado("r1")).toMatchObject({ attempts: 2, error: null });
+    expect(estado("r1").sent).toBeGreaterThan(0);
+  });
+
+  it("reenvio automático para depois de 5 tentativas", async () => {
+    sqlite
+      .prepare(
+        "UPDATE registrations SET confirmation_email_attempts = 5, confirmation_email_last_attempt_at = 0 WHERE id = 'r1'"
+      )
+      .run();
+    expect(await reenviarEmailsQueFalharam(env)).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("inscrição paga antes da 047 (0 tentativas) nunca entra no reenvio automático", async () => {
+    expect(await reenviarEmailsQueFalharam(env)).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("e-mail já enviado não é reenviado sozinho", async () => {
+    await enviarEmailDeInscricaoConfirmada(env, "r1");
+    sqlite.prepare("UPDATE registrations SET confirmation_email_last_attempt_at = 0 WHERE id = 'r1'").run();
+    fetchMock.mockClear();
+    expect(await reenviarEmailsQueFalharam(env)).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("botão do admin reenvia mesmo o que já foi, mas trava clique duplo por um minuto", async () => {
+    await enviarEmailDeInscricaoConfirmada(env, "r1");
+    sqlite.prepare("UPDATE registrations SET confirmation_email_last_attempt_at = 0 WHERE id = 'r1'").run();
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1", "pagamento", "admin")).toBe("enviado");
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1", "pagamento", "admin")).toBe("aguarde");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("novo pagamento numa linha reaproveitada zera o histórico", async () => {
+    sqlite
+      .prepare(
+        "UPDATE registrations SET confirmation_email_attempts = 5, confirmation_email_sent_at = 1, confirmation_email_error = 'x' WHERE id = 'r1'"
+      )
+      .run();
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1")).toBe("enviado");
+    expect(estado("r1")).toMatchObject({ attempts: 1, error: null });
+  });
+
+  it("sem e-mail na inscrição: não tenta e não conta tentativa", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r5")).toBe("sem_email");
+    expect(estado("r5").attempts).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("equipe e cortesia", () => {
+  it("equipe recebe o e-mail com o QR, sem falar em PIX nem em Meu Caminho (não tem conta)", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r4")).toBe("enviado");
+    const body = sentBody();
+    expect(body.to).toEqual(["equipe@exemplo.com"]);
+    expect(body.text).toContain("Sua inscrição na equipe está confirmada.");
+    expect(body.text).not.toContain("PIX");
+    expect(body.text).not.toContain("Meu Caminho");
+    expect(body.text).not.toContain("/meu-qr");
+  });
+
+  it("cortesia de peregrino tem a frase de cortesia", () => {
+    const email = montarEmailDeConfirmacao({ ...BASE, motivo: "cortesia", semConta: true });
+    expect(email.bodyText).toContain("Sua inscrição de cortesia está confirmada.");
+    expect(email.bodyHtml).not.toContain("/meu-qr");
   });
 });
