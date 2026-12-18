@@ -24,11 +24,11 @@
  * última casca do app (index.html) que viu online, em vez da página offline,
  * e o leitor volta a abrir com a lista e a fila que já estão no celular.
  *
- * Para forçar todo mundo a largar o cache antigo, suba a VERSAO.
- * (v2: a v1 guardava /offline.html como resposta de redirecionamento, que o
- * navegador recusa numa navegação; sem rede aparecia o erro do navegador.)
+ * Para forçar todo mundo a largar o cache antigo, suba a VERSAO. Cuidado:
+ * isso apaga também a casca do leitor de QR e do /meu-qr guardada no
+ * aparelho, que só volta numa visita online a essas telas.
  */
-const VERSAO = "v2";
+const VERSAO = "v1";
 const CACHE_BASE = `cdp-base-${VERSAO}`;
 const CACHE_ESTATICO = `cdp-estatico-${VERSAO}`;
 const CACHE_IMAGENS = `cdp-imagens-${VERSAO}`;
@@ -61,13 +61,20 @@ const PRE_CACHE = [
 async function semRedirecionamento(resp) {
   if (!resp || !resp.redirected) return resp;
   const corpo = await resp.blob();
+  // O corpo já vem descomprimido: tamanho e compressão do original não valem.
+  const cabecalhos = new Headers(resp.headers);
+  cabecalhos.delete("content-length");
+  cabecalhos.delete("content-encoding");
   return new Response(corpo, {
     status: resp.status,
     statusText: resp.statusText,
-    headers: resp.headers,
+    headers: cabecalhos,
   });
 }
 
+// A instalação de uma versão nova do sw.js baixa de novo o PRE_CACHE e grava
+// por cima, no mesmo cache: quem tinha a /offline.html redirecionada da
+// versão anterior recebe a cópia limpa sem perder a casca do app.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches

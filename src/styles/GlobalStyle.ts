@@ -26,7 +26,9 @@ export const GlobalStyle = createGlobalStyle`
     scroll-behavior: smooth;
     /* Palavra maior que a linha (título grande numa tela de 320px, e-mail,
        endereço) quebra em vez de empurrar a página para o lado. Só age
-       quando a palavra não cabe; o resto do texto quebra como sempre. */
+       quando a palavra não cabe. Vale para texto em bloco comum: dentro de
+       flex ou grid o item ainda precisa de min-width: 0 para encolher
+       (ex.: os passos de /instalar). */
     overflow-wrap: break-word;
   }
 

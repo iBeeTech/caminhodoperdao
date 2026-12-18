@@ -199,8 +199,13 @@ function useTelaEstreita(): boolean {
     if (!mq) return;
     const mudou = () => setEstreita(mq.matches);
     mudou();
-    mq.addEventListener?.("change", mudou);
-    return () => mq.removeEventListener?.("change", mudou);
+    // Safari antes do iOS 14 só tem addListener (iPhone SE de 1ª geração).
+    if (mq.addEventListener) {
+      mq.addEventListener("change", mudou);
+      return () => mq.removeEventListener("change", mudou);
+    }
+    mq.addListener?.(mudou);
+    return () => mq.removeListener?.(mudou);
   }, []);
   return estreita;
 }

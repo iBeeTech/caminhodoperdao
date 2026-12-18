@@ -31,9 +31,19 @@ export async function semRolagemLateral(page: Page): Promise<void> {
     const pagina = document.documentElement.scrollWidth;
     const culpados: string[] = [];
     if (pagina > tela + 1) {
+      // Fica de fora o que não faz a página rolar: elemento fixo (menu
+      // escondido) e o que está dentro de uma caixa que corta ou rola sozinha.
+      const contaParaRolagem = (el: HTMLElement): boolean => {
+        if (getComputedStyle(el).position === "fixed") return false;
+        for (let pai = el.parentElement; pai && pai !== document.body; pai = pai.parentElement) {
+          const estilo = getComputedStyle(pai);
+          if (estilo.position === "fixed" || estilo.overflowX !== "visible") return false;
+        }
+        return true;
+      };
       const fora = Array.from(document.body.querySelectorAll<HTMLElement>("*")).filter(el => {
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.right > tela + 1;
+        return r.width > 0 && r.right > tela + 1 && contaParaRolagem(el);
       });
       // Só os mais de dentro: o pai de quem estoura também "estoura".
       const folhas = fora.filter(el => !fora.some(outro => outro !== el && el.contains(outro)));

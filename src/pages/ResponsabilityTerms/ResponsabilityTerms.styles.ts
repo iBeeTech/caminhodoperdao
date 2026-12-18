@@ -33,7 +33,7 @@ export const TermsTitle = styled.h1`
 
   /* "CORRESPONSABILIDADE" em caixa alta não cabe inteira numa tela de 320px
      (iPhone SE de 1ª geração) com 1.5rem. */
-  @media (max-width: 360px) {
+  @media (max-width: 359px) {
     font-size: 1.15rem;
     letter-spacing: 0;
   }
