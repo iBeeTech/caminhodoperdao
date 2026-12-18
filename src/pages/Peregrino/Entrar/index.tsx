@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { setUserToken } from "../../../utils/auth/userSession";
+import { destinoDepoisDoLogin } from "../../../utils/auth/voltar";
 import { peregrinoStyles } from "../peregrino.styles";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import logo from "../../../assets/logo.png";
@@ -58,8 +59,6 @@ const OTP_LENGTH = 6;
 
 const s = peregrinoStyles;
 
-/** Para onde o login pode devolver a pessoa (ver goToDashboard). */
-const VOLTAR_PERMITIDOS = ["/loja", "/peregrinos", "/perfil", "/meu-qr"];
 
 const PeregrinoEntrar: React.FC = () => {
   const navigate = useNavigate();
@@ -87,15 +86,11 @@ const PeregrinoEntrar: React.FC = () => {
   //
   // Exceção: `?voltar=/loja` (ou /peregrinos) devolve a pessoa para onde ela
   // estava — quem entrou para fechar o carrinho não pode perder o carrinho.
-  // Só caminhos internos da lista abaixo: aceitar qualquer endereço faria do
-  // login um redirecionador para site de golpe.
+  // Só caminhos internos da lista de utils/auth/voltar: aceitar qualquer
+  // endereço faria do login um redirecionador para site de golpe.
   const goToDashboard = (token: string) => {
     setUserToken(token);
-    const voltar =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("voltar")
-        : null;
-    navigate(voltar && VOLTAR_PERMITIDOS.includes(voltar) ? voltar : "/dashboard");
+    navigate(destinoDepoisDoLogin(typeof window !== "undefined" ? window.location.search : ""));
   };
 
   const handleLogin = async () => {

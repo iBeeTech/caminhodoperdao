@@ -28,6 +28,7 @@ const TITULOS: Array<[RegExp, string]> = [
   [/^\/gallery\/pedido/, "Pedido de fotos"],
   [/^\/gallery/, "Fotos"],
   [/^\/mais/, "Mais"],
+  [/^\/informacoes/, "Informações"],
   [/^\/perfil/, "Perfil"],
   [/^\/medalhas/, "Medalhas e temas"],
   [/^\/loja/, "Loja"],
@@ -41,7 +42,7 @@ const TITULOS: Array<[RegExp, string]> = [
 ];
 
 /** Telas das abas: são "a raiz" do app, então não têm seta de voltar. */
-const RAIZES = /^\/(dashboard|meu-qr|gallery|mais)?\/?$/;
+const RAIZES = /^\/(dashboard|informacoes|meu-qr|gallery|mais)?\/?$/;
 
 export function tituloDaTela(pathname: string): string {
   return TITULOS.find(([re]) => re.test(pathname))?.[1] ?? "Caminho do Perdão";
@@ -57,10 +58,10 @@ const AppTopBar: React.FC = () => {
   const voltar = () => {
     // O React Router guarda a posição no histórico em `idx`. Zero = esta foi a
     // primeira tela aberta (veio de um link do WhatsApp, por exemplo): não há
-    // para onde voltar dentro do app, então vai para o Início.
+    // para onde voltar dentro do app, então vai para a tela inicial, Meu Caminho.
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
-    else navigate("/", { replace: true });
+    else navigate("/dashboard", { replace: true });
   };
 
   return (

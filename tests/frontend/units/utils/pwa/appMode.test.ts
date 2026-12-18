@@ -1,6 +1,7 @@
 import { isAppMode } from "../../../../../src/utils/pwa/appMode";
 import { semAbas } from "../../../../../src/components/app/AppChrome";
 import { tituloDaTela } from "../../../../../src/components/app/AppTopBar";
+import { destinoDepoisDoLogin } from "../../../../../src/utils/auth/voltar";
 
 /** Modo aplicativo: quando liga, onde as abas aparecem e o título de cada tela. */
 
@@ -60,5 +61,18 @@ describe("tituloDaTela", () => {
     ["/rota-sem-titulo", "Caminho do Perdão"],
   ])("%s → %s", (path, titulo) => {
     expect(tituloDaTela(path)).toBe(titulo);
+  });
+});
+
+describe("voltar depois do login", () => {
+  it.each([
+    ["?voltar=/informacoes", "/informacoes"],
+    ["?voltar=/gallery/2025", "/gallery/2025"],
+    ["?voltar=/gallery/pedido", "/gallery/pedido"],
+    ["?voltar=https://golpe.example", "/dashboard"],
+    ["?voltar=//golpe.example", "/dashboard"],
+    ["", "/dashboard"],
+  ])("%s → %s", (search, destino) => {
+    expect(destinoDepoisDoLogin(search)).toBe(destino);
   });
 });

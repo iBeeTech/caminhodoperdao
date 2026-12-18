@@ -8,10 +8,12 @@ import { useUserSession } from "../../utils/auth/useUserSession";
 import { getAdminToken } from "../../utils/auth/adminSession";
 import { sairDaConta } from "../../utils/auth/sairDaConta";
 import { getNextWhatsappUrl } from "../../utils/whatsapp";
+import { useAppMode } from "../../utils/pwa/appMode";
 
 /**
- * Aba "Mais" do app: tudo o que no site fica no menu do topo e no rodapé,
- * organizado em lista, como a tela de ajustes de um app.
+ * Aba "Mais" do app: conta, mapa e loja, contato e ações, em lista, como a
+ * tela de ajustes de um app. As caminhadas e as memórias ficam na aba
+ * Informações; a inscrição, em Meu Caminho.
  *
  * Só leva para telas que já existem; não edita nada. Também abre no navegador
  * (/mais), mas ninguém chega aqui por lá: o menu do site não aponta para ela.
@@ -45,24 +47,20 @@ interface GrupoDeItens {
 const Mais: React.FC = () => {
   const { isLoggedIn, email } = useUserSession();
   const temAdmin = !!getAdminToken();
+  const appMode = useAppMode();
 
   const grupos: GrupoDeItens[] = [
-    {
-      titulo: "A caminhada",
-      itens: [
-        { label: "Cronograma", hint: "Horários e paradas do dia da caminhada", href: "/#schedule" },
-        { label: "O que é o Caminho do Perdão", href: "/#about" },
-        { label: "Termo de responsabilidade", href: "/responsabilityTerms" },
-      ],
-    },
-    {
-      titulo: "Memórias",
-      itens: [
-        { label: "Depoimentos", hint: "O que os peregrinos escreveram", href: "/depoimentos" },
-        { label: "Testemunhos", hint: "Graças e milagres contados em áudio", href: "/testemunhos" },
-        { label: "Medalhas e temas", hint: "As medalhas e o tema de cada ano", href: "/medalhas" },
-      ],
-    },
+    // No navegador não há abas: a tela de informações entra como item.
+    ...(appMode
+      ? []
+      : [
+          {
+            titulo: "A caminhada",
+            itens: [
+              { label: "Informações", hint: "As caminhadas do ano, o Caminho e memórias", href: "/informacoes" },
+            ],
+          },
+        ]),
     {
       titulo: "Peregrinos",
       itens: [
@@ -96,13 +94,6 @@ const Mais: React.FC = () => {
                   <Texto>
                     Perfil
                     <Dica>{email}</Dica>
-                  </Texto>
-                  <IconSeta />
-                </Linha>
-                <Linha href="/dashboard">
-                  <Texto>
-                    Minha inscrição
-                    <Dica>Inscrever-se, pagar e ver as suas inscrições</Dica>
                   </Texto>
                   <IconSeta />
                 </Linha>

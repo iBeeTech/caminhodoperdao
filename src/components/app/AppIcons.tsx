@@ -28,6 +28,14 @@ export const IconInicio: React.FC<IconProps> = ({ size = 24, filled }) => (
   </svg>
 );
 
+/** "i" num círculo: aba Informações. */
+export const IconInfo: React.FC<IconProps> = ({ size = 24, filled }) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.15 : 0} />
+    <path d="M12 11v5.5M12 7.6v.2" strokeWidth={2.4} />
+  </svg>
+);
+
 /** Pegadas: "Meu Caminho". */
 export const IconCaminho: React.FC<IconProps> = ({ size = 24, filled }) => (
   <svg {...base(size)}>

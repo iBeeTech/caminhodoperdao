@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminCaminhadas, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminCortesias, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoMeuQr, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja, Instalar, Mais } from "./pages";
+import { Landing, Gallery, GalleryAlbum, ErrorPage, AdminPainel, AdminPlanilhas, AdminEstorno, AdminInscritos, AdminCredenciamento, AdminLeitorCredenciamento, AdminListaEspera, AdminAcolhimento, AdminSistema, AdminCaminhadas, AdminPernoiteExtra, Staff, ResponsabilityTerms, Depoimentos, Testemunhos, AdminTestemunhos, Convite, AdminConvites, AdminConvidarGrupo, AdminInfoMosteiro, AdminPassarCpf, AdminPedidosSenha, AdminInscricaoManual, AdminCortesias, AdminContas, AdminPedidosFotos, PeregrinoEntrar, PeregrinoPerfil, PeregrinoMeuQr, PeregrinoDashboard, PeregrinoMedalhas, UploadFotos, PedidoDeFotos, Loja, Peregrinos, AdminLoja, Instalar, Mais, Informacoes } from "./pages";
 import AdminLayout from "./pages/Admin/AdminLayout";
 
 const AppRoutes: React.FC = () => {
@@ -47,6 +47,8 @@ const AppRoutes: React.FC = () => {
       <Route path="/instalar" element={<Instalar />} />
       {/* Aba "Mais" do app instalado (o resto do menu e o contato). */}
       <Route path="/mais" element={<Mais />} />
+      {/* Aba "Informações" do app instalado (as caminhadas e o Caminho). */}
+      <Route path="/informacoes" element={<Informacoes />} />
       {/* Link com segredo e prazo, entregue ao fotógrafo. Fora do /admin de
           propósito: quem envia as fotos não tem conta no painel. */}
       <Route path="/upload-fotos" element={<UploadFotos />} />

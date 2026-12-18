@@ -1,9 +1,11 @@
 import React from "react";
-import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import styled, { createGlobalStyle } from "styled-components";
 import { theme } from "../../styles/theme";
 import { useAppMode } from "../../utils/pwa/appMode";
-import { IconCaminho, IconFotos, IconInicio, IconMais, IconQr } from "./AppIcons";
+import { useUserSession } from "../../utils/auth/useUserSession";
+import { destinoDepoisDoLogin, voltarPermitido } from "../../utils/auth/voltar";
+import { IconCaminho, IconFotos, IconInfo, IconMais, IconQr } from "./AppIcons";
 import AppTopBar, { TOPBAR_HEIGHT } from "./AppTopBar";
 
 /**
@@ -11,11 +13,16 @@ import AppTopBar, { TOPBAR_HEIGHT } from "./AppTopBar";
  * ícone instalado (ver utils/pwa/appMode). No navegador comum não desenha nada
  * e não muda nada.
  *
+ * O app é para quem tem conta (pedido de 18/12/2026): abre no login, e só
+ * passa dele quem entrou. Depois do login a tela inicial é "Meu Caminho" (onde
+ * também se faz a inscrição); as informações da caminhada ficam na segunda
+ * aba. Ver AppGuard.
+ *
  * O que ele faz:
  * - Barra do app em cima (título da tela e voltar; ver AppTopBar), em toda
  *   tela que tem abas, inclusive as que no site não têm cabeçalho (/entrar,
  *   álbuns de fotos).
- * - Barra de abas fixa embaixo (Início, Meu Caminho, QR, Fotos, Mais), onde o
+ * - Barra de abas fixa embaixo (Meu Caminho, Informações, QR, Fotos, Mais), onde o
  *   polegar alcança, no lugar do menu hambúrguer do site.
  * - Navega sem recarregar a página: no app instalado, cada recarga pisca a
  *   tela em branco, o que entrega "isto é um site". Links internos passam pelo
@@ -52,13 +59,19 @@ interface Aba {
 }
 
 const ABAS: Aba[] = [
-  { to: "/", label: "Início", icon: IconInicio, ativaEm: /^\/$/ },
   {
     to: "/dashboard",
     label: "Meu Caminho",
     curto: "Caminho",
     icon: IconCaminho,
-    ativaEm: /^\/(dashboard|perfil|entrar)(\/|$)/,
+    ativaEm: /^\/(dashboard|perfil)(\/|$)/,
+  },
+  {
+    to: "/informacoes",
+    label: "Informações",
+    curto: "Infos",
+    icon: IconInfo,
+    ativaEm: /^\/(informacoes|depoimentos|testemunhos|medalhas|responsabilityTerms)(\/|$)/,
   },
   { to: "/meu-qr", label: "Meu QR", icon: IconQr, ativaEm: /^\/meu-qr(\/|$)/, destaque: true },
   { to: "/gallery", label: "Fotos", icon: IconFotos, ativaEm: /^\/gallery(\/|$)/ },
@@ -66,8 +79,7 @@ const ABAS: Aba[] = [
     to: "/mais",
     label: "Mais",
     icon: IconMais,
-    ativaEm:
-      /^\/(mais|depoimentos|testemunhos|medalhas|loja|peregrinos|responsabilityTerms|instalar|convite)(\/|$)/,
+    ativaEm: /^\/(mais|loja|peregrinos|instalar|convite)(\/|$)/,
   },
 ];
 
@@ -99,14 +111,58 @@ function temJanelaAberta(): boolean {
   return !!document.querySelector('[aria-modal="true"]');
 }
 
+/** Telas que o app abre sem conta: o login e o que ele mesmo aponta, e as
+ * ferramentas que têm acesso próprio (admin, equipe, fotógrafo, convite). */
+const LIVRES_SEM_CONTA = [
+  /^\/entrar(\/|$)/,
+  // O QR guardado no celular vale mesmo com a sessão vencida e sem sinal (fila
+  // do mosteiro); sem QR guardado, a própria tela manda para o login.
+  /^\/meu-qr(\/|$)/,
+  /^\/responsabilityTerms(\/|$)/,
+  /^\/convite(\/|$)/,
+  /^\/instalar(\/|$)/,
+  /^\/error(\/|$)/,
+  ...SEM_ABAS,
+];
+
+/**
+ * Porteiro do app instalado (no navegador não faz nada):
+ * - "/" não é tela no app: vai para Meu Caminho (ou para o login). Link antigo
+ *   para uma seção da home (/#schedule) cai na aba Informações, na mesma seção.
+ * - Sem conta, qualquer tela leva ao login, que devolve a pessoa para a tela
+ *   que ela queria (?voltar=) quando é uma tela do app.
+ * - Com conta, o login não aparece mais: vai para Meu Caminho.
+ * O login continua aberto o ano todo; só as inscrições abrem e fecham.
+ */
+export const AppGuard: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const appMode = useAppMode();
+  const { isLoggedIn } = useUserSession();
+  const { pathname, search, hash } = useLocation();
+  if (!appMode) return children;
+
+  if (pathname === "/") {
+    if (!isLoggedIn) return <Navigate to="/entrar" replace />;
+    return <Navigate to={hash ? `/informacoes${hash}` : "/dashboard"} replace />;
+  }
+  if (!isLoggedIn && !LIVRES_SEM_CONTA.some(re => re.test(pathname))) {
+    const voltar = voltarPermitido(pathname) ? `?voltar=${encodeURIComponent(pathname)}` : "";
+    return <Navigate to={`/entrar${voltar}`} replace />;
+  }
+  if (isLoggedIn && /^\/entrar(\/|$)/.test(pathname)) {
+    return <Navigate to={destinoDepoisDoLogin(search)} replace />;
+  }
+  return children;
+};
+
 /**
  * Barra de cima do app. Vai antes das rotas no App, para ficar no topo de
- * todas as telas; o Header do site não desenha nada no modo app.
+ * todas as telas; o Header do site não desenha nada no modo app. A tela de
+ * login fica sem ela: no app, o login é a tela de abertura.
  */
 export const AppTopo: React.FC = () => {
   const appMode = useAppMode();
   const { pathname } = useLocation();
-  if (!appMode || semAbas(pathname)) return null;
+  if (!appMode || semAbas(pathname) || /^\/entrar(\/|$)/.test(pathname)) return null;
   return <AppTopBar />;
 };
 
@@ -115,10 +171,12 @@ const AppChrome: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
+  const { isLoggedIn } = useUserSession();
   const [tecladoAberto, setTecladoAberto] = React.useState(false);
   const [janelaAberta, setJanelaAberta] = React.useState(false);
-  const comBarras = appMode && !semAbas(location.pathname);
-  const mostrarAbas = comBarras && !tecladoAberto && !janelaAberta;
+  const comBarras = appMode && !semAbas(location.pathname) && !/^\/entrar(\/|$)/.test(location.pathname);
+  // Abas só para quem entrou: sem conta, tudo leva ao login (AppGuard).
+  const mostrarAbas = comBarras && isLoggedIn && !tecladoAberto && !janelaAberta;
 
   // Marca o <html> para o CSS e para os testes saberem que o app está ligado.
   React.useEffect(() => {

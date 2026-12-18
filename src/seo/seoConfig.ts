@@ -129,6 +129,14 @@ const ROUTE_SEO: SeoRouteConfig[] = [
     robots: "noindex, nofollow",
   },
   {
+    // Aba "Informações" do app instalado: o conteúdo é o da home.
+    path: "/informacoes",
+    title: "Informacoes | Caminho do Perdao",
+    description: "As caminhadas do ano e o que e o Caminho do Perdao.",
+    keywords: "caminho do perdao",
+    robots: "noindex, nofollow",
+  },
+  {
     path: "/admin",
     title: "Area Administrativa | Caminho do Perdao",
     description: "Area administrativa do Caminho do Perdao.",
