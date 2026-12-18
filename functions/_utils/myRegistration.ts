@@ -6,6 +6,7 @@ import {
   RegistrationCharge,
   createRegistrationCharge,
 } from "./checkout";
+import { isTestPayer } from "./testPayment";
 
 /**
  * A inscrição de quem está logado e a cobrança dela.
@@ -56,12 +57,32 @@ export async function loadMyRegistration(
  * tenta de novo pelo botão de pagamento. Devolve o código do erro para a tela
  * explicar ("pagamento ainda não configurado", "tente de novo").
  */
+/**
+ * Grava na inscrição se o PIX dela é de teste. É o que dá o número "T-" no
+ * pagamento (registrationNumber.ts). Sem a 048 a coluna não existe: segue sem
+ * marcar (o testador nem é reconhecido sem ela, então nada sai a R$ 1,00).
+ */
+async function markTestPayment(DB: D1Database, registrationId: string, testPayment: boolean): Promise<void> {
+  try {
+    await DB.prepare("UPDATE registrations SET test_payment = ?2 WHERE id = ?1 AND status = 'PENDING'")
+      .bind(registrationId, testPayment ? 1 : 0)
+      .run();
+  } catch (error) {
+    if (testPayment) console.error(`inscrição ${registrationId}: não deu para marcar o PIX de teste:`, error);
+  }
+}
+
 export async function chargeRegistration(
   env: CheckoutEnv,
   input: { registrationId: string; name: string; email: string; sleepAtMonastery: boolean; edition: Edition }
 ): Promise<{ charge: RegistrationCharge | null; paymentError: string | null }> {
   try {
-    const charge = await createRegistrationCharge(env, input);
+    // PIX de teste (migration 048): decidido aqui, pelo e-mail da conta que gera
+    // o PIX, porque todo caminho que cobra inscrição passa por esta função (a do
+    // titular, a do dependente e o "gerar pagamento" de novo).
+    const testPayment = await isTestPayer(env.DB, input.email);
+    const charge = await createRegistrationCharge(env, { ...input, testPayment });
+    await markTestPayment(env.DB, input.registrationId, testPayment);
     await env.DB.prepare(
       // created_at volta a "agora" junto com a cobrança nova (code review de
       // 17/12/2026): `expirePending` cancela PENDENTE com created_at de mais de

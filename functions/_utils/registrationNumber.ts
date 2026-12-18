@@ -30,7 +30,8 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
 
 /**
  * Próximo número livre de uma sequência ("" para peregrino, "S-" staff,
- * "M-" inscrição manual, "C-" cortesia criada no admin) na edição (ano + caminhada).
+ * "M-" inscrição manual, "C-" cortesia criada no admin, "T-" PIX de teste de
+ * R$ 1,00, migration 048) na edição (ano + caminhada).
  *
  * Usa o MAIOR número já gravado na edição + 1, em qualquer status. Antes era
  * COUNT(pagas) + 1, que repetia número sempre que uma inscrição numerada era
@@ -40,7 +41,7 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
  */
 export async function nextSequenceNumber(
   DB: D1Database,
-  prefix: "" | "S-" | "M-" | "C-",
+  prefix: "" | "S-" | "M-" | "C-" | "T-",
   year: number,
   walk: Walk
 ): Promise<string> {
@@ -60,6 +61,22 @@ export async function nextSequenceNumber(
   return `${prefix}${formatRegistrationNumber(max + 1, year, walk)}`;
 }
 
+/**
+ * A cobrança desta inscrição foi de teste (R$ 1,00, migration 048)? Consulta à
+ * parte e tolerante: sem a coluna (048 não aplicada), confirmar pagamento tem
+ * de continuar funcionando, com a numeração de sempre.
+ */
+async function isTestRegistration(DB: D1Database, registrationId: string): Promise<boolean> {
+  try {
+    const row = await DB.prepare("SELECT test_payment FROM registrations WHERE id = ?1")
+      .bind(registrationId)
+      .first<{ test_payment: number | null }>();
+    return Number(row?.test_payment) === 1;
+  } catch {
+    return false;
+  }
+}
+
 export async function nextRegistrationNumber(
   DB: D1Database,
   registrationId: string
@@ -70,7 +87,8 @@ export async function nextRegistrationNumber(
 
   const year = reg?.event_year ?? new Date().getFullYear();
   const walk: Walk = isWalk(reg?.walk) ? (reg?.walk as Walk) : "agosto";
-  return nextSequenceNumber(DB, "", year, walk);
+  const prefix = (await isTestRegistration(DB, registrationId)) ? "T-" : "";
+  return nextSequenceNumber(DB, prefix, year, walk);
 }
 
 function isNumberConflict(error: unknown): boolean {

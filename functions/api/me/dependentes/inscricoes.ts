@@ -3,6 +3,7 @@ import { badRequest, conflict, json, serverError } from "../../../_utils/respons
 import { authorizeUserRequest } from "../../../_utils/userAuth";
 import { getCurrentEdition } from "../../../_utils/eventYear";
 import { getRegistrationWindow } from "../../../_utils/registrationWindow";
+import { isTestPayer, windowForTester } from "../../../_utils/testPayment";
 import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
 import { getCapacityLimits } from "../../../_utils/capacity";
 import { chargeRegistration, chargeView } from "../../../_utils/myRegistration";
@@ -58,7 +59,9 @@ export const onRequestPost: PagesFunction<DependentsEnv> = async context => {
   }
 
   const env = context.env;
-  const window = getRegistrationWindow(env);
+  // Testador do PIX de R$ 1,00 (migration 048) se inscreve fora das datas.
+  const rawWindow = getRegistrationWindow(env);
+  const window = (await isTestPayer(env.DB, auth.email)) ? windowForTester(rawWindow) : rawWindow;
   if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
   // A chave de inscrições (/admin/sistema) vale para quem inscreve outras

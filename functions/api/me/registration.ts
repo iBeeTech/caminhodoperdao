@@ -28,6 +28,7 @@ import {
 } from "../../_utils/checkout";
 import { chargeRegistration, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
 import { ensureCheckinToken } from "../../_utils/checkin";
+import { displayedPrice, isTestPayer, windowForTester } from "../../_utils/testPayment";
 
 interface CpfEnv {
   CPF_ENCRYPTION_KEY?: string;
@@ -108,7 +109,11 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   try {
     const edition = getCurrentEdition(context.env);
     const eventYear = edition.year;
-    const window = getRegistrationWindow(context.env);
+    // Testador do PIX de R$ 1,00 (migration 048) vê a inscrição aberta fora das
+    // datas e o valor de teste.
+    const tester = await isTestPayer(context.env.DB, auth.email);
+    const rawWindow = getRegistrationWindow(context.env);
+    const window = tester ? windowForTester(rawWindow) : rawWindow;
     const limits = getCapacityLimits(context.env);
     // A chave de inscrições (/admin/sistema) conta como "encerrado" para a
     // tela: com o login aberto o ano todo, quem entra com a chave fechada não
@@ -185,9 +190,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         limit: limits.maxRegistrationsSleep,
       },
       checkout: {
-        priceCents: registrationPriceCents(context.env, false),
-        monasteryPriceCents: registrationPriceCents(context.env, true),
+        priceCents: displayedPrice(registrationPriceCents(context.env, false), tester),
+        monasteryPriceCents: displayedPrice(registrationPriceCents(context.env, true), tester),
       },
+      testPayment: tester,
       // Passando do teto, só entra com convite — mesma regra de 2026.
       needsInviteCode: taken >= limits.maxRegistrationsNonStaff,
       missingProfileFields: missing,
@@ -243,7 +249,10 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
   const edition = getCurrentEdition(context.env);
   const eventYear = edition.year;
-  const window = getRegistrationWindow(context.env);
+  // Testador do PIX de R$ 1,00 (migration 048) se inscreve fora das datas.
+  const tester = await isTestPayer(context.env.DB, auth.email);
+  const rawWindow = getRegistrationWindow(context.env);
+  const window = tester ? windowForTester(rawWindow) : rawWindow;
   if (window.isClosed) return conflict("registration_closed");
   if (!window.isOpen) return conflict("registration_not_open");
 

@@ -13,6 +13,7 @@ import {
   removeBypass,
   setEnrollmentOpen,
 } from "../../_utils/enrollmentGate";
+import { listTestPayers, setTestPayment } from "../../_utils/testPayment";
 
 type Env = AdminAuthEnv & { DB: D1Database };
 
@@ -27,7 +28,22 @@ type Env = AdminAuthEnv & { DB: D1Database };
  * inscrições tranca todo mundo do lado de fora, inclusive quem já se
  * inscreveu — é do mesmo tamanho de conceder papel de admin, que já exige
  * admin geral (ver `accounts.ts`).
+ *
+ * PIX de teste de R$ 1,00 (migration 048): `testPayers` lista os e-mails da
+ * lista de exceção com a chave ligada; `setTestPayment` liga e desliga. Também
+ * só o admin geral: R$ 1,00 no lugar do valor da caminhada é dinheiro que não
+ * entra, a mesma régua das cortesias.
  */
+
+/** O estado que a tela desenha, igual em toda resposta. */
+async function state(DB: D1Database) {
+  const [enrollmentOpen, bypass, testPayers] = await Promise.all([
+    isEnrollmentOpen(DB),
+    listBypass(DB),
+    listTestPayers(DB),
+  ]);
+  return { enrollmentOpen, bypass, testPayers };
+}
 
 const MAX_NOTE = 200;
 
@@ -36,11 +52,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
-    const [open, bypass] = await Promise.all([
-      isEnrollmentOpen(context.env.DB),
-      listBypass(context.env.DB),
-    ]);
-    return json(200, { enrollmentOpen: open, bypass });
+    return json(200, await state(context.env.DB));
   } catch (error) {
     console.error("GET /api/admin/enrollment falhou:", error);
     return serverError();
@@ -51,7 +63,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const auth = await authorizeSuperAdminRequest(context.request, context.env);
   if (auth instanceof Response) return auth;
 
-  let body: { action?: unknown; open?: unknown; email?: unknown; note?: unknown } = {};
+  let body: {
+    action?: unknown;
+    open?: unknown;
+    email?: unknown;
+    note?: unknown;
+    testPayment?: unknown;
+    on?: unknown;
+  } = {};
   try {
     body = await context.request.json();
   } catch {
@@ -62,7 +81,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (body.action === "setFlag") {
       if (typeof body.open !== "boolean") return badRequest("invalid_open");
       await setEnrollmentOpen(context.env.DB, body.open);
-      return json(200, { enrollmentOpen: body.open, bypass: await listBypass(context.env.DB) });
+      return json(200, await state(context.env.DB));
     }
 
     if (body.action === "addBypass") {
@@ -74,20 +93,26 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         // No token do admin o e-mail é o `sub`.
         createdBy: auth.sub,
       });
-      return json(200, {
-        enrollmentOpen: await isEnrollmentOpen(context.env.DB),
-        bypass: await listBypass(context.env.DB),
-      });
+      // Liberar já como testador (caixa marcada na tela). Desmarcada não
+      // desliga: liberar de novo um testador não pode tirar o teste dele.
+      if (body.testPayment === true) await setTestPayment(context.env.DB, email, true);
+      return json(200, await state(context.env.DB));
     }
 
     if (body.action === "removeBypass") {
       const email = typeof body.email === "string" ? body.email : "";
       if (!email) return badRequest("invalid_email");
       await removeBypass(context.env.DB, email);
-      return json(200, {
-        enrollmentOpen: await isEnrollmentOpen(context.env.DB),
-        bypass: await listBypass(context.env.DB),
-      });
+      return json(200, await state(context.env.DB));
+    }
+
+    if (body.action === "setTestPayment") {
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      if (!email) return badRequest("invalid_email");
+      if (typeof body.on !== "boolean") return badRequest("invalid_on");
+      const changed = await setTestPayment(context.env.DB, email, body.on);
+      if (!changed) return badRequest("not_in_bypass");
+      return json(200, await state(context.env.DB));
     }
 
     return badRequest("invalid_action");

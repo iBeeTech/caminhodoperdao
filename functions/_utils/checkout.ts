@@ -3,6 +3,7 @@ import { getPaymentProvider, parseRegistrationCostCents } from "./payment";
 import { savePayment } from "./payments";
 import { Edition, walkLabel } from "./eventYear";
 import { getPaymentDeadlineHours } from "./registrationSettings";
+import { TEST_PAYMENT_CENTS } from "./testPayment";
 
 /**
  * A cobrança da inscrição: PIX pela Woovi.
@@ -48,6 +49,11 @@ export interface RegistrationChargeInput {
   email: string;
   sleepAtMonastery: boolean;
   edition: Edition;
+  /**
+   * PIX de teste de R$ 1,00 (migration 048): quem decide é `chargeRegistration`,
+   * pelo e-mail da conta que gera o PIX. Ausente = valor normal.
+   */
+  testPayment?: boolean;
 }
 
 export interface RegistrationCharge {
@@ -71,10 +77,14 @@ export async function createRegistrationCharge(
   env: CheckoutEnv,
   input: RegistrationChargeInput
 ): Promise<RegistrationCharge> {
-  const amountCents = registrationPriceCents(env, input.sleepAtMonastery);
+  // O teste não depende do valor configurado: dá para testar o PIX antes de
+  // alguém digitar o preço da caminhada.
+  const amountCents = input.testPayment
+    ? TEST_PAYMENT_CENTS
+    : registrationPriceCents(env, input.sleepAtMonastery);
   if (amountCents === null) throw new CheckoutError("price_not_configured");
 
-  const description = `Inscrição - ${walkLabel(input.edition.walk)} ${input.edition.year}`;
+  const description = `Inscrição${input.testPayment ? " (TESTE)" : ""} - ${walkLabel(input.edition.walk)} ${input.edition.year}`;
   return createWooviCharge(env, input, amountCents, description);
 }
 
