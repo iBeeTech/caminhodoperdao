@@ -8,6 +8,7 @@ import AutoAnalyticsListener from "./components/analytics/AutoAnalyticsListener"
 import ConsentModal from "./components/molecules/ConsentModal";
 import InfoModal from "./components/molecules/InfoModal/InfoModal";
 import SeoManager from "./components/seo/SeoManager";
+import AppChrome, { AppTopo } from "./components/app/AppChrome";
 
 function App() {
   return (
@@ -16,9 +17,13 @@ function App() {
         <SeoManager />
         <SkipLink />
         <AutoAnalyticsListener />
+        {/* Barra de cima do app instalado; no navegador não desenha nada. */}
+        <AppTopo />
         <Routes />
         <InfoModal />
         <ConsentModal />
+        {/* Abas e ajustes do modo aplicativo; no navegador não desenha nada. */}
+        <AppChrome />
       </AppShell>
     </BrowserRouter>
   );

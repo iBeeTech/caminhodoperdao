@@ -56,7 +56,12 @@ const AlbumView: React.FC<AlbumViewProps> = ({ year, photos, onBack }) => {
 
       {selectedPhoto && (
         <ModalOverlay onClick={() => setSelectedPhoto(null)}>
-          <ModalContent onClick={event => event.stopPropagation()}>
+          <ModalContent
+            role="dialog"
+            aria-modal="true"
+            aria-label="Foto ampliada"
+            onClick={event => event.stopPropagation()}
+          >
             <ModalClose type="button" onClick={() => setSelectedPhoto(null)}>
               ×
             </ModalClose>
