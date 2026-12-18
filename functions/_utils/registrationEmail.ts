@@ -59,7 +59,7 @@ interface RegistrationRow {
   confirmation_email_reason?: string | null;
 }
 
-const MOTIVOS: readonly MotivoDaConfirmacao[] = ["pagamento", "transferencia", "equipe", "cortesia"];
+const MOTIVOS: readonly MotivoDaConfirmacao[] = ["pagamento", "transferencia", "equipe", "cortesia", "confirmada"];
 
 function isMotivo(value: unknown): value is MotivoDaConfirmacao {
   return typeof value === "string" && (MOTIVOS as readonly string[]).includes(value);
@@ -121,9 +121,10 @@ export interface ConfirmationData {
 
 /**
  * "pagamento" (PIX confirmado), "transferencia" (recebeu a vaga de alguém),
- * "equipe" ou "cortesia" (vaga gratuita, sem PIX).
+ * "equipe" ou "cortesia" (vaga gratuita, sem PIX). "confirmada" é a frase
+ * neutra do reenvio quando não se sabe o motivo (inscrição paga antes da 047).
  */
-export type MotivoDaConfirmacao = "pagamento" | "transferencia" | "equipe" | "cortesia";
+export type MotivoDaConfirmacao = "pagamento" | "transferencia" | "equipe" | "cortesia" | "confirmada";
 
 /**
  * - "novo": a inscrição acabou de ficar confirmada; zera o histórico de
@@ -198,7 +199,11 @@ export function montarEmailDeConfirmacao(data: ConfirmationData): {
         ? "Sua inscrição na equipe está confirmada."
         : data.motivo === "cortesia"
           ? "Sua inscrição de cortesia está confirmada."
-          : dependente
+          : data.motivo === "confirmada"
+            ? dependente
+              ? `A inscrição de ${nome}, que você fez pela sua conta, está confirmada.`
+              : "Sua inscrição está confirmada."
+            : dependente
         ? `Recebemos o PIX, e a inscrição de ${nome}, que você fez pela sua conta, está confirmada.`
         : "Recebemos o seu PIX, e a sua inscrição está confirmada.";
   const pernoite = data.arrivalDate && ISO_DAY.test(data.arrivalDate)
@@ -295,7 +300,11 @@ export async function enviarEmailDeInscricaoConfirmada(
           ? reg.is_staff
             ? "equipe"
             : "cortesia"
-          : motivo;
+          : modo !== "novo"
+            ? // Reenvio sem motivo guardado (paga antes da 047): não dá para
+              // afirmar que houve PIX (pode ter sido transferência).
+              "confirmada"
+            : motivo;
 
     const claim = await registrarTentativa(env.DB, reg.id, modo, motivoFinal);
     if (claim !== "ok") return claim;
@@ -414,11 +423,21 @@ async function registrarTentativa(
     return r?.meta?.changes ? "ok" : "aguarde";
   } catch (error) {
     console.warn("E-mail de confirmação: sem as colunas da migration 047?", error);
-    return modo === "novo" ? "ok" : "nada_a_fazer";
+    // O reenvio do admin segue sem registro, como o primeiro envio; só o
+    // automático, que depende do registro para não repetir, para.
+    return modo === "automatico" ? "nada_a_fazer" : "ok";
   }
 }
 
 async function registrarResultado(DB: D1Database, id: string, erro: string | null): Promise<void> {
+  // Duas tentativas: se o "enviado" não ficar gravado, o reenvio automático
+  // mandaria de novo um e-mail que já chegou.
+  for (let tentativa = 0; tentativa < 2; tentativa += 1) {
+    if (await gravarResultado(DB, id, erro)) return;
+  }
+}
+
+async function gravarResultado(DB: D1Database, id: string, erro: string | null): Promise<boolean> {
   try {
     if (erro === null) {
       await DB.prepare(
@@ -439,8 +458,10 @@ async function registrarResultado(DB: D1Database, id: string, erro: string | nul
         .bind(id, erro.slice(0, 80), Date.now())
         .run();
     }
+    return true;
   } catch (error) {
     console.warn("E-mail de confirmação: resultado não registrado (migration 047?)", error);
+    return false;
   }
 }
 

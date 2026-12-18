@@ -97,6 +97,13 @@ describe("cortesia criada no admin", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("avisa quando o e-mail já tem inscrição ativa nesta caminhada", async () => {
+    sqlite.exec(`INSERT INTO registrations (id, email, name, status, event_year, walk)
+                 VALUES ('ja', 'frei@exemplo.com', 'Frei', 'PAID', 2027, 'quaresma')`);
+    const data = await (await post({ name: "Frei Antônio", email: "FREI@exemplo.com" })).json();
+    expect(data.sameEmailActive).toBe(1);
+  });
+
   it("números seguidos não se repetem", async () => {
     await post({ name: "Primeira Pessoa" });
     const second = await (await post({ name: "Segunda Pessoa" })).json();

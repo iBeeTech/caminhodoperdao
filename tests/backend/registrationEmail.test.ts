@@ -400,4 +400,11 @@ describe("equipe e cortesia", () => {
     expect(await enviarEmailDeInscricaoConfirmada(env, "r1", "pagamento", "admin")).toBe("falhou");
     expect(estado("r1")).toMatchObject({ sent: null, error: "resend_500" });
   });
+
+  it("reenvio do admin de inscrição paga antes da 047 não afirma que houve PIX", async () => {
+    expect(await enviarEmailDeInscricaoConfirmada(env, "r1", "pagamento", "admin")).toBe("enviado");
+    const text = sentBody().text;
+    expect(text).toContain("Sua inscrição está confirmada.");
+    expect(text).not.toContain("PIX");
+  });
 });

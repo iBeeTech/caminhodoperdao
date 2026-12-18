@@ -33,6 +33,8 @@ interface Created {
   checkinToken: string;
   equipe: boolean;
   emailQueued: boolean;
+  /** Outras inscrições ativas nesta caminhada com o mesmo e-mail. */
+  sameEmailActive?: number;
   capacity: {
     pilgrims: number;
     pilgrimLimit: number;
@@ -277,6 +279,12 @@ const AdminCortesias: React.FC = () => {
           <br />
           Número: <strong>{created.registrationNumber}</strong>
           {created.emailQueued ? <div>O e-mail com o QR está a caminho.</div> : null}
+          {created.sameEmailActive ? (
+            <div style={{ ...s.error, marginTop: 10 }}>
+              Esse e-mail já tem {created.sameEmailActive} inscrição(ões) nesta caminhada. Confira em
+              Inscritos se a pessoa não ficou com duas vagas.
+            </div>
+          ) : null}
           <QrImage token={created.checkinToken} name={created.name} number={created.registrationNumber} />
           {cap && (
             <div style={{ fontSize: 13, marginTop: 10 }}>

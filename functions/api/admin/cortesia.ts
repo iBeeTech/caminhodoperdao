@@ -138,6 +138,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   if (email) await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, id);
 
+  // Aviso, não bloqueio: o mesmo e-mail pode ser de quem inscreveu dependentes
+  // (todos levam o e-mail do titular). O admin decide se era duplicada.
+  const sameEmail = email
+    ? await context.env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM registrations
+          WHERE lower(email) = ?1 AND id != ?2 AND status IN ('PENDING','PAID')
+            AND event_year = ?3 AND walk = ?4`
+      )
+        .bind(email, id, edition.year, edition.walk)
+        .first<{ n: number }>()
+    : null;
+
   const limits = getCapacityLimits(context.env);
   const [total, staff, sleepers] = await Promise.all([
     countActive(context.env.DB, edition),
@@ -153,6 +165,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       checkinToken: token,
       equipe,
       emailQueued: Boolean(email),
+      sameEmailActive: sameEmail?.n ?? 0,
       capacity: {
         pilgrims: total - staff,
         pilgrimLimit: limits.maxRegistrationsNonStaff,
