@@ -9,8 +9,8 @@ import {
   enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
 } from "../../_utils/registrationEmail";
 
-// Inscrição gratuita de staff. Sem validação de convite: o acesso é controlado
-// pela distribuição do link /staff (apenas a equipe recebe). A inscrição entra
+// Inscrição gratuita de staff. O acesso exige o código do link da equipe,
+// conferido em functions/api/staff/_middleware.ts. A inscrição entra
 // direto como PAID/cortesia, contando no grupo correto (mosteiro x geral).
 export const onRequestPost: PagesFunction<StaffRegistrationEnv & RegistrationEmailEnv> = async context => {
   let body: Record<string, unknown>;
