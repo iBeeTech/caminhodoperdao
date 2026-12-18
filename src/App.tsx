@@ -9,12 +9,15 @@ import ConsentModal from "./components/molecules/ConsentModal";
 import InfoModal from "./components/molecules/InfoModal/InfoModal";
 import SeoManager from "./components/seo/SeoManager";
 import AppChrome, { AppGuard, AppTopo } from "./components/app/AppChrome";
+import ManifestDaRota from "./components/app/ManifestDaRota";
 
 function App() {
   return (
     <BrowserRouter>
       <AppShell>
         <SeoManager />
+        {/* App do admin (/admin) e app dos peregrinos têm manifestos diferentes. */}
+        <ManifestDaRota />
         <SkipLink />
         <AutoAnalyticsListener />
         {/* Barra de cima do app instalado; no navegador não desenha nada. */}
