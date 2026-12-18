@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { Walk, isWalk } from "./eventYear";
+import { isTestRegistration } from "./testPayment";
 
 /**
  * Número da inscrição paga, sequencial DENTRO da edição (ano + caminhada).
@@ -30,7 +31,8 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
 
 /**
  * Próximo número livre de uma sequência ("" para peregrino, "S-" staff,
- * "M-" inscrição manual, "C-" cortesia criada no admin) na edição (ano + caminhada).
+ * "M-" inscrição manual, "C-" cortesia criada no admin, "T-" PIX de teste de
+ * R$ 1,00, migration 048) na edição (ano + caminhada).
  *
  * Usa o MAIOR número já gravado na edição + 1, em qualquer status. Antes era
  * COUNT(pagas) + 1, que repetia número sempre que uma inscrição numerada era
@@ -40,7 +42,7 @@ export function formatRegistrationNumber(sequence: number, year: number, walk: W
  */
 export async function nextSequenceNumber(
   DB: D1Database,
-  prefix: "" | "S-" | "M-" | "C-",
+  prefix: "" | "S-" | "M-" | "C-" | "T-",
   year: number,
   walk: Walk
 ): Promise<string> {
@@ -70,7 +72,8 @@ export async function nextRegistrationNumber(
 
   const year = reg?.event_year ?? new Date().getFullYear();
   const walk: Walk = isWalk(reg?.walk) ? (reg?.walk as Walk) : "agosto";
-  return nextSequenceNumber(DB, "", year, walk);
+  const prefix = (await isTestRegistration(DB, registrationId)) ? "T-" : "";
+  return nextSequenceNumber(DB, prefix, year, walk);
 }
 
 function isNumberConflict(error: unknown): boolean {

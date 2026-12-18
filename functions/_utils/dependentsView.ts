@@ -3,8 +3,8 @@ import type { UserAuthEnv } from "./userAuth";
 import type { EventWalkEnv } from "./eventYear";
 import type { RegistrationWindowEnv } from "./registrationWindow";
 import type { CapacityEnv } from "./capacity";
-import { CheckoutEnv, loadRegistrationCharge } from "./checkout";
-import { chargeView } from "./myRegistration";
+import { CheckoutEnv } from "./checkout";
+import { chargeToReuse, chargeView } from "./myRegistration";
 import { ensureCheckinToken } from "./checkin";
 import { canonicalizeCpf } from "./cpfValidation";
 import { decryptCpf } from "./cpfCrypto";
@@ -45,8 +45,10 @@ async function maskStoredCpf(env: CpfEnv, encrypted: string): Promise<string | n
 async function registrationView(env: DependentsEnv, row: DependentRegistrationRow | undefined) {
   if (!row) return null;
   const [charge, checkinToken, transfer] = await Promise.all([
+    // PIX de teste (048): um PIX gerado com outro valor do que vale hoje para
+    // esta conta não volta para a tela (a pessoa gera outro).
     row.status === "PENDING"
-      ? loadRegistrationCharge(env.DB, row.payment_provider, row.payment_ref)
+      ? chargeToReuse(env, row, row.email ?? "", false)
       : Promise.resolve(null),
     // Mesma regra do titular: QR só para inscrição PAGA.
     row.status === "PAID" ? ensureCheckinToken(env.DB, row.id) : Promise.resolve(null),

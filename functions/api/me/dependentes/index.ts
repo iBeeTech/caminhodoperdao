@@ -3,6 +3,7 @@ import { badRequest, conflict, json, serverError } from "../../../_utils/respons
 import { authorizeUserRequest } from "../../../_utils/userAuth";
 import { getCurrentEdition, walkLabel } from "../../../_utils/eventYear";
 import { getRegistrationWindow } from "../../../_utils/registrationWindow";
+import { displayedPrice, isTestPayer, windowForTester } from "../../../_utils/testPayment";
 import { blockWhenEnrollmentClosed } from "../../../_utils/enrollmentGate";
 import { getCapacityLimits } from "../../../_utils/capacity";
 import { registrationPriceCents } from "../../../_utils/checkout";
@@ -35,7 +36,10 @@ export const onRequestGet: PagesFunction<DependentsEnv> = async context => {
   try {
     const env = context.env;
     const edition = getCurrentEdition(env);
-    const window = getRegistrationWindow(env);
+    // Testador do PIX de R$ 1,00 (migration 048): aberta fora das datas e valor de teste.
+    const tester = await isTestPayer(env.DB, auth.email);
+    const rawWindow = getRegistrationWindow(env);
+    const window = tester ? windowForTester(rawWindow) : rawWindow;
     const limits = getCapacityLimits(env);
 
     // Mesma regra do cartão da inscrição do titular: com a chave de inscrições
@@ -64,8 +68,9 @@ export const onRequestGet: PagesFunction<DependentsEnv> = async context => {
       isClosed: closedByFlag ? true : window.isClosed,
       spotsLeft: Math.max(0, limits.maxRegistrationsNonStaff - (taken?.total ?? 0)),
       monasteryOffered: limits.maxRegistrationsSleep > 0,
-      priceCents: registrationPriceCents(env, false),
-      monasteryPriceCents: registrationPriceCents(env, true),
+      priceCents: displayedPrice(registrationPriceCents(env, false), tester),
+      monasteryPriceCents: displayedPrice(registrationPriceCents(env, true), tester),
+      testPayment: tester,
       maxDependents: MAX_DEPENDENTS,
       // O que sai do cadastro do titular quando o dependente não tem: a tela
       // avisa antes, em vez de a inscrição falhar lá no fim.

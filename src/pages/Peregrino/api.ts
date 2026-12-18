@@ -218,6 +218,8 @@ export interface MyRegistration {
   isClosed: boolean;
   /** true = aberta antes da data por chave de teste. */
   isForced: boolean;
+  /** Conta liberada para o PIX de teste de R$ 1,00 (migration 048). */
+  testPayment?: boolean;
   capacity: { taken: number; limit: number };
   /** Pernoite no mosteiro nesta caminhada. `offered: false` esconde a opção. */
   monastery: { offered: boolean; taken: number; limit: number };

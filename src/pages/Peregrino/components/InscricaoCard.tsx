@@ -725,11 +725,19 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             </div>
           )}
 
-          {data.isForced && (
+          {data.testPayment ? (
             <div style={styles.warn}>
-              <strong>Modo de teste.</strong> A inscrição está aberta antes da data por uma
-              chave de configuração, para a organização testar o fluxo.
+              <strong>Modo de teste.</strong> Sua conta está liberada para testar o
+              pagamento: a inscrição abre fora das datas, e o PIX da sua inscrição e o de
+              quem você inscrever saem por R$ 1,00.
             </div>
+          ) : (
+            data.isForced && (
+              <div style={styles.warn}>
+                <strong>Modo de teste.</strong> A inscrição está aberta antes da data por uma
+                chave de configuração, para a organização testar o fluxo.
+              </div>
+            )
           )}
 
           {data.needsInviteCode && (

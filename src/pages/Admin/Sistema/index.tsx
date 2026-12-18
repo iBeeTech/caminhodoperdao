@@ -17,6 +17,11 @@ import AuthNotice from "../AuthNotice";
  * A lista de exceção é a fresta: os e-mails dela entram mesmo com tudo
  * fechado. Serve para a organização testar, para o admin conferir uma
  * inscrição e para o caso combinado por fora.
+ *
+ * PIX de teste (migration 048): cada e-mail da lista tem uma chave "PIX de
+ * R$ 1,00". Ligada, a pessoa se inscreve fora das datas e paga R$ 1,00 em cada
+ * inscrição que fizer (a dela e a de quem ela inscrever), para testar o
+ * pagamento de verdade. Só o admin geral liga e desliga.
  */
 
 const STORAGE_KEY = "admin_jwt";
@@ -31,6 +36,8 @@ interface BypassEntry {
 interface EnrollmentState {
   enrollmentOpen: boolean;
   bypass: BypassEntry[];
+  /** E-mails com o PIX de teste de R$ 1,00 ligado (migration 048). */
+  testPayers: string[];
 }
 
 const formatDate = (epochMs: number) => {
@@ -120,6 +127,16 @@ const s: Record<string, React.CSSProperties> = {
   td: { borderBottom: "1px solid #eee", padding: "0.5rem", verticalAlign: "middle" },
   empty: { color: "#777", padding: "1.25rem 0", fontSize: "0.9rem" },
   error: { color: "#b91c1c", fontWeight: 600, marginTop: 12 },
+  check: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: "0.85rem",
+    color: "#374151",
+    fontWeight: 600,
+    paddingBottom: 10,
+  },
+  testOn: { color: "#92400e", borderColor: "#fde68a", background: "#fffbeb", fontWeight: 700 },
 };
 
 const AdminSistema: React.FC = () => {
@@ -132,6 +149,7 @@ const AdminSistema: React.FC = () => {
   const [isConfirmingClose, setIsConfirmingClose] = React.useState(false);
   const [newEmail, setNewEmail] = React.useState("");
   const [newNote, setNewNote] = React.useState("");
+  const [newTestPayment, setNewTestPayment] = React.useState(false);
 
   const load = React.useCallback(async () => {
     if (!token) {
@@ -147,7 +165,8 @@ const AdminSistema: React.FC = () => {
         setAuthError(true);
         return;
       }
-      setState((await res.json()) as EnrollmentState);
+      const data = (await res.json()) as EnrollmentState;
+      setState({ ...data, testPayers: data.testPayers ?? [] });
     } catch {
       setActionError("Não foi possível carregar. Tente de novo.");
     } finally {
@@ -159,8 +178,8 @@ const AdminSistema: React.FC = () => {
     load();
   }, [load]);
 
-  const send = async (body: Record<string, unknown>) => {
-    if (!token) return;
+  const send = async (body: Record<string, unknown>): Promise<boolean> => {
+    if (!token) return false;
     setIsBusy(true);
     setActionError(null);
     try {
@@ -176,14 +195,22 @@ const AdminSistema: React.FC = () => {
             ? "Só o admin geral pode mudar isso."
             : data.error === "invalid_email"
               ? "E-mail inválido."
-              : "Não foi possível salvar. Tente de novo."
+              : data.error === "not_in_bypass"
+                ? "Este e-mail não está mais na lista. Recarregue a página."
+                : "Não foi possível salvar. Tente de novo."
         );
-        return;
+        return false;
       }
-      setState({ enrollmentOpen: data.enrollmentOpen, bypass: data.bypass });
+      setState({
+        enrollmentOpen: data.enrollmentOpen,
+        bypass: data.bypass,
+        testPayers: data.testPayers ?? [],
+      });
       setIsConfirmingClose(false);
+      return true;
     } catch {
       setActionError("Falha de conexão. Tente de novo.");
+      return false;
     } finally {
       setIsBusy(false);
     }
@@ -208,6 +235,7 @@ const AdminSistema: React.FC = () => {
   }
 
   const isOpen = state.enrollmentOpen;
+  const testers = new Set(state.testPayers.map(email => email.toLowerCase()));
 
   return (
     <div style={s.page}>
@@ -286,6 +314,25 @@ const AdminSistema: React.FC = () => {
           mesmo da conta da pessoa. Escreva o motivo — daqui a três meses ninguém lembra
           por que aquele endereço está liberado, e aí ninguém ousa tirar.
         </p>
+        <p style={s.cardHelp}>
+          <strong>PIX de teste:</strong> ligado, a pessoa se inscreve mesmo fora das datas e
+          paga <strong>R$ 1,00</strong> em cada inscrição que fizer (a dela e a de quem ela
+          inscrever), para testar o pagamento de verdade. A inscrição paga ganha número
+          "T-", fora da sequência dos peregrinos. Desligar apaga os PIX de R$ 1,00 ainda
+          em aberto dessa conta. As inscrições de teste ocupam vaga enquanto ativas:
+          cancele-as antes de abrir as inscrições de verdade.
+        </p>
+        {testers.size > 0 && (
+          <div style={{ ...s.warnBox, marginTop: 0, marginBottom: 14 }}>
+            <strong>
+              {testers.size === 1
+                ? "1 e-mail paga R$ 1,00."
+                : `${testers.size} e-mails pagam R$ 1,00.`}
+            </strong>{" "}
+            Desligue o PIX de teste de todos e cancele as inscrições de teste (número T-)
+            antes de abrir as inscrições de verdade.
+          </div>
+        )}
 
         <div style={s.form}>
           <div style={s.field}>
@@ -315,13 +362,30 @@ const AdminSistema: React.FC = () => {
               disabled={isBusy}
             />
           </div>
+          <label style={s.check}>
+            <input
+              type="checkbox"
+              checked={newTestPayment}
+              onChange={event => setNewTestPayment(event.target.checked)}
+              disabled={isBusy}
+            />
+            PIX de teste de R$ 1,00
+          </label>
           <button
             type="button"
             style={{ ...s.primaryBtn, ...(isBusy || !newEmail.trim() ? s.btnOff : {}) }}
             onClick={async () => {
-              await send({ action: "addBypass", email: newEmail, note: newNote });
+              const ok = await send({
+                action: "addBypass",
+                email: newEmail,
+                note: newNote,
+                testPayment: newTestPayment,
+              });
+              // Com erro, o que foi digitado fica (inclusive a caixa do teste).
+              if (!ok) return;
               setNewEmail("");
               setNewNote("");
+              setNewTestPayment(false);
             }}
             disabled={isBusy || !newEmail.trim()}
           >
@@ -339,6 +403,7 @@ const AdminSistema: React.FC = () => {
                 <th style={s.th}>Motivo</th>
                 <th style={s.th}>Liberado por</th>
                 <th style={s.th}>Quando</th>
+                <th style={s.th}>PIX de teste</th>
                 <th style={s.th} />
               </tr>
             </thead>
@@ -349,6 +414,24 @@ const AdminSistema: React.FC = () => {
                   <td style={s.td}>{entry.note || "—"}</td>
                   <td style={s.td}>{entry.created_by || "—"}</td>
                   <td style={s.td}>{formatDate(entry.created_at)}</td>
+                  <td style={s.td}>
+                    {(() => {
+                      const on = testers.has(entry.email.toLowerCase());
+                      return (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={on}
+                          aria-label={`PIX de teste de R$ 1,00 para ${entry.email}`}
+                          style={{ ...s.ghostBtn, ...(on ? s.testOn : {}), ...(isBusy ? s.btnOff : {}) }}
+                          onClick={() => send({ action: "setTestPayment", email: entry.email, on: !on })}
+                          disabled={isBusy}
+                        >
+                          {on ? "R$ 1,00 ligado" : "Desligado"}
+                        </button>
+                      );
+                    })()}
+                  </td>
                   <td style={s.td}>
                     <button
                       type="button"
