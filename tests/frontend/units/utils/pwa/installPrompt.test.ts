@@ -29,7 +29,7 @@ describe("installPrompt", () => {
 
   it("sem convite, não oferece o botão", async () => {
     captureInstallPrompt();
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, installed: false });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false });
     await expect(promptInstall()).resolves.toBe("unavailable");
   });
 
@@ -60,7 +60,7 @@ describe("installPrompt", () => {
     window.dispatchEvent(event);
     await expect(promptInstall()).resolves.toBe("accepted");
     expect(event.prompt).toHaveBeenCalledTimes(1);
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, installed: true });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true });
     await expect(promptInstall()).resolves.toBe("unavailable");
   });
 
@@ -68,14 +68,14 @@ describe("installPrompt", () => {
     captureInstallPrompt();
     window.dispatchEvent(fakePrompt("dismissed"));
     await expect(promptInstall()).resolves.toBe("dismissed");
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, installed: false });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: false });
   });
 
   it("appinstalled marca como instalado", () => {
     captureInstallPrompt();
     window.dispatchEvent(fakePrompt("accepted"));
     window.dispatchEvent(new Event("appinstalled"));
-    expect(getInstallPromptState()).toEqual({ canPrompt: false, installed: true });
+    expect(getInstallPromptState()).toEqual({ canPrompt: false, capturedPath: null, installed: true });
   });
 
   it("se o Chrome falhar ao abrir a janela, cai nos passos pelo menu", async () => {
@@ -85,5 +85,16 @@ describe("installPrompt", () => {
     window.dispatchEvent(event);
     await expect(promptInstall()).resolves.toBe("unavailable");
     expect(getInstallPromptState().canPrompt).toBe(false);
+  });
+
+  it("guarda a tela em que o convite chegou (app do admin x app dos peregrinos)", () => {
+    captureInstallPrompt();
+    window.history.pushState({}, "", "/admin/inscritos");
+    window.dispatchEvent(fakePrompt("accepted"));
+    expect(getInstallPromptState().capturedPath).toBe("/admin/inscritos");
+
+    window.history.pushState({}, "", "/dashboard");
+    window.dispatchEvent(fakePrompt("accepted"));
+    expect(getInstallPromptState().capturedPath).toBe("/dashboard");
   });
 });

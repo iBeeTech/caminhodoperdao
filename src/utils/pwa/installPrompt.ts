@@ -21,6 +21,12 @@ export type InstallOutcome = "accepted" | "dismissed" | "unavailable";
 export interface InstallPromptState {
   /** O Chrome deixou instalar agora com um toque. */
   canPrompt: boolean;
+  /**
+   * Tela em que o convite chegou. O convite vale para o manifesto que a página
+   * apontava naquela hora: chegado fora de /admin, instala o app dos
+   * peregrinos, e não o do admin (ver utils/pwa/adminApp).
+   */
+  capturedPath: string | null;
   /** A instalação terminou nesta visita. */
   installed: boolean;
 }
@@ -28,19 +34,21 @@ export interface InstallPromptState {
 const ROTA_INSTALAR = "/instalar";
 
 let deferred: BeforeInstallPromptEvent | null = null;
+let capturedPath: string | null = null;
 let installed = false;
-let snapshot: InstallPromptState = { canPrompt: false, installed: false };
+let snapshot: InstallPromptState = { canPrompt: false, capturedPath: null, installed: false };
 let captured = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
-  snapshot = { canPrompt: deferred !== null, installed };
+  snapshot = { canPrompt: deferred !== null, capturedPath: deferred ? capturedPath : null, installed };
   listeners.forEach(l => l());
 }
 
 function onBeforeInstallPrompt(event: Event): void {
   if (window.location.pathname.startsWith(ROTA_INSTALAR)) event.preventDefault();
   deferred = event as BeforeInstallPromptEvent;
+  capturedPath = window.location.pathname;
   notify();
 }
 
@@ -97,8 +105,9 @@ export function __resetInstallPromptForTests(): void {
     window.removeEventListener("appinstalled", onAppInstalled);
   }
   deferred = null;
+  capturedPath = null;
   installed = false;
   captured = false;
   listeners.clear();
-  snapshot = { canPrompt: false, installed: false };
+  snapshot = { canPrompt: false, capturedPath: null, installed: false };
 }
