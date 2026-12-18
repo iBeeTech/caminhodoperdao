@@ -41,7 +41,24 @@ function readSession(): UserSession {
 export function useUserSession(): UserSession {
   const [session, setSession] = useState<UserSession>(readSession);
 
-  useEffect(() => subscribeUserSession(() => setSession(readSession())), []);
+  useEffect(() => {
+    const reler = () =>
+      setSession(atual => {
+        const nova = readSession();
+        return nova.isLoggedIn === atual.isLoggedIn && nova.email === atual.email ? atual : nova;
+      });
+    const pararDeOuvir = subscribeUserSession(reler);
+    // O app instalado fica aberto em segundo plano por dias: ao voltar para a
+    // tela, confere de novo se o token não venceu nesse meio-tempo.
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") reler();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      pararDeOuvir();
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
+  }, []);
 
   return session;
 }

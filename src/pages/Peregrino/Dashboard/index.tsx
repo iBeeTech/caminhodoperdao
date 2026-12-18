@@ -11,6 +11,7 @@ import DependentesCard from "../components/DependentesCard";
 import { dashboardStyles as s } from "./dashboard.styles";
 import { EDITION_THEMES } from "../../../data/editions";
 import { useNextEdition } from "../../../hooks/useWalks";
+import { useAppMode } from "../../../utils/pwa/appMode";
 import {
   EMPTY_PROFILE,
   Me,
@@ -47,6 +48,7 @@ import {
 const PeregrinoDashboard: React.FC = () => {
   const nextEdition = useNextEdition();
   const navigate = useNavigate();
+  const appMode = useAppMode();
 
   const [me, setMe] = React.useState<Me | null>(null);
   const [available, setAvailable] = React.useState<number[]>([]);
@@ -286,6 +288,25 @@ const PeregrinoDashboard: React.FC = () => {
   const firstName = me.profile.name.trim().split(" ")[0];
   const walkedCount = me.years.length;
 
+  const estatisticas = (
+    <div style={s.stats}>
+      {[
+        { icon: "🥾", value: walkedCount, label: "caminhadas declaradas" },
+        { icon: "📅", value: editions.length, label: "edições já realizadas" },
+        { icon: "🏅", value: me.badges.length, label: "medalhas conquistadas" },
+      ].map(item => (
+        <div key={item.label} style={s.stat}>
+          <span style={s.statIcon} aria-hidden="true">
+            {item.icon}
+          </span>
+          <p style={s.statValue}>{item.value}</p>
+          <p style={s.statLabel}>{item.label}</p>
+          <span style={s.statAccent} aria-hidden="true" />
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <>
       <Header />
@@ -304,22 +325,7 @@ const PeregrinoDashboard: React.FC = () => {
                   }. Cada pedra acesa é uma edição sua.`}
             </p>
 
-            <div style={s.stats}>
-              {[
-                { icon: "🥾", value: walkedCount, label: "caminhadas declaradas" },
-                { icon: "📅", value: editions.length, label: "edições já realizadas" },
-                { icon: "🏅", value: me.badges.length, label: "medalhas conquistadas" },
-              ].map(item => (
-                <div key={item.label} style={s.stat}>
-                  <span style={s.statIcon} aria-hidden="true">
-                    {item.icon}
-                  </span>
-                  <p style={s.statValue}>{item.value}</p>
-                  <p style={s.statLabel}>{item.label}</p>
-                  <span style={s.statAccent} aria-hidden="true" />
-                </div>
-              ))}
-            </div>
+            {!appMode && estatisticas}
           </div>
 
           {/* A inscrição vem primeiro entre os cartões: é a única coisa da tela
@@ -338,6 +344,10 @@ const PeregrinoDashboard: React.FC = () => {
           {/* Logo depois da própria inscrição: quem inscreve a mãe ou os avós
               procura aqui, perto da inscrição, e não no perfil. */}
           <DependentesCard onSessionExpired={() => navigate("/entrar", { replace: true })} />
+
+          {/* No app, Meu Caminho é a tela de abertura: a inscrição vem logo
+              depois do "que bom te ver", e os números descem para cá. */}
+          {appMode && estatisticas}
 
           {EDITION_THEMES[me.currentYear] && (
             <div style={s.themeCallout}>

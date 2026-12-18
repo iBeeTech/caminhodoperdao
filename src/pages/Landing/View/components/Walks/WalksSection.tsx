@@ -32,7 +32,7 @@ import {
  * só como padrão.
  */
 
-function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info"; label: string } | null {
+export function statusBadge(walk: WalkInfo): { tone: "open" | "soon" | "closed" | "info"; label: string } | null {
   const registration = walk.next?.registration;
   const phase = registrationPhase(walk);
   if (!walk.next) return { tone: "info", label: "Em preparação" };
