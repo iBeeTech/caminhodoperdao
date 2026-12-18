@@ -44,3 +44,7 @@ scripts/modelos/
 # motor wasm do onnxruntime, copiado do node_modules pelo scripts/copiar-ort-wasm.js
 # (prebuild). Ver o cabeçalho do script para o porquê de não versionar.
 public/ort/
+
+# Playwright (tests/mobile)
+/tests/mobile/relatorio/
+/tests/mobile/resultados/
