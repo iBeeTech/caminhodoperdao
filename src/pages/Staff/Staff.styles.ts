@@ -2,7 +2,7 @@ import styled from "styled-components";
 import { theme } from "../../styles/theme";
 
 export const StaffPage = styled.main`
-  min-height: 100vh;
+  min-height: var(--cpd-tela-cheia, 100vh);
   background: linear-gradient(160deg, ${theme.colors.gradientStart}, ${theme.colors.gradientEnd});
   display: flex;
   align-items: flex-start;

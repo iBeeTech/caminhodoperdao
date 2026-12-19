@@ -1,7 +1,7 @@
 import styled from "styled-components";
 
 export const TermsPageWrapper = styled.div`
-  min-height: 100vh;
+  min-height: var(--cpd-tela-cheia, 100vh);
   display: flex;
   flex-direction: column;
   background: ${({ theme }) => theme.colors?.background ?? "#f5f5f5"};

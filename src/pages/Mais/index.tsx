@@ -1,7 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 import { Header } from "../../components";
-import { APP_CROMO } from "../../components/app/AppChrome";
+import { TELA_CHEIA } from "../../components/app/AppChrome";
 import { IconSeta } from "../../components/app/AppIcons";
 import { theme } from "../../styles/theme";
 import { useUserSession } from "../../utils/auth/useUserSession";
@@ -175,7 +175,7 @@ const c = theme.colors;
 
 const Tela = styled.div`
   /* Só o espaço entre as barras do app: lista curta não rola à toa. */
-  min-height: calc(100vh - ${APP_CROMO});
+  min-height: ${TELA_CHEIA};
   background: #f2f3f7;
 `;
 

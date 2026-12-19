@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import styled from "styled-components";
 import { Header } from "../../components";
-import { APP_CROMO } from "../../components/app/AppChrome";
+import { TELA_CHEIA } from "../../components/app/AppChrome";
 import { IconSeta } from "../../components/app/AppIcons";
 import { WalkInfo, shortDate } from "../../data/walks";
 import { useWalks } from "../../hooks/useWalks";
@@ -160,7 +160,7 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
 const c = theme.colors;
 
 const Tela = styled.div`
-  min-height: calc(100vh - ${APP_CROMO});
+  min-height: ${TELA_CHEIA};
   background: #f2f3f7;
 `;
 

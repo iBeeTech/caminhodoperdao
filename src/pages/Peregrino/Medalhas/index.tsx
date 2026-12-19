@@ -21,7 +21,7 @@ import { useScrollToHash } from "../../../hooks/useScrollToHash";
 const c = theme.colors;
 
 const s: Record<string, React.CSSProperties> = {
-  page: { minHeight: "100vh", background: c.background, padding: "28px 16px 64px" },
+  page: { minHeight: "var(--cpd-tela-cheia, 100vh)", background: c.background, padding: "28px 16px 64px" },
   shell: { maxWidth: 900, margin: "0 auto" },
   eyebrow: {
     color: c.goldDark,

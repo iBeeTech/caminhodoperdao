@@ -34,7 +34,7 @@ interface LinkInfo {
 }
 
 const s: Record<string, React.CSSProperties> = {
-  page: { minHeight: "100vh", background: c.background, padding: "32px 16px 64px" },
+  page: { minHeight: "var(--cpd-tela-cheia, 100vh)", background: c.background, padding: "32px 16px 64px" },
   shell: { maxWidth: 720, margin: "0 auto" },
   eyebrow: {
     color: c.goldDark, fontSize: 12, fontWeight: 700, letterSpacing: 1.6,

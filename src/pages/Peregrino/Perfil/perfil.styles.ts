@@ -11,7 +11,7 @@ const c = theme.colors;
 
 export const perfilStyles: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: "100vh",
+    minHeight: "var(--cpd-tela-cheia, 100vh)",
     background: `linear-gradient(165deg, ${c.gradientStart} 0%, #0f1836 100%)`,
     padding: "28px 16px 64px",
   },

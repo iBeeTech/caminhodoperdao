@@ -1,7 +1,7 @@
 import styled from "styled-components";
 
 export const Page = styled.div`
-  min-height: 100vh;
+  min-height: var(--cpd-tela-cheia, 100vh);
 `;
 
 export const Main = styled.main`
