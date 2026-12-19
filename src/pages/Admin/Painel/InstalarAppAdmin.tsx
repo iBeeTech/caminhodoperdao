@@ -5,7 +5,7 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from "../../../utils/pwa/installPrompt";
-import { abertoPeloAppAdmin, ehRotaAdmin } from "../../../utils/pwa/adminApp";
+import { ehHostAdmin, enderecoDoAppAdmin } from "../../../utils/pwa/adminApp";
 import { AddSquareIcon, DotsVerticalIcon, ShareIcon } from "../../Instalar/Icons";
 
 /**
@@ -15,8 +15,10 @@ import { AddSquareIcon, DotsVerticalIcon, ShareIcon } from "../../Instalar/Icons
  * abre direto em /admin e continua pedindo o login de admin. Ver
  * utils/pwa/adminApp.
  *
- * - Aberto pelo app do admin: não aparece. Pelo app dos peregrinos: explica
- *   que é preciso abrir /admin no navegador. Escondido: vira uma linha que reabre.
+ * - O app do admin mora em admin.caminhodoperdao.com.br (ver utils/pwa/adminApp).
+ *   No site principal o cartão leva para lá; no endereço do admin, ensina a
+ *   instalar. Aberto pelo próprio app do admin: não aparece. Escondido: vira
+ *   uma linha que reabre.
  * - Android/computador com o convite do Chrome: um botão instala na hora.
  * - Sem convite: os passos pelo menu do Chrome.
  * - iPhone: os passos pelo Compartilhar do Safari (a Apple não deixa botão).
@@ -88,26 +90,10 @@ const InstalarAppAdmin: React.FC = () => {
     getInstallPromptState,
   );
 
-  // Dentro do próprio app do admin, nada a oferecer.
-  if (noApp && abertoPeloAppAdmin()) return null;
+  const noEnderecoDoAdmin = ehHostAdmin(window.location.hostname);
 
-  // Dentro do app dos peregrinos o menu do navegador não instala outro app:
-  // só dá para explicar o caminho.
-  if (noApp) {
-    return (
-      <section style={s.card} aria-label="Instalar o app do admin">
-        <img src="/icons/admin-icon-192.png" alt="" style={s.icone} />
-        <div style={s.corpo}>
-          <p style={s.titulo}>Existe um app só do admin</p>
-          <p style={s.texto}>
-            Você está no app dos peregrinos. Para instalar o do admin, abra
-            caminhodoperdao.com.br/admin no {plataforma.os === "ios" ? "Safari" : "Chrome"} e
-            siga os passos que aparecem aqui.
-          </p>
-        </div>
-      </section>
-    );
-  }
+  // Dentro do próprio app do admin, nada a oferecer.
+  if (noApp && noEnderecoDoAdmin) return null;
 
   // Dispensado vira uma linha só, para dar para voltar aos passos.
   if (dispensado) {
@@ -131,10 +117,9 @@ const InstalarAppAdmin: React.FC = () => {
     );
   }
 
-  // Só usa o convite do Chrome se ele chegou numa tela do admin: o que chega
-  // em outra tela instala o app dos peregrinos.
-  const podeBotao = convite.canPrompt && ehRotaAdmin(convite.capturedPath ?? "");
-  const instalado = convite.installed && ehRotaAdmin(convite.installedPath ?? "");
+  // No endereço do admin, o convite do Chrome é sempre o do app do admin.
+  const podeBotao = convite.canPrompt;
+  const instalado = convite.installed;
 
   const dispensar = () => {
     try {
@@ -151,7 +136,27 @@ const InstalarAppAdmin: React.FC = () => {
   };
 
   let conteudo: React.ReactNode;
-  if (instalado) {
+  if (!noEnderecoDoAdmin) {
+    // No site principal o celular acha que o /admin já é do app dos
+    // peregrinos; o app do admin só instala no endereço próprio.
+    const endereco = enderecoDoAppAdmin();
+    conteudo = (
+      <>
+        <p style={s.texto}>
+          Ele fica no endereço <strong>admin.caminhodoperdao.com.br</strong>. Abra esse endereço
+          no {plataforma.os === "ios" ? "Safari" : "Chrome"}, entre com o mesmo login e siga os
+          passos que aparecem lá.
+        </p>
+        {endereco && (
+          <div style={s.acoes}>
+            <a href={endereco} style={{ ...s.botao, textDecoration: "none" }}>
+              Abrir o endereço do admin
+            </a>
+          </div>
+        )}
+      </>
+    );
+  } else if (instalado) {
     conteudo = (
       <p style={s.texto} role="status">
         Pronto! Procure o ícone verde <strong>ADMIN</strong> na tela de início do celular.

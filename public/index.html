@@ -58,15 +58,28 @@
     -->
   <link rel="manifest" href="%PUBLIC_URL%/manifest.json" crossorigin="use-credentials" />
   <!--
-      O admin tem app próprio (ícone verde "ADMIN", abre em /admin). Nas telas
-      de /admin a página aponta para outro manifesto e outro ícone do iPhone já
-      antes do app carregar: é nessa hora que o Chrome decide se oferece a
-      instalação. As trocas de tela sem recarregar ficam com o
-      ManifestDaRota (src/utils/pwa/adminApp.ts tem os mesmos valores).
+      O admin tem app próprio (ícone verde "ADMIN") no endereço
+      admin.caminhodoperdao.com.br. Nele a página aponta para outro manifesto e
+      outro ícone do iPhone já antes do app carregar (é nessa hora que o Chrome
+      decide se oferece a instalação), "/" vai para /admin e as telas que não
+      são do admin voltam para o site principal. Os valores são os de
+      src/utils/pwa/adminApp.ts; as trocas de tela sem recarregar ficam com o
+      ManifestDaRota.
     -->
   <script>
     (function () {
-      if (!/^\/admin(\/|$)/.test(window.location.pathname)) return;
+      var host = window.location.hostname.toLowerCase();
+      if (host.indexOf("admin.") !== 0) return;
+      var caminho = window.location.pathname;
+      if (!/^\/admin(\/|$)/.test(caminho)) {
+        if (caminho === "/" || caminho === "") {
+          window.location.replace("/admin" + window.location.search);
+        } else {
+          var porta = window.location.port ? ":" + window.location.port : "";
+          window.location.replace(window.location.protocol + "//" + host.slice(6) + porta + caminho + window.location.search + window.location.hash);
+        }
+        return;
+      }
       var trocar = function (seletor, atributo, valor) {
         var el = document.querySelector(seletor);
         if (el) el.setAttribute(atributo, valor);
@@ -75,6 +88,8 @@
       trocar('link[rel="apple-touch-icon"]', "href", "%PUBLIC_URL%/icons/admin-apple-touch-icon.png");
       trocar('meta[name="apple-mobile-web-app-title"]', "content", "Admin CdP");
       trocar('meta[name="theme-color"]', "content", "#14532d");
+      var robots = document.querySelector('meta[name="robots"]');
+      if (robots) robots.setAttribute("content", "noindex, nofollow");
     })();
   </script>
 

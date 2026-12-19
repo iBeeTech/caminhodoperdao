@@ -1,4 +1,5 @@
 import React from "react";
+import { origemDoSite } from "../../../utils/pwa/adminApp";
 
 /**
  * Link da equipe (/staff?c=CÓDIGO), dentro de /admin/cortesias, só para o
@@ -32,7 +33,7 @@ const s: Record<string, React.CSSProperties> = {
   primary: { background: "#1f7a3d", borderColor: "#1f7a3d", color: "#fff" },
 };
 
-export function staffLink(code: string, origin: string = window.location.origin): string {
+export function staffLink(code: string, origin: string = origemDoSite()): string {
   return `${origin}/staff?c=${encodeURIComponent(code)}`;
 }
 

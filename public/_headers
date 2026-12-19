@@ -13,3 +13,7 @@
 /manifest-admin.json
   Content-Type: application/manifest+json
   Cache-Control: no-cache
+
+# Endereço do app do admin (src/utils/pwa/adminApp.ts): fora dos buscadores.
+https://admin.caminhodoperdao.com.br/*
+  X-Robots-Tag: noindex, nofollow

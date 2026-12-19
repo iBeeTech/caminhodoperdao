@@ -1,18 +1,21 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
-import { aplicarAppDaRota } from "../../utils/pwa/adminApp";
+import { aplicarAppDaPagina, destinoForaDoAdmin } from "../../utils/pwa/adminApp";
 
 /**
- * Mantém o manifesto (e o ícone do iPhone) de acordo com a tela aberta: app do
- * admin em /admin, app dos peregrinos no resto. A primeira carga já vem certa
- * pelo script do public/index.html; este componente cuida das trocas de tela
- * sem recarregar. Ver utils/pwa/adminApp.
+ * Cuida do endereço próprio do admin (admin.caminhodoperdao.com.br) quando o
+ * roteador troca de tela sem recarregar: mantém o manifesto do app do admin e
+ * manda de volta para o site principal quem sai do /admin por um link interno.
+ * A primeira carga já vem certa pelo script do public/index.html. Ver
+ * utils/pwa/adminApp.
  */
 const ManifestDaRota: React.FC = () => {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   React.useEffect(() => {
-    aplicarAppDaRota(document, pathname);
-  }, [pathname]);
+    aplicarAppDaPagina(document, window.location.hostname);
+    const destino = destinoForaDoAdmin({ ...window.location, pathname, search, hash });
+    if (destino) window.location.replace(destino);
+  }, [pathname, search, hash]);
   return null;
 };
 
