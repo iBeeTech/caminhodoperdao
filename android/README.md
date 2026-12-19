@@ -47,6 +47,61 @@ Dados do app:
 - **Abre em:** `/?utm_source=android_app` (no Amplitude, quem instalou pelo Chrome aparece como `utm_source=pwa`)
 - **Versão:** 1.0.0 (versionCode 1)
 
+## APK para instalar direto, sem a Play
+
+Para mandar o app ao pessoal (WhatsApp, e-mail) antes de ele estar na Play.
+
+### Gerar
+
+1. GitHub › **Actions** › **APK do app Android** › **Run workflow** (branch `main`).
+2. No fim da execução, baixe o artefato `caminho-do-perdao` (é um .zip com o
+   `.apk` e o `assetlinks.json`). O artefato fica 30 dias no GitHub.
+
+O workflow também roda sozinho em todo PR ou push na `main` que mexa em `android/`.
+
+### Chave (uma vez)
+
+O APK precisa ser sempre assinado com a **mesma** chave. Se a chave mudar, o
+celular de quem já instalou recusa a versão nova (tem que desinstalar antes).
+A chave fica só nos segredos do repositório, nunca no código:
+
+```bash
+cd android
+keytool -genkeypair -v -keystore upload-keystore.jks -alias upload \
+  -keyalg RSA -keysize 2048 -validity 10000 -storetype PKCS12
+base64 -w0 upload-keystore.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R iBeeTech/caminhodoperdao
+gh secret set ANDROID_KEYSTORE_PASSWORD -R iBeeTech/caminhodoperdao   # cola a senha do .jks
+gh secret set ANDROID_KEY_ALIAS -R iBeeTech/caminhodoperdao -b upload
+```
+
+Guarde o `upload-keystore.jks` e a senha fora do computador. É a mesma chave de
+upload do passo 2 abaixo, então serve também para a Play.
+
+Sem esses segredos o workflow ainda gera um APK, mas com uma chave descartável:
+serve só para ver se instala.
+
+### Tirar a barra do navegador
+
+Copie o `assetlinks.json` do artefato para `../public/.well-known/assetlinks.json`
+e faça o deploy. Quando o app for para a Play, acrescente nesse mesmo arquivo o
+SHA-256 da chave da Play (passo 6), sem apagar o que já está lá.
+
+### Quando gerar um APK novo
+
+Quase nunca. O app mostra o site, então **todo deploy do site já chega em quem
+instalou**. Só precisa de APK novo se mudar nome, ícone, cor ou endereço: aumente
+`versionCode`/`versionName` em `app/build.gradle` e no `twa-manifest.json` e
+rode o workflow de novo.
+
+### Limites
+
+- **iPhone não instala APK.** No iPhone, o caminho é abrir o site no Safari ›
+  Compartilhar › Adicionar à Tela de Início (a página `/instalar` explica).
+- O app usa o navegador do celular por baixo (Chrome, de preferência). Em celular
+  sem Chrome atualizado, abre como uma aba do navegador.
+- Quem instalar pelo APK e depois quiser a versão da Play precisa desinstalar
+  antes, porque a Play assina com outra chave.
+
 ## Passo a passo
 
 ### 0. Antes de tudo: subir o site com a PWA
