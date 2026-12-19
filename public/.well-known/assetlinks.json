@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.caminhodoperdao.app",
+      "sha256_cert_fingerprints": [
+        "D8:F0:19:E3:F8:35:45:72:5F:09:A5:F2:88:20:EB:A4:94:A4:54:A3:84:44:E3:1C:94:43:A3:06:EF:1B:B9:D8"
+      ]
+    }
+  }
+]
