@@ -157,7 +157,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // falharam (migration 047), em segundo plano.
   await emSegundoPlano(context, reenviarEmailsQueFalharam(context.env));
 
-  return new Response(JSON.stringify({ registrations: result.results ?? [] }), {
+  // A caminhada em andamento vai junto: é ela que a tela abre por padrão, mesmo
+  // sem nenhuma inscrição ainda (a Quaresma 2027 nasce com zero inscritos).
+  const edition = getCurrentEdition(context.env);
+
+  return new Response(JSON.stringify({ edition, registrations: result.results ?? [] }), {
     status: 200,
     headers: { "Content-Type": "application/json", ...CORS },
   });
