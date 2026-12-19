@@ -4,6 +4,7 @@ import { isSuperAdmin } from "../../../utils/auth/superAdmin";
 import { byName, formatDob, formatName, hasText, inc, norm } from "./format";
 import { Registration, Tshirt } from "./types";
 import LatePaymentsPanel from "./LatePaymentsPanel";
+import { WALK_NAMES, WALKS_IN_YEAR_ORDER, WalkKey } from "../Caminhadas/helpers";
 
 const STORAGE_KEY = "admin_jwt";
 const PAGE_SIZE = 50;
@@ -143,11 +144,15 @@ const InscritosPage: React.FC = () => {
   const [fMed, setFMed] = React.useState("");
   const [fRestr, setFRestr] = React.useState("");
   const [fStaff, setFStaff] = React.useState("");
-  // null = o admin ainda não escolheu; cai na edição mais recente (ver anoAtivo).
+  // null = o admin ainda não escolheu; cai na caminhada em andamento (ver anoAtivo).
   // "" = ele escolheu "Todos" de propósito. São coisas diferentes: sem essa
   // distinção a tela abriria somando edições, e os contadores do topo — vagas,
   // mosteiro, pagos — misturariam anos e não significariam nada.
+  // Guarda a chave "ano:caminhada" (ex.: "2026:agosto"). O nome fAno ficou do
+  // tempo em que o ano sozinho identificava a edição.
   const [fAno, setFAno] = React.useState<string | null>(null);
+  // Caminhada em andamento, como o servidor devolve. É nela que a tela abre.
+  const [currentEdition, setCurrentEdition] = React.useState<{ year: number; walk: string } | null>(null);
   const [fAniversariante, setFAniversariante] = React.useState(false);
   // filtros camisetas
   const [cNome, setCNome] = React.useState("");
@@ -180,6 +185,7 @@ const InscritosPage: React.FC = () => {
         const d1 = await r1.json();
         const d2 = await r2.json();
         setRegs(d1.registrations ?? []);
+        setCurrentEdition(d1.edition ?? null);
         setTshirts(d2.tshirts ?? []);
       })
       .catch(() => setAuthError(true))
@@ -267,24 +273,44 @@ const InscritosPage: React.FC = () => {
     return Math.abs(bday - ref) <= week;
   };
 
-  // Os anos vêm dos próprios dados, não de uma lista fixa: assim a edição nova
-  // aparece no filtro sozinha, sem ninguém lembrar de mexer aqui.
+  // Desde 17/12/2026 o ano sozinho não identifica a edição: 2027 tem Quaresma
+  // (março) e agosto. A edição é o PAR (ano, caminhada), e o filtro também.
+  // As opções vêm dos dados mais a caminhada em andamento — assim a Quaresma
+  // aparece no filtro, com zero, antes da primeira inscrição.
+  const editionKey = (r: Registration) => `${r.event_year ?? ""}:${r.walk ?? "agosto"}`;
   const anosDisponiveis = React.useMemo(() => {
-    const anos = new Set<number>();
-    for (const r of regs) if (r.event_year) anos.add(r.event_year);
-    return [...anos].sort((a, b) => b - a);
-  }, [regs]);
+    const keys = new Set<string>();
+    for (const r of regs) if (r.event_year) keys.add(editionKey(r));
+    if (currentEdition) keys.add(`${currentEdition.year}:${currentEdition.walk}`);
+    const order = (k: string) => {
+      const [y, w] = k.split(":");
+      return Number(y) * 10 + WALKS_IN_YEAR_ORDER.indexOf(w as WalkKey);
+    };
+    return [...keys].sort((a, b) => order(b) - order(a));
+  }, [regs, currentEdition]);
 
-  // Ano que está valendo agora: o escolhido, ou a edição mais recente enquanto
-  // ninguém escolheu. Derivado em render, sem useEffect — a lista chega por
-  // fetch, e um efeito só para gravar isto no estado criaria um render a mais
-  // exibindo o ano errado no meio do caminho.
-  const anoAtivo = fAno ?? (anosDisponiveis.length ? String(anosDisponiveis[0]) : "");
+  const editionLabel = (k: string) => {
+    const [y, w] = k.split(":");
+    return `${WALK_NAMES[w as WalkKey] ?? w} ${y}`;
+  };
 
-  // Tudo do ano ativo, antes dos outros filtros: é desta lista que saem os
-  // contadores do topo e os números que aparecem nos próprios filtros.
+  // Caminhada que está valendo agora: a escolhida, ou a em andamento enquanto
+  // ninguém escolheu (a mais recente dos dados, se o servidor não disse qual).
+  // Derivado em render, sem useEffect — a lista chega por fetch, e um efeito
+  // só para gravar isto no estado criaria um render a mais exibindo a
+  // caminhada errada no meio do caminho.
+  const anoAtivo =
+    fAno ??
+    (currentEdition
+      ? `${currentEdition.year}:${currentEdition.walk}`
+      : anosDisponiveis.length
+        ? anosDisponiveis[0]
+        : "");
+
+  // Tudo da caminhada ativa, antes dos outros filtros: é desta lista que saem
+  // os contadores do topo e os números que aparecem nos próprios filtros.
   const regsDoAno = React.useMemo(
-    () => (anoAtivo ? regs.filter((r) => String(r.event_year ?? "") === anoAtivo) : regs),
+    () => (anoAtivo ? regs.filter((r) => editionKey(r) === anoAtivo) : regs),
     [regs, anoAtivo]
   );
 
@@ -514,22 +540,22 @@ const InscritosPage: React.FC = () => {
               </button>
               {anosDisponiveis.length > 0 && (
                 <label style={s.field}>
-                  Ano
+                  Caminhada
                   <select
                     style={s.miniSelect}
                     value={anoAtivo}
                     onChange={(e) => setFAno(e.target.value)}
                   >
-                    {anosDisponiveis.map((ano) => (
-                      <option key={ano} value={String(ano)}>
-                        {ano} ({regs.filter((r) => r.event_year === ano).length})
+                    {anosDisponiveis.map((k) => (
+                      <option key={k} value={k}>
+                        {editionLabel(k)} ({regs.filter((r) => editionKey(r) === k).length})
                       </option>
                     ))}
                     {/* Por último de propósito: "Todos" mistura edições e é o
                         único valor em que os contadores do topo somam anos
                         diferentes. Serve para busca por nome, não para conferir
                         vagas. */}
-                    <option value="">Todos os anos</option>
+                    <option value="">Todas as caminhadas</option>
                   </select>
                 </label>
               )}

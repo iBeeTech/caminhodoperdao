@@ -7,6 +7,11 @@ export type Status = "PENDING" | "PAID" | "CANCELED";
 export interface Registration {
   /** Edição a que a inscrição pertence (migration 025). Nulo em linha antiga. */
   event_year: number | null;
+  /**
+   * Caminhada (migration 040): "agosto" | "quaresma" | "advento". O arquivo de
+   * 2026 (registrations_old) vem sempre como "agosto".
+   */
+  walk?: string | null;
   id: string;
   name: string;
   phone: string | null;
