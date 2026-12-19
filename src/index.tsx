@@ -12,7 +12,6 @@ import { canTrackAnalytics, CONSENT_CHANGE_EVENT } from './utils/consent';
 import { installAdminSessionGuard } from './utils/auth/adminSessionGuard';
 import { registerServiceWorker } from './serviceWorkerRegistration';
 import { captureInstallPrompt } from './utils/pwa/installPrompt';
-import { guardarPrimeiraRota } from './utils/pwa/adminApp';
 
 // Antes de qualquer render: uma tela de admin busca dados já ao montar, e é
 // justamente essa primeira chamada que descobre a sessão vencida.
@@ -21,10 +20,6 @@ installAdminSessionGuard();
 // O Chrome oferece a instalação uma vez, logo no início; a tela /instalar usa
 // esse convite depois. Precisa estar escutando antes do primeiro render.
 captureInstallPrompt();
-
-// Para saber, dentro de um app instalado, se ele é o do admin ou o dos
-// peregrinos (cada um começa numa tela diferente).
-guardarPrimeiraRota();
 
 /**
  * Componente wrapper para inicializar Amplitude pós-hidratação

@@ -1,4 +1,5 @@
 import React from "react";
+import { origemDoSite } from "../../../utils/pwa/adminApp";
 import { Link } from "react-router-dom";
 import AuthNotice from "../AuthNotice";
 import { isSuperAdmin } from "../../../utils/auth/superAdmin";
@@ -101,7 +102,8 @@ const badge = (status: InviteStatus): React.CSSProperties => ({
   fontSize: "0.78rem", border: "1px solid", ...STATUS_STYLE[status],
 });
 
-const inviteLink = (code: string) => `${window.location.origin}/convite?convite=${code}`;
+// Do site principal, mesmo quando o admin está no endereço próprio dele.
+const inviteLink = (code: string) => `${origemDoSite()}/convite?convite=${code}`;
 
 const ConvitesPage: React.FC = () => {
   const token = React.useMemo(() => localStorage.getItem(STORAGE_KEY), []);

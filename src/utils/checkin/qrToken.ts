@@ -9,11 +9,18 @@
  * A mesma regra existe no servidor (`functions/_utils/checkin.ts`).
  */
 
+import { origemDoAdmin } from "../pwa/adminApp";
+
 const TOKEN_RE = /^[0-9a-f]{32}$/;
 
 export const CHECKIN_READER_PATH = "/admin/credenciamento/qr";
 
-export function checkinQrUrl(token: string, origin = window.location.origin): string {
+/**
+ * O link abre uma tela do admin, então em produção aponta para o endereço do
+ * app do admin, onde a equipe já está logada (ver utils/pwa/adminApp). O
+ * leitor do painel lê qualquer um: só o token importa.
+ */
+export function checkinQrUrl(token: string, origin = origemDoAdmin()): string {
   return `${origin}${CHECKIN_READER_PATH}?t=${encodeURIComponent(token)}`;
 }
 

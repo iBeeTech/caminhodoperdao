@@ -1,9 +1,9 @@
 /**
- * @jest-environment-options {"url": "https://caminhodoperdao.com.br/admin"}
+ * @jest-environment-options {"url": "https://admin.caminhodoperdao.com.br/admin"}
  */
 /**
- * Cartão "Instale o app do admin" no painel: cada aparelho vê só o caminho que
- * serve, e o botão do Chrome só aparece quando o convite é do app do admin.
+ * Cartão "Instale o app do admin" no painel, no endereço próprio do admin:
+ * cada aparelho vê só o caminho que serve.
  */
 
 import React from "react";
@@ -48,7 +48,6 @@ describe("InstalarAppAdmin", () => {
     __resetInstallPromptForTests();
     setStandalone(false);
     window.localStorage.clear();
-    window.sessionStorage.clear();
     window.history.pushState({}, "", "/admin");
     captureInstallPrompt();
   });
@@ -58,28 +57,6 @@ describe("InstalarAppAdmin", () => {
     setUserAgent(UA.androidChrome);
     const { container } = render(<InstalarAppAdmin />);
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it("no app dos peregrinos: explica que é preciso abrir /admin no navegador", () => {
-    setStandalone(true);
-    setUserAgent(UA.androidChrome);
-    window.sessionStorage.setItem("cpd_primeira_rota", "/");
-    render(<InstalarAppAdmin />);
-    expect(screen.getByText(/Você está no app dos peregrinos/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Instalar o app do admin/ })).not.toBeInTheDocument();
-  });
-
-  it("instalação que saiu de fora do admin não vira \"pronto\" no cartão", () => {
-    setUserAgent(UA.androidChrome);
-    window.history.pushState({}, "", "/instalar");
-    act(() => {
-      window.dispatchEvent(fakePrompt());
-      window.dispatchEvent(new Event("appinstalled"));
-    });
-    window.history.pushState({}, "", "/admin");
-    render(<InstalarAppAdmin />);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(screen.getByText("Instalar app")).toBeInTheDocument();
   });
 
   it("iPhone: passos do Compartilhar, sem botão", () => {
@@ -95,7 +72,7 @@ describe("InstalarAppAdmin", () => {
     expect(screen.getByText("Instalar app")).toBeInTheDocument();
   });
 
-  it("convite chegado no admin: botão instala na hora", async () => {
+  it("com o convite do Chrome: botão instala na hora", async () => {
     setUserAgent(UA.androidChrome);
     const convite = fakePrompt("accepted");
     act(() => {
@@ -107,18 +84,6 @@ describe("InstalarAppAdmin", () => {
     });
     expect(convite.prompt).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status")).toHaveTextContent("Procure o ícone verde ADMIN");
-  });
-
-  it("convite chegado fora do admin (app dos peregrinos): sem botão", () => {
-    setUserAgent(UA.androidChrome);
-    window.history.pushState({}, "", "/dashboard");
-    act(() => {
-      window.dispatchEvent(fakePrompt());
-    });
-    window.history.pushState({}, "", "/admin");
-    render(<InstalarAppAdmin />);
-    expect(screen.queryByRole("button", { name: "Instalar o app do admin" })).not.toBeInTheDocument();
-    expect(screen.getByText("Instalar app")).toBeInTheDocument();
   });
 
   it("esconder vira uma linha que reabre os passos", () => {

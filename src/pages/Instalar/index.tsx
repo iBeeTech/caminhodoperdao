@@ -14,7 +14,6 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from "../../utils/pwa/installPrompt";
-import { ehRotaAdmin } from "../../utils/pwa/adminApp";
 import {
   AddSquareIcon,
   CheckIcon,
@@ -606,13 +605,8 @@ const Instalar: React.FC = () => {
     typeof window === "undefined" ? false : isRunningStandalone(window),
   );
 
-  // Convite que chegou numa tela do admin instala o app do admin, e não este.
-  const canPrompt = prompt.canPrompt && !ehRotaAdmin(prompt.capturedPath ?? "");
-
-  const installedHere = prompt.installed && !ehRotaAdmin(prompt.installedPath ?? "");
-
   let content: React.ReactNode;
-  if (standalone || installedHere) {
+  if (standalone || prompt.installed) {
     content = <InstalledView alreadyInApp={standalone} />;
   } else if (platform.inAppBrowser) {
     content = <InAppView platform={platform} />;
@@ -621,12 +615,12 @@ const Instalar: React.FC = () => {
   } else if (platform.os === "android") {
     content = (
       <AndroidView
-        canPrompt={canPrompt}
+        canPrompt={prompt.canPrompt}
         notChrome={platform.androidNotChrome}
       />
     );
   } else {
-    content = <DesktopView canPrompt={canPrompt} />;
+    content = <DesktopView canPrompt={prompt.canPrompt} />;
   }
 
   return (
