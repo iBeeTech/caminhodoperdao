@@ -17,3 +17,9 @@
 # Endereço do app do admin (src/utils/pwa/adminApp.ts): fora dos buscadores.
 https://admin.caminhodoperdao.com.br/*
   X-Robots-Tag: noindex, nofollow
+
+# Prova que o app Android (APK) é do mesmo dono do site. Sem isso o app abre
+# com a barra do navegador. Ver android/README.md.
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: no-cache
