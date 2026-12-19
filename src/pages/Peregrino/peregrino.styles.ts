@@ -15,12 +15,12 @@ const c = theme.colors;
 
 export const peregrinoStyles: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: "100vh",
+    minHeight: "var(--cpd-tela-cheia, 100vh)",
     padding: "40px 20px",
     background: `linear-gradient(160deg, ${c.gradientStart} 0%, ${c.gradientEnd} 100%)`,
   },
   centered: {
-    minHeight: "100vh",
+    minHeight: "var(--cpd-tela-cheia, 100vh)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",

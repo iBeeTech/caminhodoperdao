@@ -16,7 +16,7 @@ const c = theme.colors;
 
 export const dashboardStyles: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: "100vh",
+    minHeight: "var(--cpd-tela-cheia, 100vh)",
     background: c.background,
     padding: "28px 16px 64px",
   },

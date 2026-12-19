@@ -68,6 +68,16 @@ test.describe("app instalado, sem conta", () => {
     await expect(abas(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Voltar" })).toHaveCount(0);
     await semRolagemLateral(page);
+    // Em celular de tela comum (não o SE), o login cabe inteiro, sem rolar.
+    const medidas = await page.evaluate(() => ({
+      pagina: document.documentElement.scrollHeight,
+      tela: window.innerHeight,
+    }));
+    if (medidas.tela >= 780) {
+      expect(medidas.pagina, `o login tem ${medidas.pagina}px para ${medidas.tela}px de tela`).toBeLessThanOrEqual(
+        medidas.tela + 1
+      );
+    }
   });
 
   test("outra tela do app leva ao login e volta para ela depois", async ({ page }) => {

@@ -38,8 +38,13 @@ import AppTopBar, { TOPBAR_HEIGHT } from "./AppTopBar";
 
 export const TABBAR_HEIGHT = 64;
 
-/** Altura das duas barras do app somadas (CSS), para descontar de 100vh. */
-export const APP_CROMO = `${TOPBAR_HEIGHT}px + ${TABBAR_HEIGHT}px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)`;
+/**
+ * Altura de "tela cheia" para as páginas: no navegador, 100vh; no app, só o
+ * espaço entre as barras (CSS var definida em AppModeStyle). Toda página que
+ * ocupava min-height 100vh usa esta var, senão rolava no app só por causa das
+ * barras (pedido de 18/12/2026: sem rolagem que não precisa).
+ */
+export const TELA_CHEIA = "var(--cpd-tela-cheia, 100vh)";
 
 const SEM_ABAS = [/^\/admin(\/|$)/, /^\/staff(\/|$)/, /^\/upload-fotos(\/|$)/];
 
@@ -338,11 +343,26 @@ const AppModeStyle = createGlobalStyle`
     padding-bottom: calc(${TABBAR_HEIGHT}px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Telas de "página cheia" feitas com style inline (min-height 100vh: entrar,
-     perfil, Meu Caminho) descontam as duas barras, para não rolarem só por
-     causa delas. */
-  html[data-app-barras="sim"] [style*="min-height: 100vh"] {
-    min-height: calc(100vh - ${APP_CROMO}) !important;
+  /* Altura de "tela cheia" no app: o que sobra entre as barras. 100vh primeiro
+     para celular sem suporte a dvh; dvh acompanha a barra do navegador. */
+  html[data-app-mode="app"] {
+    --cpd-tela-cheia: 100vh;
+    --cpd-tela-cheia: 100dvh;
+  }
+  html[data-app-barras="sim"] {
+    --cpd-tela-cheia: calc(100vh - ${TOPBAR_HEIGHT}px - env(safe-area-inset-top, 0px));
+    --cpd-tela-cheia: calc(100dvh - ${TOPBAR_HEIGHT}px - env(safe-area-inset-top, 0px));
+  }
+  html[data-app-barras="sim"][data-app-abas="sim"] {
+    --cpd-tela-cheia: calc(100vh - ${TOPBAR_HEIGHT}px - ${TABBAR_HEIGHT}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    --cpd-tela-cheia: calc(100dvh - ${TOPBAR_HEIGHT}px - ${TABBAR_HEIGHT}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+
+  /* A raiz não força 100vh no app: somada à barra de cima e ao espaço das abas,
+     ela sozinha fazia toda tela rolar. Quem ocupa a tela são as páginas. */
+  html[data-app-mode="app"] #root,
+  html[data-app-mode="app"] #root > div {
+    min-height: 0;
   }
 
   /* Botões e abas não selecionam texto no toque longo, como num app. */

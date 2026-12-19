@@ -1,7 +1,7 @@
 import styled from "styled-components";
 
 export const GalleryPage = styled.div`
-  min-height: 100vh;
+  min-height: var(--cpd-tela-cheia, 100vh);
   background: #f5f7fb;
 `;
 

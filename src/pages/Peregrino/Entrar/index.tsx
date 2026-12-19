@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { setUserToken } from "../../../utils/auth/userSession";
 import { destinoDepoisDoLogin } from "../../../utils/auth/voltar";
+import { useAppMode } from "../../../utils/pwa/appMode";
 import { peregrinoStyles } from "../peregrino.styles";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import logo from "../../../assets/logo.png";
@@ -62,6 +63,9 @@ const s = peregrinoStyles;
 
 const PeregrinoEntrar: React.FC = () => {
   const navigate = useNavigate();
+  // No app instalado o login é a tela de abertura: margens e logo menores para
+  // o formulário inteiro caber sem rolar (pedido de 18/12/2026).
+  const appMode = useAppMode();
   // Quem chegou pelo botão "Cadastrar-se" do cabeçalho já entra no passo de
   // criar conta: mostrar o formulário de login a quem disse que não tem conta é
   // fazer a pessoa procurar o link certo na tela.
@@ -328,9 +332,13 @@ const PeregrinoEntrar: React.FC = () => {
   };
 
   return (
-    <div style={s.centered}>
-      <form style={s.card} onSubmit={submit}>
-        <img src={logo} alt="Caminho do Perdão" style={s.logo} />
+    <div style={appMode ? { ...s.centered, padding: "16px 16px" } : s.centered}>
+      <form style={appMode ? { ...s.card, padding: "24px 20px" } : s.card} onSubmit={submit}>
+        <img
+          src={logo}
+          alt="Caminho do Perdão"
+          style={appMode ? { ...s.logo, width: 64, marginBottom: 12 } : s.logo}
+        />
         {step === "confirm" ? (
           <>
             <h1 style={s.title}>Confirme seu e-mail</h1>
@@ -480,11 +488,15 @@ const PeregrinoEntrar: React.FC = () => {
                 {CLOSED_NOTICE}
               </div>
             )}
-            <p style={s.help}>
-              {step === "login"
-                ? "Entre para ver sua inscrição, seu histórico e seu credenciamento."
-                : "Sua conta guarda suas inscrições e sua caminhada ao longo dos anos."}
-            </p>
+            {/* No app, com o aviso de inscrições encerradas na tela, esta linha
+                repete o aviso e empurra o formulário para baixo da dobra. */}
+            {!(appMode && isClosed) && (
+              <p style={s.help}>
+                {step === "login"
+                  ? "Entre para ver sua inscrição, seu histórico e seu credenciamento."
+                  : "Sua conta guarda suas inscrições e sua caminhada ao longo dos anos."}
+              </p>
+            )}
             {error && <div style={s.error}>{error}</div>}
 
             <div style={s.field}>
