@@ -1,0 +1,155 @@
+# Gera o APK do app dos peregrinos (pasta android/, TWA que abre
+# https://caminhodoperdao.com.br em tela cheia) para instalar direto no celular.
+#
+# Como rodar: GitHub › Actions › "APK do app Android" › Run workflow.
+# Também roda sozinho em PR ou push na main que mexa em android/ ou neste arquivo.
+# O APK sai em "Artifacts" no fim da execução (fica 30 dias).
+#
+# Assinatura: a chave NUNCA fica no repositório (ele é público). Ela vem de
+# três segredos do repositório (Settings › Secrets and variables › Actions):
+#   ANDROID_KEYSTORE_BASE64  conteúdo do upload-keystore.jks em base64
+#   ANDROID_KEYSTORE_PASSWORD senha do arquivo .jks
+#   ANDROID_KEY_ALIAS         apelido da chave (normalmente "upload")
+# Opcional: ANDROID_KEY_PASSWORD, se a senha da chave for diferente da do arquivo.
+#
+# Sem esses segredos o workflow ainda gera um APK, assinado com uma chave
+# descartável, só para testar a instalação. Esse APK abre com a barra do
+# navegador em cima e não serve para mandar ao pessoal: cada execução usa
+# uma chave nova, e o celular não aceita atualizar por cima.
+name: APK do app Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Montar o APK (sem assinatura)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          ls -la app/build/outputs/apk/release/
+
+      - name: Preparar a chave de assinatura
+        id: chave
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          dir="$RUNNER_TEMP/assinatura"
+          mkdir -p "$dir"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$dir/chave.jks"
+            alias="${KEY_ALIAS:-upload}"
+            keypass="${KEY_PASS:-$KEYSTORE_PASS}"
+            echo "oficial=true" >> "$GITHUB_OUTPUT"
+            echo "nome=caminho-do-perdao" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sem os segredos ANDROID_KEYSTORE_*: o APK sai com uma chave descartável, só para teste."
+            KEYSTORE_PASS="$(openssl rand -hex 16)"
+            keypass="$KEYSTORE_PASS"
+            alias="teste"
+            keytool -genkeypair -keystore "$dir/chave.jks" -storetype PKCS12 \
+              -alias "$alias" -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass "$KEYSTORE_PASS" -keypass "$keypass" \
+              -dname "CN=Teste descartavel, O=Caminho do Perdao"
+            echo "oficial=false" >> "$GITHUB_OUTPUT"
+            echo "nome=caminho-do-perdao-TESTE-chave-descartavel" >> "$GITHUB_OUTPUT"
+          fi
+          echo "::add-mask::$KEYSTORE_PASS"
+          echo "::add-mask::$keypass"
+          {
+            echo "KS_PATH=$dir/chave.jks"
+            echo "KS_PASS=$KEYSTORE_PASS"
+            echo "KS_ALIAS=$alias"
+            echo "KS_KEYPASS=$keypass"
+          } >> "$GITHUB_ENV"
+
+      - name: Assinar o APK
+        run: |
+          bt="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          tools="$ANDROID_HOME/build-tools/$bt"
+          echo "build-tools $bt"
+          out="$RUNNER_TEMP/saida"
+          mkdir -p "$out"
+          versao="$(grep -m1 'versionName' app/build.gradle | sed -E 's/.*"(.*)".*/\1/')"
+          apk="$out/${{ steps.chave.outputs.nome }}-${versao}.apk"
+          "$tools/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/alinhado.apk"
+          "$tools/apksigner" sign --ks "$KS_PATH" --ks-key-alias "$KS_ALIAS" \
+            --ks-pass env:KS_PASS --key-pass env:KS_KEYPASS \
+            --out "$apk" "$RUNNER_TEMP/alinhado.apk"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion)" || true
+
+          # SHA-256 da chave, no formato que o assetlinks.json pede (AB:CD:...).
+          sha="$(keytool -list -v -keystore "$KS_PATH" -storepass "$KS_PASS" -alias "$KS_ALIAS" \
+            | grep -m1 'SHA256:' | sed -E 's/.*SHA256: *//')"
+          pacote="$(grep -m1 'applicationId' app/build.gradle | sed -E "s/.*['\"](.*)['\"].*/\1/")"
+          cat > "$out/assetlinks.json" <<JSON
+          [
+            {
+              "relation": ["delegate_permission/common.handle_all_urls"],
+              "target": {
+                "namespace": "android_app",
+                "package_name": "$pacote",
+                "sha256_cert_fingerprints": ["$sha"]
+              }
+            }
+          ]
+          JSON
+          rm -f "$KS_PATH"
+          echo "SHA-256 da chave: $sha"
+
+          {
+            echo "## APK do app Android"
+            echo ""
+            if [ "${{ steps.chave.outputs.oficial }}" = "true" ]; then
+              echo "Assinado com a chave oficial (segredos do repositório)."
+            else
+              echo "⚠️ **Chave descartável, só para teste.** Abre com a barra do navegador e não atualiza por cima de outra instalação."
+            fi
+            echo ""
+            echo "- Arquivo: \`$(basename "$apk")\`"
+            echo "- Pacote: \`$pacote\` · versão $versao"
+            echo "- SHA-256 da chave: \`$sha\`"
+            echo ""
+            echo "O \`assetlinks.json\` com esse SHA-256 vai junto no artefato."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.chave.outputs.nome }}
+          path: ${{ runner.temp }}/saida/
+          retention-days: 30
+          if-no-files-found: error
