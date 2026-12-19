@@ -59,9 +59,17 @@ export function ehRotaAdmin(pathname: string): boolean {
   return /^\/admin(\/|$)/.test(pathname);
 }
 
-/** A página está aberta no endereço próprio do admin (admin.…)? */
+/** Endereço próprio do admin em produção. */
+export const HOST_ADMIN_PRODUCAO = PREFIXO_HOST_ADMIN + HOST_SITE_PRODUCAO;
+
+/**
+ * A página está aberta no endereço próprio do admin? Só o de produção e, para
+ * testar no computador, admin.localhost. Um preview do Pages de um branch
+ * chamado "admin" (admin.….pages.dev) não conta.
+ */
 export function ehHostAdmin(hostname: string): boolean {
-  return hostname.toLowerCase().startsWith(PREFIXO_HOST_ADMIN);
+  const host = hostname.toLowerCase();
+  return host === HOST_ADMIN_PRODUCAO || host === "admin.localhost";
 }
 
 type LocalLike = Pick<Location, "protocol" | "hostname" | "port">;
@@ -82,7 +90,18 @@ export function origemDoSite(loc: LocalLike = window.location): string {
 /** Endereço do app do admin para quem está no site principal (só em produção). */
 export function enderecoDoAppAdmin(loc: LocalLike = window.location): string | null {
   if (loc.hostname.toLowerCase() !== HOST_SITE_PRODUCAO) return null;
-  return `${origem(loc, PREFIXO_HOST_ADMIN + loc.hostname.toLowerCase())}/admin`;
+  return `${origem(loc, HOST_ADMIN_PRODUCAO)}/admin`;
+}
+
+/**
+ * Origem para links que abrem telas do admin (o QR do credenciamento lido pela
+ * câmera comum): em produção, o endereço do admin, onde a equipe está logada no
+ * app do admin; fora de produção, o próprio endereço.
+ */
+export function origemDoAdmin(loc: LocalLike = window.location): string {
+  const host = loc.hostname.toLowerCase();
+  if (host === HOST_SITE_PRODUCAO || host === HOST_ADMIN_PRODUCAO) return origem(loc, HOST_ADMIN_PRODUCAO);
+  return origem(loc, loc.hostname);
 }
 
 export function appDaPagina(hostname: string): AppDaRota {
@@ -98,7 +117,7 @@ export function destinoForaDoAdmin(
   loc: LocalLike & Pick<Location, "pathname" | "search" | "hash">
 ): string | null {
   if (!ehHostAdmin(loc.hostname) || ehRotaAdmin(loc.pathname)) return null;
-  if (loc.pathname === "/" || loc.pathname === "") return `/admin${loc.search}`;
+  if (loc.pathname === "/" || loc.pathname === "") return `/admin${loc.search}${loc.hash}`;
   return `${origemDoSite(loc)}${loc.pathname}${loc.search}${loc.hash}`;
 }
 

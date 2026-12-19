@@ -69,11 +69,11 @@
   <script>
     (function () {
       var host = window.location.hostname.toLowerCase();
-      if (host.indexOf("admin.") !== 0) return;
+      if (host !== "admin.caminhodoperdao.com.br" && host !== "admin.localhost") return;
       var caminho = window.location.pathname;
       if (!/^\/admin(\/|$)/.test(caminho)) {
         if (caminho === "/" || caminho === "") {
-          window.location.replace("/admin" + window.location.search);
+          window.location.replace("/admin" + window.location.search + window.location.hash);
         } else {
           var porta = window.location.port ? ":" + window.location.port : "";
           window.location.replace(window.location.protocol + "//" + host.slice(6) + porta + caminho + window.location.search + window.location.hash);

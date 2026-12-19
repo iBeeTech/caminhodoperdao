@@ -16,6 +16,7 @@ import {
   ehHostAdmin,
   ehRotaAdmin,
   enderecoDoAppAdmin,
+  origemDoAdmin,
   origemDoSite,
 } from "../../../../../src/utils/pwa/adminApp";
 
@@ -49,6 +50,8 @@ describe("adminApp", () => {
     expect(ehHostAdmin("admin.caminhodoperdao.com.br")).toBe(true);
     expect(ehHostAdmin("caminhodoperdao.com.br")).toBe(false);
     expect(ehHostAdmin("feat-app-admin.caminhadadoperdaodeassis.pages.dev")).toBe(false);
+    expect(ehHostAdmin("admin.caminhadadoperdaodeassis.pages.dev")).toBe(false);
+    expect(ehHostAdmin("admin.localhost")).toBe(true);
     expect(appDaPagina("admin.caminhodoperdao.com.br")).toBe(APP_ADMIN);
     expect(appDaPagina("caminhodoperdao.com.br")).toBe(APP_SITE);
   });
@@ -59,6 +62,12 @@ describe("adminApp", () => {
     expect(origemDoSite(loc("http://localhost:3000/admin"))).toBe("http://localhost:3000");
   });
 
+  it("link de tela do admin (QR do credenciamento) usa o endereço do admin em produção", () => {
+    expect(origemDoAdmin(loc("https://caminhodoperdao.com.br/meu-qr"))).toBe("https://admin.caminhodoperdao.com.br");
+    expect(origemDoAdmin(loc("https://admin.caminhodoperdao.com.br/admin"))).toBe("https://admin.caminhodoperdao.com.br");
+    expect(origemDoAdmin(loc("http://localhost:3000/meu-qr"))).toBe("http://localhost:3000");
+  });
+
   it("o endereço do app do admin só existe em produção", () => {
     expect(enderecoDoAppAdmin(loc("https://caminhodoperdao.com.br/admin"))).toBe("https://admin.caminhodoperdao.com.br/admin");
     expect(enderecoDoAppAdmin(loc("http://localhost:3000/admin"))).toBeNull();
@@ -66,6 +75,7 @@ describe("adminApp", () => {
 
   it("no endereço do admin, \"/\" vai para /admin e o resto volta ao site", () => {
     expect(destinoForaDoAdmin(loc("https://admin.caminhodoperdao.com.br/"))).toBe("/admin");
+    expect(destinoForaDoAdmin(loc("https://admin.caminhodoperdao.com.br/?a=1#x"))).toBe("/admin?a=1#x");
     expect(destinoForaDoAdmin(loc("https://admin.caminhodoperdao.com.br/dashboard?x=1#a"))).toBe(
       "https://caminhodoperdao.com.br/dashboard?x=1#a"
     );
@@ -113,6 +123,6 @@ describe("adminApp", () => {
     expect(html).toContain(`%PUBLIC_URL%${APP_ADMIN.appleIcon}`);
     expect(html).toContain(`"${APP_ADMIN.appleTitle}"`);
     expect(html).toContain(`"${APP_ADMIN.themeColor}"`);
-    expect(html).toContain('host.indexOf("admin.") !== 0');
+    expect(html).toContain('host !== "admin.caminhodoperdao.com.br"');
   });
 });
