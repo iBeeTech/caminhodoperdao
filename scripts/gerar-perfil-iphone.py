@@ -17,6 +17,7 @@ endereço do app mudarem. Os identificadores são fixos: instalar a versão nova
 substitui a antiga no iPhone, sem criar um segundo ícone.
 """
 
+import json
 import plistlib
 import sys
 import uuid
@@ -26,9 +27,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 ICONE = RAIZ / "public" / "icons" / "apple-touch-icon.png"
 SAIDA = RAIZ / "public" / "iphone.mobileconfig"
 
-# Mesmo endereço que o app instalado abre (start_url de public/manifest.json),
-# para o atalho cair no login do modo aplicativo.
-URL_APP = "https://caminhodoperdao.com.br/?utm_source=pwa"
+MANIFESTO = RAIZ / "public" / "manifest.json"
+SITE = "https://caminhodoperdao.com.br"
 
 ID_BASE = "br.com.caminhodoperdao.atalho"
 # UUIDs fixos, derivados do identificador, para o arquivo sair igual sempre.
@@ -42,6 +42,11 @@ def main() -> int:
         print(f"{ICONE} não é PNG", file=sys.stderr)
         return 1
 
+    # Mesmo endereço que o app instalado abre (start_url do manifest), para o
+    # atalho cair no login do modo aplicativo.
+    start_url = json.loads(MANIFESTO.read_text(encoding="utf-8"))["start_url"]
+    url_app = SITE + start_url
+
     web_clip = {
         "PayloadType": "com.apple.webClip.managed",
         "PayloadVersion": 1,
@@ -50,7 +55,7 @@ def main() -> int:
         "PayloadDisplayName": "Caminho do Perdão",
         "PayloadDescription": "Ícone do Caminho do Perdão na tela de início.",
         "Label": "Caminho do Perdão",
-        "URL": URL_APP,
+        "URL": url_app,
         "Icon": icone,
         "IsRemovable": True,
         "FullScreen": True,

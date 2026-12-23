@@ -87,6 +87,15 @@ describe("detectPlatform", () => {
     });
   });
 
+  it("app do Google e DuckDuckGo no iPhone também não são o Safari", () => {
+    const base =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+    const google = `${base} GSA/345.0.692110428 Mobile/15E148 Safari/604.1`;
+    const ddg = `${base} Version/18.1 Mobile/15E148 Ddg/18.1 Safari/604.1`;
+    expect(detectPlatform({ userAgent: google }).iosNotSafari).toBe(true);
+    expect(detectPlatform({ userAgent: ddg }).iosNotSafari).toBe(true);
+  });
+
   it("reconhece Instagram, Facebook e WebView sem nome no iPhone", () => {
     expect(detectPlatform({ userAgent: UA.iphoneInstagram }).inAppBrowser).toBe("instagram");
     expect(detectPlatform({ userAgent: UA.iphoneFacebook }).inAppBrowser).toBe("facebook");

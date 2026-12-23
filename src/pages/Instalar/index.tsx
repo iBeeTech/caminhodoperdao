@@ -409,8 +409,8 @@ const IosProfileOption: React.FC = () => (
         Abra <Q>Ajustes</Q> e toque em <Q>Perfil Baixado</Q>, logo no começo.
       </Step>
       <Step n={3} icon={<AddSquareIcon />}>
-        Toque em <Q>Instalar</Q>, digite o código do iPhone e toque em{" "}
-        <Q>Instalar</Q> de novo.
+        Toque em <Q>Instalar</Q>. Se pedir, digite o código de desbloqueio e
+        toque em <Q>Instalar</Q> de novo.
       </Step>
     </ol>
     <p style={s.hint}>
