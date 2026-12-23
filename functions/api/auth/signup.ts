@@ -10,6 +10,14 @@ type Env = UserAuthEnv & EmailEnv;
 
 const MIN_PASSWORD_LENGTH = 8;
 const CONFIRM_TTL_MS = 30 * 60 * 1000;
+/**
+ * Intervalo mínimo entre dois códigos de confirmação para a mesma conta
+ * (23/12/2026). Com o cadastro aberto o ano todo, sem isso um script repetindo
+ * o cadastro de um e-mail ainda não confirmado mandaria um e-mail por chamada.
+ * Dentro do intervalo a resposta é a mesma (201) e o código anterior segue
+ * valendo — nada muda para quem só apertou o botão duas vezes.
+ */
+const RESEND_COOLDOWN_MS = 60 * 1000;
 
 /**
  * Cria a conta do peregrino e envia o código de confirmação do e-mail.
@@ -69,6 +77,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
        * (`confirm-email.ts`); quem não lembra dela usa "Esqueci minha senha",
        * que também confirma o e-mail.
        */
+      const issuedAt = existing.confirm_expires_at
+        ? existing.confirm_expires_at - CONFIRM_TTL_MS
+        : 0;
+      if (now - issuedAt < RESEND_COOLDOWN_MS) {
+        return json(201, { created: true });
+      }
       const code = generateOtpCode();
       await context.env.DB.prepare(
         `UPDATE users

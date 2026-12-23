@@ -33,7 +33,7 @@ interface EnrollmentClosedModalProps {
   open: boolean;
   onClose: () => void;
   /** Segue para o cadastro (criar conta é livre mesmo com inscrições encerradas). */
-  onCreateAccount?: () => void;
+  onCreateAccount: () => void;
 }
 
 const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({
@@ -89,13 +89,11 @@ const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({
           {/* Ordem: no celular `Actions` usa column-reverse, então o último
               botão (a ação principal) fica em cima. */}
           <SecondaryButton type="button" onClick={onClose}>
-            {onCreateAccount ? "Agora não" : "Entendi"}
+            Agora não
           </SecondaryButton>
-          {onCreateAccount && (
-            <PrimaryButton type="button" onClick={onCreateAccount}>
-              Criar conta
-            </PrimaryButton>
-          )}
+          <PrimaryButton type="button" onClick={onCreateAccount}>
+            Criar conta
+          </PrimaryButton>
         </Actions>
       </Dialog>
     </Overlay>

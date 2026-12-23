@@ -229,7 +229,9 @@ const PeregrinoEntrar: React.FC = () => {
         return;
       }
       setCode("");
-      setNotice("Mandamos outro código. Ele substitui o anterior.");
+      setNotice(
+        "Mandamos outro código, que substitui o anterior. Se você pediu há menos de 1 minuto, use o último que chegou."
+      );
     } catch {
       setError("Falha de conexão. Tente de novo.");
     } finally {
@@ -523,9 +525,14 @@ const PeregrinoEntrar: React.FC = () => {
                 Senha
               </label>
               <PasswordField
+                // `key`: trocar entre entrar e criar conta volta a esconder a senha.
+                key={step}
                 id="password"
                 value={password}
-                onChange={setPassword}
+                onChange={value => {
+                  setPassword(value);
+                  if (error === PASSWORD_MISMATCH_MESSAGE) setError(null);
+                }}
                 autoComplete={step === "login" ? "current-password" : "new-password"}
                 placeholder={
                   step === "login" ? "Sua senha" : `Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`

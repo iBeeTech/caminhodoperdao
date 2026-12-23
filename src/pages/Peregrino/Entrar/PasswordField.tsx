@@ -69,9 +69,23 @@ const PasswordField: React.FC<PasswordFieldProps> = ({
   describedBy,
 }) => {
   const [visible, setVisible] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  // Ao enviar o formulário a senha volta a ficar escondida: um campo `text`
+  // na hora do envio pode ir para o histórico de preenchimento do navegador
+  // (celular compartilhado) em vez do gerenciador de senhas.
+  React.useEffect(() => {
+    const form = inputRef.current?.form;
+    if (!form) return;
+    const hide = () => setVisible(false);
+    form.addEventListener("submit", hide);
+    return () => form.removeEventListener("submit", hide);
+  }, []);
+
   return (
     <div style={wrapper}>
       <input
+        ref={inputRef}
         id={id}
         style={{ ...s.input, paddingRight: 44 }}
         type={visible ? "text" : "password"}

@@ -28,6 +28,7 @@ interface UserRow {
   email: string;
   password_hash: string;
   email_confirmed_at: number | null;
+  confirm_expires_at?: number | null;
 }
 
 class FakeD1 {
@@ -146,6 +147,21 @@ describe("inscrições encerradas", () => {
     const res = await signup(ctx(db, { email: "ana@exemplo.com", password: "senha-da-ana" }));
     expect(res.status).toBe(201);
     expect(db.writes.some(q => q.includes("UPDATE users"))).toBe(true);
+  });
+
+  it("não manda outro código se o último saiu há menos de 1 minuto", async () => {
+    db.users.push({
+      id: "u4",
+      email: "bia@exemplo.com",
+      password_hash: await hashPassword("senha-da-bia"),
+      email_confirmed_at: null,
+      // Código emitido agora: vence daqui a 30 minutos.
+      confirm_expires_at: Date.now() + 30 * 60 * 1000,
+    } as UserRow);
+    const res = await signup(ctx(db, { email: "bia@exemplo.com", password: "senha-da-bia" }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ created: true });
+    expect(db.writes).toHaveLength(0);
   });
 
   it("conta recém-criada ainda não se inscreve com as inscrições encerradas", async () => {
