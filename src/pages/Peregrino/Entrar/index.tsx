@@ -6,6 +6,7 @@ import { useAppMode } from "../../../utils/pwa/appMode";
 import { peregrinoStyles } from "../peregrino.styles";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import logo from "../../../assets/logo.png";
+import PasswordField from "./PasswordField";
 
 /**
  * Entrada do peregrino: entrar, criar conta e confirmar o e-mail.
@@ -35,6 +36,15 @@ const MIN_PASSWORD_LENGTH = 8;
  */
 const CLOSED_NOTICE =
   "As inscrições estão encerradas no momento. Você pode criar sua conta e entrar normalmente; a inscrição na caminhada fica disponível no Meu Caminho quando as inscrições abrirem.";
+
+const PASSWORD_MISMATCH_MESSAGE =
+  "As senhas não são iguais. Digite a mesma senha nos dois campos.";
+
+const mismatchHint: React.CSSProperties = {
+  color: "#b91c1c",
+  fontSize: 13,
+  margin: "6px 0 0",
+};
 
 const infoBox: React.CSSProperties = {
   background: "#eff6ff",
@@ -67,6 +77,7 @@ const PeregrinoEntrar: React.FC = () => {
   );
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [passwordRepeat, setPasswordRepeat] = React.useState("");
   const [code, setCode] = React.useState("");
   const [challengeId, setChallengeId] = React.useState("");
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -124,6 +135,10 @@ const PeregrinoEntrar: React.FC = () => {
   const handleSignup = async () => {
     if (password.length < MIN_PASSWORD_LENGTH) {
       setError(`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+      return;
+    }
+    if (password !== passwordRepeat) {
+      setError(PASSWORD_MISMATCH_MESSAGE);
       return;
     }
     setIsBusy(true);
@@ -191,8 +206,9 @@ const PeregrinoEntrar: React.FC = () => {
 
   /**
    * Manda outro código de confirmação. O servidor, ao receber o cadastro de
-   * novo para uma conta ainda não confirmada, gera um código novo (e fica com
-   * a senha digitada agora) — antes disso, quem perdia o código ficava preso.
+   * novo para uma conta ainda não confirmada, gera um código novo e MANTÉM a
+   * senha gravada no primeiro cadastro (signup.ts) — quem não lembra dela usa
+   * "Esqueci minha senha", que também confirma o e-mail.
    */
   const handleResendConfirmation = async () => {
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -292,7 +308,15 @@ const PeregrinoEntrar: React.FC = () => {
 
   const emailOk = email.includes("@") && email.includes(".");
   const canLogin = emailOk && password.length > 0;
-  const canSignup = emailOk && password.length >= MIN_PASSWORD_LENGTH;
+  const canSignup =
+    emailOk && password.length >= MIN_PASSWORD_LENGTH && passwordRepeat.length > 0;
+  // A dica "não são iguais" só aparece quando a pessoa já digitou o bastante
+  // para comparar: avisar a cada letra do segundo campo seria barulho.
+  const showMismatch =
+    step === "signup" &&
+    passwordRepeat.length > 0 &&
+    passwordRepeat.length >= password.length &&
+    passwordRepeat !== password;
   const canConfirm = code.length === OTP_LENGTH && password.length > 0;
   const canReset = code.length === OTP_LENGTH && password.length >= MIN_PASSWORD_LENGTH;
 
@@ -312,6 +336,7 @@ const PeregrinoEntrar: React.FC = () => {
     setNotice(null);
     setCode("");
     setPassword("");
+    setPasswordRepeat("");
   };
 
   return (
@@ -348,12 +373,10 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="confirm-password">
                 Sua senha
               </label>
-              <input
+              <PasswordField
                 id="confirm-password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={setPassword}
                 autoComplete="current-password"
               />
             </div>
@@ -431,12 +454,10 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="reset-password">
                 Senha nova
               </label>
-              <input
+              <PasswordField
                 id="reset-password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={setPassword}
                 autoComplete="new-password"
                 placeholder={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`}
               />
@@ -501,18 +522,44 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="password">
                 Senha
               </label>
-              <input
+              <PasswordField
                 id="password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={setPassword}
                 autoComplete={step === "login" ? "current-password" : "new-password"}
                 placeholder={
                   step === "login" ? "Sua senha" : `Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`
                 }
               />
             </div>
+
+            {/* Confirmar senha (23/12/2026): só no cadastro. Errar uma letra da
+                senha no celular deixava a pessoa com uma conta que ela não
+                sabia abrir. */}
+            {step === "signup" && (
+              <div style={s.field}>
+                <label style={s.label} htmlFor="password-repeat">
+                  Confirmar senha
+                </label>
+                <PasswordField
+                  id="password-repeat"
+                  value={passwordRepeat}
+                  onChange={value => {
+                    setPasswordRepeat(value);
+                    if (error === PASSWORD_MISMATCH_MESSAGE) setError(null);
+                  }}
+                  autoComplete="new-password"
+                  placeholder="Digite a senha de novo"
+                  invalid={showMismatch}
+                  describedBy={showMismatch ? "password-repeat-hint" : undefined}
+                />
+                {showMismatch && (
+                  <p id="password-repeat-hint" style={mismatchHint} role="alert">
+                    As senhas não são iguais.
+                  </p>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"
@@ -538,6 +585,7 @@ const PeregrinoEntrar: React.FC = () => {
                 setStep(step === "login" ? "signup" : "login");
                 setError(null);
                 setPassword("");
+                setPasswordRepeat("");
               }}
             >
               {step === "login" ? "Não tenho conta — criar agora" : "Já tenho conta — entrar"}

@@ -1,4 +1,5 @@
 import React from "react";
+import styled from "styled-components";
 import {
   Actions,
   CloseButton,
@@ -8,6 +9,12 @@ import {
   PrimaryButton,
   Title,
 } from "../InfoModal/InfoModal.styles";
+
+const SecondaryButton = styled(PrimaryButton)`
+  color: ${({ theme }) => theme.colors.primary};
+  background: transparent;
+  border: 1px solid ${({ theme }) => theme.colors.primary};
+`;
 
 /**
  * "As inscrições estão encerradas" — o que o botão de inscrição abre quando a
@@ -79,14 +86,16 @@ const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({
         </Intro>
 
         <Actions>
+          {/* Ordem: no celular `Actions` usa column-reverse, então o último
+              botão (a ação principal) fica em cima. */}
+          <SecondaryButton type="button" onClick={onClose}>
+            {onCreateAccount ? "Agora não" : "Entendi"}
+          </SecondaryButton>
           {onCreateAccount && (
             <PrimaryButton type="button" onClick={onCreateAccount}>
               Criar conta
             </PrimaryButton>
           )}
-          <PrimaryButton type="button" onClick={onClose}>
-            Entendi
-          </PrimaryButton>
         </Actions>
       </Dialog>
     </Overlay>
