@@ -23,3 +23,11 @@ https://admin.caminhodoperdao.com.br/*
 /.well-known/assetlinks.json
   Content-Type: application/json
   Cache-Control: no-cache
+
+# Atalho do app para iPhone (perfil com Web Clip, gerado por
+# scripts/gerar-perfil-iphone.py). Com este tipo, o Safari oferece instalar o
+# perfil em vez de mostrar o texto do arquivo.
+/iphone.mobileconfig
+  Content-Type: application/x-apple-aspen-config
+  Content-Disposition: attachment; filename="caminho-do-perdao.mobileconfig"
+  Cache-Control: no-cache

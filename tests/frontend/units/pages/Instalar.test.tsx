@@ -80,6 +80,26 @@ describe("Página /instalar", () => {
     expect(screen.queryByRole("button", { name: /Instalar o app/ })).not.toBeInTheDocument();
   });
 
+  it("iPhone com Safari: oferece baixar o atalho (perfil)", () => {
+    setUserAgent(UA.iphoneSafari);
+    renderPage();
+    const link = screen.getByRole("link", { name: "Baixar o atalho do Caminho" });
+    expect(link.getAttribute("href")).toBe("/iphone.mobileconfig");
+    expect(screen.getByText(/Não verificado/)).toBeInTheDocument();
+  });
+
+  it("iPhone em outro navegador: não oferece o atalho (só o Safari abre perfil)", () => {
+    setUserAgent(UA.iphoneSafari.replace("Version/18.1", "CriOS/131.0.6778.73"));
+    renderPage();
+    expect(screen.queryByRole("link", { name: "Baixar o atalho do Caminho" })).not.toBeInTheDocument();
+  });
+
+  it("Android: não oferece o atalho do iPhone", () => {
+    setUserAgent(UA.androidChrome);
+    renderPage();
+    expect(screen.queryByRole("link", { name: "Baixar o atalho do Caminho" })).not.toBeInTheDocument();
+  });
+
   it("WhatsApp no Android: avisa e oferece abrir no Chrome", () => {
     setUserAgent(UA.androidWhatsApp);
     renderPage();

@@ -61,7 +61,7 @@ function detectInApp(ua: string, os: DeviceOs): InAppBrowser {
 export function detectPlatform(nav: NavigatorLike): PlatformInfo {
   const os = detectOs(nav);
   const inAppBrowser = detectInApp(nav.userAgent, os);
-  const iosNotSafari = os === "ios" && inAppBrowser === null && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(nav.userAgent);
+  const iosNotSafari = os === "ios" && inAppBrowser === null && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Ddg\//i.test(nav.userAgent);
   const androidNotChrome =
     os === "android" &&
     inAppBrowser === null &&

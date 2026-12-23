@@ -181,6 +181,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/webhooks")) return;
   if (url.pathname.startsWith("/ort/")) return;
+  // Perfil do atalho do iPhone: o Safari precisa receber direto da rede para
+  // oferecer a instalação.
+  if (url.pathname.endsWith(".mobileconfig")) return;
 
   // Navegação: rede primeiro, página offline se não houver conexão.
   if (req.mode === "navigate") {
