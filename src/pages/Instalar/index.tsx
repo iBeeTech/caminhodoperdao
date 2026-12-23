@@ -384,7 +384,40 @@ const IosView: React.FC<{ platform: PlatformInfo }> = ({ platform }) => (
         Se não aparecer a opção, abra este link no Safari e tente de novo.
       </p>
     )}
+    {!platform.iosNotSafari && <IosProfileOption />}
   </>
+);
+
+/**
+ * Outro jeito no iPhone: baixar o perfil com o atalho (public/iphone.mobileconfig,
+ * gerado por scripts/gerar-perfil-iphone.py). Só no Safari, que é o único que
+ * abre o perfil. É um <a> comum (não <Link>) para o Safari baixar o arquivo.
+ */
+const IosProfileOption: React.FC = () => (
+  <section aria-labelledby="instalar-perfil">
+    <h2 id="instalar-perfil" style={s.subTitle}>
+      Ou baixe o atalho
+    </h2>
+    <a href="/iphone.mobileconfig" style={s.secondaryButton}>
+      Baixar o atalho do Caminho
+    </a>
+    <ol style={s.steps}>
+      <Step n={1} icon={<CheckIcon />}>
+        Toque em <Q>Permitir</Q> e depois em <Q>Fechar</Q>.
+      </Step>
+      <Step n={2} icon={<PhoneIcon />}>
+        Abra <Q>Ajustes</Q> e toque em <Q>Perfil Baixado</Q>, logo no começo.
+      </Step>
+      <Step n={3} icon={<AddSquareIcon />}>
+        Toque em <Q>Instalar</Q>, digite o código do iPhone e toque em{" "}
+        <Q>Instalar</Q> de novo.
+      </Step>
+    </ol>
+    <p style={s.hint}>
+      O iPhone avisa que o perfil é <Q>Não verificado</Q>. É normal: ele só põe
+      o ícone na tela e pode ser apagado quando quiser.
+    </p>
+  </section>
 );
 
 const MenuSteps: React.FC = () => (
