@@ -9,13 +9,14 @@ import AuthNotice from "../AuthNotice";
  * polaridade é `1 = abertas`. Obrigar quem usa a tela a lembrar disso é
  * convidar ao erro exatamente na alavanca que tranca o site.
  *
- * ⚠️ **Encerrar tranca gente de dentro.** Com as inscrições encerradas
- * ninguém cria conta nem entra — inclusive quem já se inscreveu e só queria
- * ver a própria inscrição. A tela diz isso antes de o botão ser apertado, e a
- * confirmação existe para o clique não ser reflexo.
+ * Encerrar fecha SÓ a inscrição numa caminhada (titular e dependentes).
+ * Entrar (desde 17/12/2026) e criar conta (desde 23/12/2026) continuam livres
+ * o ano todo, para quem já se inscreveu ver a inscrição e o QR, e para quem
+ * chega de novo já deixar a conta pronta. A confirmação existe para o clique
+ * não ser reflexo.
  *
- * A lista de exceção é a fresta: os e-mails dela entram mesmo com tudo
- * fechado. Serve para a organização testar, para o admin conferir uma
+ * A lista de exceção é a fresta: os e-mails dela se inscrevem mesmo com as
+ * inscrições encerradas. Serve para a organização testar, para o admin conferir uma
  * inscrição e para o caso combinado por fora.
  *
  * PIX de teste (migration 048): cada e-mail da lista tem uma chave "PIX de
@@ -241,15 +242,16 @@ const AdminSistema: React.FC = () => {
     <div style={s.page}>
       <h1 style={s.title}>Sistema</h1>
       <p style={s.subtitle}>
-        A chave das inscrições e quem consegue entrar mesmo com elas encerradas.
+        A chave das inscrições e quem consegue se inscrever mesmo com elas encerradas.
       </p>
 
       <section style={s.card}>
         <h2 style={s.cardTitle}>Inscrições</h2>
         <p style={s.cardHelp}>
-          Quando estão <strong>encerradas</strong>, os botões "Criar conta" da home abrem
-          um aviso em vez de levar ao login, e ninguém cria conta nem entra no site — só
-          os e-mails da lista de exceção aqui embaixo.
+          Quando estão <strong>encerradas</strong>, ninguém faz inscrição nova na caminhada,
+          só os e-mails da lista de exceção aqui embaixo. Criar conta e entrar continuam
+          livres o ano todo; os botões "Criar conta" da home avisam que as inscrições estão
+          encerradas e oferecem seguir para o cadastro.
         </p>
 
         <div style={s.stateRow}>
@@ -281,9 +283,10 @@ const AdminSistema: React.FC = () => {
         {isConfirmingClose && (
           <div style={s.warnBox}>
             <p style={{ margin: "0 0 10px" }}>
-              <strong>Encerrar tranca gente de dentro.</strong> Quem já se inscreveu perde
-              o acesso à própria inscrição enquanto durar o fechamento — não é só o botão
-              da home que muda. Quem precisar entrar tem que estar na lista de exceção.
+              <strong>Encerrar fecha a inscrição nova.</strong> Ninguém mais se inscreve na
+              caminhada enquanto durar o fechamento, nem inscreve dependentes. Entrar e
+              criar conta continuam livres, e quem já se inscreveu segue vendo a inscrição e
+              o QR. Quem precisar se inscrever tem que estar na lista de exceção.
             </p>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button
@@ -310,7 +313,7 @@ const AdminSistema: React.FC = () => {
       <section style={s.card}>
         <h2 style={s.cardTitle}>Lista de exceção</h2>
         <p style={s.cardHelp}>
-          Estes e-mails entram mesmo com as inscrições encerradas. O e-mail tem que ser o
+          Estes e-mails se inscrevem mesmo com as inscrições encerradas. O e-mail tem que ser o
           mesmo da conta da pessoa. Escreva o motivo — daqui a três meses ninguém lembra
           por que aquele endereço está liberado, e aí ninguém ousa tirar.
         </p>

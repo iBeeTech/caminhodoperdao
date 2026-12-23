@@ -67,7 +67,7 @@ for (const { caminho, titulo } of PAGINAS) {
 test("login: os campos aparecem e o botão só libera preenchido", async ({ page }) => {
   await page.goto("/entrar");
   const email = page.getByLabel("E-mail");
-  const senha = page.getByLabel("Senha");
+  const senha = page.getByLabel("Senha", { exact: true });
   await expect(email).toBeVisible();
   await expect(senha).toBeVisible();
 
@@ -77,6 +77,31 @@ test("login: os campos aparecem e o botão só libera preenchido", async ({ page
   await senha.fill("uma-senha-qualquer");
   await expect(entrar).toBeEnabled();
   // Não envia: este teste não entra em conta nenhuma.
+});
+
+test("criar conta: confirmar senha e olhinho (sem enviar)", async ({ page }) => {
+  await page.goto("/entrar?cadastro=1");
+  const senha = page.getByLabel("Senha", { exact: true });
+  const repetir = page.getByLabel("Confirmar senha", { exact: true });
+  await expect(senha).toBeVisible();
+  await expect(repetir).toBeVisible();
+  // Com as inscrições encerradas, o aviso não pode mais dizer que não dá para criar conta.
+  await expect(page.getByText(/não dá para criar conta/)).toHaveCount(0);
+
+  await page.getByLabel("E-mail").fill("alguem@exemplo.com");
+  await senha.fill("uma-senha-qualquer");
+  const criar = page.getByRole("button", { name: "Criar conta", exact: true });
+  await expect(criar).toBeDisabled();
+  await repetir.fill("outra-senha-qualq");
+  await expect(repetir).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("As senhas não são iguais.")).toBeVisible();
+  await repetir.fill("uma-senha-qualquer");
+  await expect(criar).toBeEnabled();
+
+  await expect(senha).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Mostrar senha" }).first().click();
+  await expect(senha).toHaveAttribute("type", "text");
+  // Não envia: este teste não cria conta nenhuma.
 });
 
 for (const caminho of ["/dashboard", "/meu-qr"]) {

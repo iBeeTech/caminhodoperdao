@@ -85,9 +85,8 @@ const LandingController: React.FC = () => {
    *
    * `isEnabled` começa `null` enquanto carrega e o hook cai para `true` se a
    * leitura falhar. Só tratamos como fechado o `false` explícito: um clique
-   * durante o carregamento leva ao login, como sempre levou — é o servidor que
-   * barra de verdade, e prender o botão por causa de uma leitura pendente
-   * seria pior do que deixar a pessoa ver a tela de entrada.
+   * durante o carregamento leva ao cadastro, que é livre o ano todo (desde
+   * 23/12/2026) — o servidor barra só a inscrição, no Meu Caminho.
    */
   const { isEnabled: isEnrollmentOpen } = useFeatureFlags("enrollment");
   const [isEnrollmentClosedModalOpen, setIsEnrollmentClosedModalOpen] = useState(false);
@@ -1018,6 +1017,7 @@ const LandingController: React.FC = () => {
     <EnrollmentClosedModal
       open={isEnrollmentClosedModalOpen}
       onClose={() => setIsEnrollmentClosedModalOpen(false)}
+      onCreateAccount={() => window.location.assign("/entrar?cadastro=1")}
     />
     </>
   );

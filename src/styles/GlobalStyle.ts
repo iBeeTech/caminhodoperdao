@@ -44,4 +44,11 @@ export const GlobalStyle = createGlobalStyle`
   a, button, input, select, textarea {
     font: inherit;
   }
+
+  /* Os campos de senha têm o próprio "olhinho" (PasswordField); o botão nativo
+     do Edge apareceria do lado e seriam dois olhos. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
 `;

@@ -6,6 +6,7 @@ import { useAppMode } from "../../../utils/pwa/appMode";
 import { peregrinoStyles } from "../peregrino.styles";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import logo from "../../../assets/logo.png";
+import PasswordField from "./PasswordField";
 
 /**
  * Entrada do peregrino: entrar, criar conta e confirmar o e-mail.
@@ -15,11 +16,10 @@ import logo from "../../../assets/logo.png";
  * lá em vez de bater numa parede — foi o motivo de o login ter um erro próprio
  * para "e-mail não confirmado".
  *
- * Com as inscrições encerradas (flag `enrollment`), ENTRAR continua livre
- * (decisão de 17/12/2026): quem já tem conta precisa ver a inscrição e abrir o
- * QR do credenciamento depois que as inscrições fecham. A chave barra só
- * criar conta nova e fazer inscrição nova — e a tela avisa isso em cima, sem
- * esconder o formulário (a lista de exceção ainda cria conta).
+ * Com as inscrições encerradas (flag `enrollment`), ENTRAR e CRIAR CONTA
+ * continuam livres (decisões de 17/12 e 23/12/2026): a conta vale o ano todo, e
+ * a chave barra só a inscrição numa caminhada, que mora no Meu Caminho. A tela
+ * só avisa em cima que as inscrições estão encerradas, sem esconder nada.
  */
 
 /**
@@ -30,21 +30,21 @@ type Step = "login" | "signup" | "confirm" | "forgot" | "reset";
 
 const MIN_PASSWORD_LENGTH = 8;
 
-/** Recusa do servidor ao criar conta com as inscrições encerradas. */
-const CLOSED_MESSAGE =
-  "As inscrições estão encerradas, por isso não dá para criar conta nova agora. Se você já tem conta, é só entrar.";
-
 /**
- * Reenviar o código passa pelo cadastro, que a chave barra. A saída para quem
- * não confirmou o e-mail é "Esqueci minha senha": trocar a senha pelo código
- * do e-mail também confirma a conta (reset-password.ts).
+ * Aviso em cima do formulário: informa, não é erro. Entrar e criar conta
+ * funcionam com as inscrições encerradas; só a inscrição espera abrir.
  */
-const RESEND_CLOSED_MESSAGE =
-  "Com as inscrições encerradas não dá para mandar outro código por aqui. Volte e use “Esqueci minha senha” com este e-mail: ao criar a senha nova, sua conta fica confirmada.";
-
-/** Aviso em cima do formulário: informa, não é erro (entrar funciona). */
 const CLOSED_NOTICE =
-  "As inscrições estão encerradas. Quem já tem conta entra normalmente para ver a inscrição e o QR do credenciamento; só não dá para criar conta nova agora.";
+  "As inscrições estão encerradas no momento. Você pode criar sua conta e entrar normalmente; a inscrição na caminhada fica disponível no Meu Caminho quando as inscrições abrirem.";
+
+const PASSWORD_MISMATCH_MESSAGE =
+  "As senhas não são iguais. Digite a mesma senha nos dois campos.";
+
+const mismatchHint: React.CSSProperties = {
+  color: "#b91c1c",
+  fontSize: 13,
+  margin: "6px 0 0",
+};
 
 const infoBox: React.CSSProperties = {
   background: "#eff6ff",
@@ -77,6 +77,7 @@ const PeregrinoEntrar: React.FC = () => {
   );
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [passwordRepeat, setPasswordRepeat] = React.useState("");
   const [code, setCode] = React.useState("");
   const [challengeId, setChallengeId] = React.useState("");
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -136,6 +137,10 @@ const PeregrinoEntrar: React.FC = () => {
       setError(`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
+    if (password !== passwordRepeat) {
+      setError(PASSWORD_MISMATCH_MESSAGE);
+      return;
+    }
     setIsBusy(true);
     setError(null);
     try {
@@ -147,9 +152,7 @@ const PeregrinoEntrar: React.FC = () => {
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         setError(
-          data.error === "enrollment_closed"
-            ? CLOSED_MESSAGE
-            : data.error === "password_too_short"
+          data.error === "password_too_short"
               ? `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`
               : "Não foi possível criar a conta. Confira o e-mail e tente de novo."
         );
@@ -203,8 +206,9 @@ const PeregrinoEntrar: React.FC = () => {
 
   /**
    * Manda outro código de confirmação. O servidor, ao receber o cadastro de
-   * novo para uma conta ainda não confirmada, gera um código novo (e fica com
-   * a senha digitada agora) — antes disso, quem perdia o código ficava preso.
+   * novo para uma conta ainda não confirmada, gera um código novo e MANTÉM a
+   * senha gravada no primeiro cadastro (signup.ts) — quem não lembra dela usa
+   * "Esqueci minha senha", que também confirma o e-mail.
    */
   const handleResendConfirmation = async () => {
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -220,17 +224,14 @@ const PeregrinoEntrar: React.FC = () => {
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
       if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { error?: string };
         setNotice(null);
-        setError(
-          data.error === "enrollment_closed"
-            ? RESEND_CLOSED_MESSAGE
-            : "Não foi possível mandar outro código agora. Tente de novo em instantes."
-        );
+        setError("Não foi possível mandar outro código agora. Tente de novo em instantes.");
         return;
       }
       setCode("");
-      setNotice("Mandamos outro código. Ele substitui o anterior.");
+      setNotice(
+        "Mandamos outro código, que substitui o anterior. Se você pediu há menos de 1 minuto, use o último que chegou."
+      );
     } catch {
       setError("Falha de conexão. Tente de novo.");
     } finally {
@@ -309,7 +310,15 @@ const PeregrinoEntrar: React.FC = () => {
 
   const emailOk = email.includes("@") && email.includes(".");
   const canLogin = emailOk && password.length > 0;
-  const canSignup = emailOk && password.length >= MIN_PASSWORD_LENGTH;
+  const canSignup =
+    emailOk && password.length >= MIN_PASSWORD_LENGTH && passwordRepeat.length > 0;
+  // A dica "não são iguais" só aparece quando a pessoa já digitou o bastante
+  // para comparar: avisar a cada letra do segundo campo seria barulho.
+  const showMismatch =
+    step === "signup" &&
+    passwordRepeat.length > 0 &&
+    passwordRepeat.length >= password.length &&
+    passwordRepeat !== password;
   const canConfirm = code.length === OTP_LENGTH && password.length > 0;
   const canReset = code.length === OTP_LENGTH && password.length >= MIN_PASSWORD_LENGTH;
 
@@ -329,6 +338,7 @@ const PeregrinoEntrar: React.FC = () => {
     setNotice(null);
     setCode("");
     setPassword("");
+    setPasswordRepeat("");
   };
 
   return (
@@ -365,12 +375,10 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="confirm-password">
                 Sua senha
               </label>
-              <input
+              <PasswordField
                 id="confirm-password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={setPassword}
                 autoComplete="current-password"
               />
             </div>
@@ -448,12 +456,10 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="reset-password">
                 Senha nova
               </label>
-              <input
+              <PasswordField
                 id="reset-password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={setPassword}
                 autoComplete="new-password"
                 placeholder={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`}
               />
@@ -518,18 +524,49 @@ const PeregrinoEntrar: React.FC = () => {
               <label style={s.label} htmlFor="password">
                 Senha
               </label>
-              <input
+              <PasswordField
+                // `key`: trocar entre entrar e criar conta volta a esconder a senha.
+                key={step}
                 id="password"
-                style={s.input}
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={value => {
+                  setPassword(value);
+                  if (error === PASSWORD_MISMATCH_MESSAGE) setError(null);
+                }}
                 autoComplete={step === "login" ? "current-password" : "new-password"}
                 placeholder={
                   step === "login" ? "Sua senha" : `Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`
                 }
               />
             </div>
+
+            {/* Confirmar senha (23/12/2026): só no cadastro. Errar uma letra da
+                senha no celular deixava a pessoa com uma conta que ela não
+                sabia abrir. */}
+            {step === "signup" && (
+              <div style={s.field}>
+                <label style={s.label} htmlFor="password-repeat">
+                  Confirmar senha
+                </label>
+                <PasswordField
+                  id="password-repeat"
+                  value={passwordRepeat}
+                  onChange={value => {
+                    setPasswordRepeat(value);
+                    if (error === PASSWORD_MISMATCH_MESSAGE) setError(null);
+                  }}
+                  autoComplete="new-password"
+                  placeholder="Digite a senha de novo"
+                  invalid={showMismatch}
+                  describedBy={showMismatch ? "password-repeat-hint" : undefined}
+                />
+                {showMismatch && (
+                  <p id="password-repeat-hint" style={mismatchHint} role="alert">
+                    As senhas não são iguais.
+                  </p>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"
@@ -555,6 +592,7 @@ const PeregrinoEntrar: React.FC = () => {
                 setStep(step === "login" ? "signup" : "login");
                 setError(null);
                 setPassword("");
+                setPasswordRepeat("");
               }}
             >
               {step === "login" ? "Não tenho conta — criar agora" : "Já tenho conta — entrar"}

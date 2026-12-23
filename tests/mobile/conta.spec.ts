@@ -32,7 +32,7 @@ async function entrar(page: Page): Promise<void> {
   await page.getByLabel("E-mail").fill(EMAIL);
   // A senha entra direto no campo, sem o passo "fill": o relatório do
   // Playwright escreve o texto de cada fill nos passos, e a senha iria junto.
-  await page.getByLabel("Senha").evaluate((campo, valor) => {
+  await page.getByLabel("Senha", { exact: true }).evaluate((campo, valor) => {
     const input = campo as HTMLInputElement;
     const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     definir?.call(input, valor);

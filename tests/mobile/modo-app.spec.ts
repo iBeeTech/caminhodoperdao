@@ -44,7 +44,7 @@ async function entrarNoApp(page: Page): Promise<void> {
   } else {
     await page.goto("/entrar");
     await page.getByLabel("E-mail").fill(EMAIL);
-    await page.getByLabel("Senha").evaluate((campo, valor) => {
+    await page.getByLabel("Senha", { exact: true }).evaluate((campo, valor) => {
       const input = campo as HTMLInputElement;
       const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       definir?.call(input, valor);

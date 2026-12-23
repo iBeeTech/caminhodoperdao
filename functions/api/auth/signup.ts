@@ -5,12 +5,19 @@ import { hashPassword } from "../../_utils/passwordHash";
 import { EmailEnv, sendEmail } from "../../_utils/email";
 import { UserAuthEnv, getUserByEmail, getUserJwtSecret } from "../../_utils/userAuth";
 import { generateOtpCode, hmacHex } from "../../_utils/passwordOtp";
-import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 
 type Env = UserAuthEnv & EmailEnv;
 
 const MIN_PASSWORD_LENGTH = 8;
 const CONFIRM_TTL_MS = 30 * 60 * 1000;
+/**
+ * Intervalo mínimo entre dois códigos de confirmação para a mesma conta
+ * (23/12/2026). Com o cadastro aberto o ano todo, sem isso um script repetindo
+ * o cadastro de um e-mail ainda não confirmado mandaria um e-mail por chamada.
+ * Dentro do intervalo a resposta é a mesma (201) e o código anterior segue
+ * valendo — nada muda para quem só apertou o botão duas vezes.
+ */
+const RESEND_COOLDOWN_MS = 60 * 1000;
 
 /**
  * Cria a conta do peregrino e envia o código de confirmação do e-mail.
@@ -45,13 +52,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     return serverError("user_jwt_secret_missing");
   }
 
-  // Inscrições encerradas não abrem conta nova. Diferente do login, aqui a
-  // recusa é explícita mesmo sabendo que ela revela o estado da porta: o
-  // estado da porta já é público (a home diz "inscrições encerradas"), e
-  // devolver "criado" sem criar nada faria a pessoa esperar um e-mail que
-  // nunca chega. Ver `_utils/enrollmentGate.ts`.
-  const closed = await blockWhenEnrollmentClosed(context.env.DB, email);
-  if (closed) return closed;
+  // Criar conta é livre o ano todo (decisão de 23/12/2026, confirmando a de
+  // 17/12: "o login deve ficar livre o ano todo, apenas as inscrições que
+  // não"). A chave de inscrições barra só a inscrição numa caminhada
+  // (`me/registration.ts`, `me/dependentes/inscricoes.ts`, `register.ts`).
+  // Antes ela barrava também esta rota, e quem chegava pelo app com as
+  // inscrições encerradas não conseguia nem abrir a conta.
 
   try {
     const now = Date.now();
@@ -71,6 +77,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
        * (`confirm-email.ts`); quem não lembra dela usa "Esqueci minha senha",
        * que também confirma o e-mail.
        */
+      const issuedAt = existing.confirm_expires_at
+        ? existing.confirm_expires_at - CONFIRM_TTL_MS
+        : 0;
+      if (now - issuedAt < RESEND_COOLDOWN_MS) {
+        return json(201, { created: true });
+      }
       const code = generateOtpCode();
       await context.env.DB.prepare(
         `UPDATE users
