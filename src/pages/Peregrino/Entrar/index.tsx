@@ -15,11 +15,10 @@ import logo from "../../../assets/logo.png";
  * lá em vez de bater numa parede — foi o motivo de o login ter um erro próprio
  * para "e-mail não confirmado".
  *
- * Com as inscrições encerradas (flag `enrollment`), ENTRAR continua livre
- * (decisão de 17/12/2026): quem já tem conta precisa ver a inscrição e abrir o
- * QR do credenciamento depois que as inscrições fecham. A chave barra só
- * criar conta nova e fazer inscrição nova — e a tela avisa isso em cima, sem
- * esconder o formulário (a lista de exceção ainda cria conta).
+ * Com as inscrições encerradas (flag `enrollment`), ENTRAR e CRIAR CONTA
+ * continuam livres (decisões de 17/12 e 23/12/2026): a conta vale o ano todo, e
+ * a chave barra só a inscrição numa caminhada, que mora no Meu Caminho. A tela
+ * só avisa em cima que as inscrições estão encerradas, sem esconder nada.
  */
 
 /**
@@ -30,21 +29,12 @@ type Step = "login" | "signup" | "confirm" | "forgot" | "reset";
 
 const MIN_PASSWORD_LENGTH = 8;
 
-/** Recusa do servidor ao criar conta com as inscrições encerradas. */
-const CLOSED_MESSAGE =
-  "As inscrições estão encerradas, por isso não dá para criar conta nova agora. Se você já tem conta, é só entrar.";
-
 /**
- * Reenviar o código passa pelo cadastro, que a chave barra. A saída para quem
- * não confirmou o e-mail é "Esqueci minha senha": trocar a senha pelo código
- * do e-mail também confirma a conta (reset-password.ts).
+ * Aviso em cima do formulário: informa, não é erro. Entrar e criar conta
+ * funcionam com as inscrições encerradas; só a inscrição espera abrir.
  */
-const RESEND_CLOSED_MESSAGE =
-  "Com as inscrições encerradas não dá para mandar outro código por aqui. Volte e use “Esqueci minha senha” com este e-mail: ao criar a senha nova, sua conta fica confirmada.";
-
-/** Aviso em cima do formulário: informa, não é erro (entrar funciona). */
 const CLOSED_NOTICE =
-  "As inscrições estão encerradas. Quem já tem conta entra normalmente para ver a inscrição e o QR do credenciamento; só não dá para criar conta nova agora.";
+  "As inscrições estão encerradas no momento. Você pode criar sua conta e entrar normalmente; a inscrição na caminhada fica disponível no Meu Caminho quando as inscrições abrirem.";
 
 const infoBox: React.CSSProperties = {
   background: "#eff6ff",
@@ -147,9 +137,7 @@ const PeregrinoEntrar: React.FC = () => {
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         setError(
-          data.error === "enrollment_closed"
-            ? CLOSED_MESSAGE
-            : data.error === "password_too_short"
+          data.error === "password_too_short"
               ? `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`
               : "Não foi possível criar a conta. Confira o e-mail e tente de novo."
         );
@@ -220,13 +208,8 @@ const PeregrinoEntrar: React.FC = () => {
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
       if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { error?: string };
         setNotice(null);
-        setError(
-          data.error === "enrollment_closed"
-            ? RESEND_CLOSED_MESSAGE
-            : "Não foi possível mandar outro código agora. Tente de novo em instantes."
-        );
+        setError("Não foi possível mandar outro código agora. Tente de novo em instantes.");
         return;
       }
       setCode("");

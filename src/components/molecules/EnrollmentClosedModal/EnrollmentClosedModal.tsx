@@ -13,9 +13,10 @@ import {
  * "As inscrições estão encerradas" — o que o botão de inscrição abre quando a
  * flag `enrollment` está desligada.
  *
- * Existe para o botão não mentir. Antes ele levava ao login, e a pessoa
- * descobria que não dava para entrar depois de digitar e-mail e senha — ou
- * pior, criava conta e ficava esperando um e-mail de confirmação que não vinha.
+ * Existe para o botão não mentir: quem clica em "Criar conta" na home quase
+ * sempre quer se inscrever, e a inscrição está fechada. Desde 23/12/2026 criar
+ * conta é livre o ano todo, então a janela avisa e oferece seguir para o
+ * cadastro; a inscrição em si fica no Meu Caminho quando abrir.
  *
  * Reaproveita o vestuário do `InfoModal` de propósito: são a mesma janela para
  * quem olha, e duplicar os estilos faria as duas divergirem no primeiro ajuste.
@@ -24,9 +25,15 @@ import {
 interface EnrollmentClosedModalProps {
   open: boolean;
   onClose: () => void;
+  /** Segue para o cadastro (criar conta é livre mesmo com inscrições encerradas). */
+  onCreateAccount?: () => void;
 }
 
-const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({ open, onClose }) => {
+const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({
+  open,
+  onClose,
+  onCreateAccount,
+}) => {
   const dialogRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -66,11 +73,17 @@ const EnrollmentClosedModal: React.FC<EnrollmentClosedModalProps> = ({ open, onC
         <Title id="enrollment-closed-title">As inscrições estão encerradas</Title>
 
         <Intro>
-          Não é possível se inscrever nem criar conta no momento. Quando as inscrições da
-          próxima edição abrirem, avisamos aqui no site e nas redes da Caminhada.
+          Não é possível se inscrever no momento. Você já pode criar sua conta: quando as
+          inscrições da próxima edição abrirem, a inscrição fica disponível nela, e avisamos
+          aqui no site e nas redes da Caminhada.
         </Intro>
 
         <Actions>
+          {onCreateAccount && (
+            <PrimaryButton type="button" onClick={onCreateAccount}>
+              Criar conta
+            </PrimaryButton>
+          )}
           <PrimaryButton type="button" onClick={onClose}>
             Entendi
           </PrimaryButton>

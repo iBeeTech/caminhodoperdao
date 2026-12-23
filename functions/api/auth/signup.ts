@@ -5,7 +5,6 @@ import { hashPassword } from "../../_utils/passwordHash";
 import { EmailEnv, sendEmail } from "../../_utils/email";
 import { UserAuthEnv, getUserByEmail, getUserJwtSecret } from "../../_utils/userAuth";
 import { generateOtpCode, hmacHex } from "../../_utils/passwordOtp";
-import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 
 type Env = UserAuthEnv & EmailEnv;
 
@@ -45,13 +44,12 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     return serverError("user_jwt_secret_missing");
   }
 
-  // Inscrições encerradas não abrem conta nova. Diferente do login, aqui a
-  // recusa é explícita mesmo sabendo que ela revela o estado da porta: o
-  // estado da porta já é público (a home diz "inscrições encerradas"), e
-  // devolver "criado" sem criar nada faria a pessoa esperar um e-mail que
-  // nunca chega. Ver `_utils/enrollmentGate.ts`.
-  const closed = await blockWhenEnrollmentClosed(context.env.DB, email);
-  if (closed) return closed;
+  // Criar conta é livre o ano todo (decisão de 23/12/2026, confirmando a de
+  // 17/12: "o login deve ficar livre o ano todo, apenas as inscrições que
+  // não"). A chave de inscrições barra só a inscrição numa caminhada
+  // (`me/registration.ts`, `me/dependentes/inscricoes.ts`, `register.ts`).
+  // Antes ela barrava também esta rota, e quem chegava pelo app com as
+  // inscrições encerradas não conseguia nem abrir a conta.
 
   try {
     const now = Date.now();

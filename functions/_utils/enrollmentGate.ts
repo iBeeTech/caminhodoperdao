@@ -6,10 +6,10 @@ import { json } from "./responses";
  * exceção (migration 039).
  *
  * A flag já existia e mandava na jornada de inscrição do site. Ela continua
- * sendo a MESMA — nada de flag nova —, só que agora manda também em criar
- * conta e entrar. O motivo é que a inscrição saiu do site público e passou a
- * acontecer dentro da conta: fechar a inscrição sem fechar o login seria
- * pendurar a placa "fechado" numa porta destrancada.
+ * sendo a MESMA — nada de flag nova — e manda SÓ na inscrição numa caminhada
+ * (do titular e dos dependentes). Entrar (desde 17/12/2026) e criar conta
+ * (desde 23/12/2026) ficam livres o ano todo: a conta é a casa do peregrino
+ * entre uma caminhada e outra, e a porta que fecha é a da inscrição.
  *
  * ⚠️ **A polaridade é a da flag, não a do botão.** `enabled = 1` significa
  * INSCRIÇÕES ABERTAS — é o que a migration 002 escreveu e o que o site já
@@ -88,7 +88,8 @@ export async function isBypassed(DB: D1Database, email: string): Promise<boolean
 }
 
 /**
- * A guarda que login e criação de conta usam.
+ * A guarda das rotas de inscrição (titular, dependentes e a jornada antiga).
+ * Não use em login nem em criar conta: esses ficam livres o ano todo.
  *
  * Devolve a resposta de recusa quando a porta está fechada para este e-mail, e
  * `null` quando pode passar — o mesmo formato de `authorizeUserRequest`, para

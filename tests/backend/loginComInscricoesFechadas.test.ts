@@ -17,7 +17,8 @@ import { createUserJwt } from "../../functions/_utils/userAuth";
  * fora quem já tinha inscrição: a Quaresma fecha as inscrições em 05/02 e a
  * caminhada é em 06/03, e o QR do credenciamento só existe na área logada.
  *
- * Agora: entrar é sempre livre; a chave barra só criar conta e inscrição nova.
+ * Agora: entrar e criar conta são sempre livres (criar conta desde
+ * 23/12/2026); a chave barra só a inscrição numa caminhada.
  */
 
 const SECRET = "segredo-de-teste";
@@ -128,10 +129,37 @@ describe("inscrições encerradas", () => {
     expect(res.status).toBe(401);
   });
 
-  it("criar conta nova continua barrado", async () => {
+  it("criar conta nova é liberada (sem estar na lista de exceção)", async () => {
     const res = await signup(ctx(db, { email: "joao@exemplo.com", password: "senha-do-joao" }));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ created: true });
+    expect(db.writes.some(q => q.includes("INSERT INTO users"))).toBe(true);
+  });
+
+  it("pedir outro código de confirmação também funciona com as inscrições encerradas", async () => {
+    db.users.push({
+      id: "u2",
+      email: "ana@exemplo.com",
+      password_hash: await hashPassword("senha-da-ana"),
+      email_confirmed_at: null,
+    });
+    const res = await signup(ctx(db, { email: "ana@exemplo.com", password: "senha-da-ana" }));
+    expect(res.status).toBe(201);
+    expect(db.writes.some(q => q.includes("UPDATE users"))).toBe(true);
+  });
+
+  it("conta recém-criada ainda não se inscreve com as inscrições encerradas", async () => {
+    const joao: UserRow = {
+      id: "u3",
+      email: "joao@exemplo.com",
+      password_hash: await hashPassword("senha-do-joao"),
+      email_confirmed_at: 1,
+    };
+    db.users.push(joao);
+    const res = await createRegistration(ctx(db, { acceptsTerms: true }, await tokenFor(joao)));
+    expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "enrollment_closed" });
+    expect(db.writes).toHaveLength(0);
   });
 
   it("inscrição nova é barrada com 409 (403 deslogaria a pessoa), sem gravar nada", async () => {

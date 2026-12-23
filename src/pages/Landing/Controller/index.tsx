@@ -1018,6 +1018,7 @@ const LandingController: React.FC = () => {
     <EnrollmentClosedModal
       open={isEnrollmentClosedModalOpen}
       onClose={() => setIsEnrollmentClosedModalOpen(false)}
+      onCreateAccount={() => window.location.assign("/entrar?cadastro=1")}
     />
     </>
   );
