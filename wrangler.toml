@@ -45,7 +45,7 @@ pages_build_output_dir = "build"
 ## - inscrições de 05/01/2027 00:00 a 05/02/2027 23:59 (Brasília);
 ## - 130 vagas (MAX_REGISTRATIONS);
 ## - SEM pernoite no mosteiro (MAX_REGISTRATIONS_SLEEP = 0 esconde a opção):
-##   a caminhada é noturna, credenciamento 23h e saída à meia-noite;
+##   a caminhada é noturna, credenciamento 21h e saída às 22h;
 ## - REGISTRATION_FORCE_OPEN = "false" em PRODUÇÃO: com "true" a inscrição
 ##   abriria na hora do deploy, antes de 05/01. No preview segue "true" para
 ##   testar. Para a organização testar em produção, use a lista de exceção.

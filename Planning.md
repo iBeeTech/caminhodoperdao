@@ -802,7 +802,8 @@ a existir **três caminhadas por ano**, com intenções diferentes:
 
 - **Caminhada Quaresmal** — a 1ª em **06/03/2027**, "Rota de Espiritualidade,
   Oração e Evangelização contemplando a Via Sacra". Credenciamento no Mosteiro
-  de Claraval às 23h, **saída à meia-noite** (caminhada noturna), **sem
+  de Claraval às 21h, **saída às 22h** (caminhada noturna; horários mudados em
+  28/12/2026, antes eram 23h e meia-noite), **sem
   pernoite**. Inscrições de **05/01 a 05/02/2027**, **130 vagas**.
 - **Agosto** — a de sempre, perto de 02/08. A 20ª é em 01/08/2027.
 - **Advento** — sem data nem detalhes ainda. O site diz "em preparação".

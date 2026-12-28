@@ -1,7 +1,8 @@
 export { default as HeroSection } from "./Hero/HeroSection";
 export { default as TshirtPurchaseSection } from "./Tshirt/TshirtPurchaseSection";
 export { default as SignupSection } from "./Signup/SignupSection";
-export { default as HistorySection } from "./History/HistorySection";
+export { default as AboutSection } from "./About/AboutSection";
+export { default as FaqSection } from "./Faq/FaqSection";
 export { default as FeaturesSection } from "./Features/FeaturesSection";
 export { default as TestimonialsSection } from "./Testimonials/TestimonialsSection";
 export { default as CtaSection } from "./Cta/CtaSection";

@@ -8,6 +8,10 @@ import { WalkInfo, shortDate } from "../../data/walks";
 import { useWalks } from "../../hooks/useWalks";
 import AgostoCronograma, { CRONOGRAMA_ID } from "../Landing/View/components/Walks/AgostoCronograma";
 import { statusBadge } from "../Landing/View/components/Walks/WalksSection";
+import FaqList from "../../components/molecules/Faq/FaqList";
+import RouteStops from "../../components/molecules/RouteStops";
+import WhatsappButton from "../../components/molecules/WhatsappButton/WhatsappButton";
+import { formatPrice } from "../../components/molecules/Faq/faqItems";
 import { theme } from "../../styles/theme";
 
 /**
@@ -17,7 +21,8 @@ import { theme } from "../../styles/theme";
  * 1. As três caminhadas, uma linha cada com o estado da inscrição; o resto
  *    (texto, datas, cronograma de agosto, cartaz) abre no toque.
  * 2. O que é o Caminho, também fechado por padrão.
- * 3. Atalhos para memórias e para o termo de responsabilidade.
+ * 3. As perguntas frequentes, as mesmas da home.
+ * 4. Atalhos para memórias e para o termo de responsabilidade.
  *
  * Sem botão de inscrição: a inscrição é em Meu Caminho. Os dados das
  * caminhadas vêm do /admin/caminhadas (useWalks), como na home.
@@ -69,7 +74,8 @@ const Informacoes: React.FC = () => {
                 <Seta />
               </Resumo>
               <Corpo>
-                <p>{t("history.description")}</p>
+                <p>{t("about.description")}</p>
+                <RouteStops />
               </Corpo>
             </Dobra>
             <Linha href="/responsabilityTerms">
@@ -77,6 +83,14 @@ const Informacoes: React.FC = () => {
               <IconSeta />
             </Linha>
           </Lista>
+        </Bloco>
+
+        <Bloco id="faq">
+          <TituloBloco>Perguntas frequentes</TituloBloco>
+          <FaqList />
+          <Ajuda>
+            <WhatsappButton origin="informacoes" />
+          </Ajuda>
         </Bloco>
 
         <Bloco>
@@ -143,9 +157,11 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
                 {registration.spots ? `, ${registration.spots} vagas` : ""}
               </li>
             )}
+            {registration?.priceCents && <li>Valor da inscrição: {formatPrice(registration.priceCents)}</li>}
           </Fatos>
         )}
         {walk.motto && <Lema>“{walk.motto}”</Lema>}
+        {walk.poster?.note && <strong>{walk.poster.note}</strong>}
         {walk.poster && (
           <a href={walk.poster.src} target="_blank" rel="noopener noreferrer">
             Ver o cartaz
@@ -171,6 +187,7 @@ const Conteudo = styled.main`
 `;
 
 const Bloco = styled.section`
+  scroll-margin-top: 76px;
   margin-bottom: 22px;
 `;
 
@@ -192,6 +209,11 @@ const Lista = styled.div`
   > * + * {
     border-top: 1px solid #eceef3;
   }
+`;
+
+const Ajuda = styled.div`
+  margin-top: 16px;
+  text-align: center;
 `;
 
 const Nota = styled.p`
@@ -262,7 +284,8 @@ const Corpo = styled.div`
     margin-top: 10px;
   }
 
-  a {
+  /* Só os links diretos: o botão da rota tem estilo próprio. */
+  > a {
     color: ${c.secondary};
     font-weight: 700;
     text-decoration: underline;

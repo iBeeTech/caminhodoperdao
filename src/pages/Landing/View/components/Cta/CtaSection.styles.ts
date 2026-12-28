@@ -27,3 +27,7 @@ export const CtaDescription = styled.p`
   margin-bottom: 2.5rem;
   opacity: 0.9;
 `;
+
+export const CtaHelp = styled.div`
+  margin-top: 16px;
+`;

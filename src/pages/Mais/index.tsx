@@ -7,7 +7,7 @@ import { theme } from "../../styles/theme";
 import { useUserSession } from "../../utils/auth/useUserSession";
 import { getAdminToken } from "../../utils/auth/adminSession";
 import { sairDaConta } from "../../utils/auth/sairDaConta";
-import { getNextWhatsappUrl } from "../../utils/whatsapp";
+import { whatsappLink } from "../../utils/whatsapp";
 import { useAppMode } from "../../utils/pwa/appMode";
 
 /**
@@ -18,19 +18,6 @@ import { useAppMode } from "../../utils/pwa/appMode";
  * Só leva para telas que já existem; não edita nada. Também abre no navegador
  * (/mais), mas ninguém chega aqui por lá: o menu do site não aponta para ela.
  */
-
-/**
- * WhatsApp só no toque: /api/whatsapp/next anda o rodízio de atendentes a cada
- * chamada, e buscar ao abrir a aba gastaria a vez de alguém sem ninguém
- * escrever. A janela abre NA HORA do toque (no iPhone, abrir depois de esperar
- * a rede é bloqueado como pop-up) e recebe o endereço quando ele chega.
- */
-async function abrirWhatsapp(): Promise<void> {
-  const janela = window.open("about:blank", "_blank");
-  const url = await getNextWhatsappUrl();
-  if (janela && !janela.closed) janela.location.href = url;
-  else window.location.href = url;
-}
 
 interface Item {
   label: string;
@@ -57,7 +44,7 @@ const Mais: React.FC = () => {
           {
             titulo: "A caminhada",
             itens: [
-              { label: "Informações", hint: "As caminhadas do ano, o Caminho e memórias", href: "/informacoes" },
+              { label: "Informações", hint: "As caminhadas do ano, perguntas frequentes e memórias", href: "/informacoes" },
             ],
           },
         ]),
@@ -71,7 +58,8 @@ const Mais: React.FC = () => {
     {
       titulo: "Fale com a organização",
       itens: [
-        { label: "WhatsApp", hint: "Atendimento da organização", href: "#whatsapp", externo: true },
+        { label: "Perguntas frequentes", hint: "Inscrição, pagamento, credenciamento e loja", href: "/informacoes#faq" },
+        { label: "WhatsApp", hint: "Atendimento da organização", href: whatsappLink(), externo: true },
         { label: "E-mail", hint: "caminhadadoperdaoassis@gmail.com", href: "mailto:caminhadadoperdaoassis@gmail.com", externo: true },
         { label: "Telefone", hint: "(16) 3017-0571", href: "tel:+551630170571", externo: true },
         { label: "Instagram", href: "https://www.instagram.com/caminhadadoperdaodeassis/", externo: true },
@@ -127,16 +115,8 @@ const Mais: React.FC = () => {
                 <Linha
                   key={item.label}
                   href={item.href}
-                  {...(item.externo && /^https?:/.test(item.href)
+                  {...(item.externo && /^(https?:|\/api\/whatsapp)/.test(item.href)
                     ? { target: "_blank", rel: "noreferrer noopener" }
-                    : {})}
-                  {...(item.href === "#whatsapp"
-                    ? {
-                        onClick: (event: React.MouseEvent) => {
-                          event.preventDefault();
-                          void abrirWhatsapp();
-                        },
-                      }
                     : {})}
                 >
                   <Texto>

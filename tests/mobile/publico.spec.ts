@@ -1,16 +1,18 @@
-import { test, expect, fecharAvisoInicial, semRolagemLateral } from "./ajuda";
+import { test, expect, semRolagemLateral } from "./ajuda";
 
 /**
  * O que qualquer visitante vê, sem conta. Só lê o site.
  */
 
 test.describe("página inicial", () => {
-  test("abre com o aviso, as caminhadas e o botão de criar conta", async ({ page }) => {
+  test("abre sem aviso na frente, com as caminhadas, o FAQ e o botão de criar conta", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Caminho do Perd/);
 
-    await fecharAvisoInicial(page);
 
+    await expect(page.getByRole("dialog", { name: "Antes de começar" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Sobre o Caminho do Perdão" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Perguntas frequentes" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "As caminhadas do ano" })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Caminhada Quaresmal/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Criar conta" }).first()).toBeVisible();
@@ -19,7 +21,6 @@ test.describe("página inicial", () => {
 
   test("o cartaz da Quaresma abre", async ({ page }) => {
     await page.goto("/");
-    await fecharAvisoInicial(page);
     const cartaz = page.getByRole("link", { name: /Cartaz da 1ª Caminhada Quaresmal/ });
     await expect(cartaz).toBeVisible();
     const href = await cartaz.getAttribute("href");
@@ -31,7 +32,6 @@ test.describe("página inicial", () => {
 
   test("Criar conta leva ao cadastro", async ({ page }) => {
     await page.goto("/");
-    await fecharAvisoInicial(page);
     await page.getByRole("button", { name: "Criar conta" }).first().click();
     // Com as inscrições encerradas abre o aviso "As inscrições estão
     // encerradas" em vez do cadastro: os dois valem, nada acontecer não.

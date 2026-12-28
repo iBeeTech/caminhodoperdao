@@ -61,4 +61,29 @@ describe("WhatsApp Round Robin Endpoint", () => {
       WA_NUMBERS[0],
     ]);
   });
+
+  it("com redirect=1 leva direto ao wa.me, um atendente por toque e sem cache", async () => {
+    const env = makeEnv();
+    const abrir = () =>
+      onRequestGet({
+        env,
+        request: new Request("http://localhost/api/whatsapp/next?redirect=1&message=Ol%C3%A1"),
+      } as any);
+    const primeira = await abrir();
+    const segunda = await abrir();
+    expect(primeira.status).toBe(302);
+    expect(primeira.headers.get("Cache-Control")).toBe("no-store");
+    expect(primeira.headers.get("Location")).toBe(`https://wa.me/${WA_NUMBERS[0]}?text=Ol%C3%A1`);
+    expect(segunda.headers.get("Location")).toContain(WA_NUMBERS[1]);
+  });
+
+  it("com o banco fora, ainda leva ao primeiro número", async () => {
+    const env = { DB: { prepare: () => { throw new Error("fora"); } } };
+    const resp = await onRequestGet({
+      env,
+      request: new Request("http://localhost/api/whatsapp/next?redirect=1"),
+    } as any);
+    expect(resp.status).toBe(302);
+    expect(resp.headers.get("Location")).toContain(WA_NUMBERS[0]);
+  });
 });

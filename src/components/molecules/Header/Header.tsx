@@ -29,6 +29,8 @@ import { useAppMode } from "../../../utils/pwa/appMode";
  * - **Home** — as seções da página inicial (âncoras).
  * - **Memórias** — o que ficou registrado das caminhadas: depoimentos,
  *   testemunhos e fotos.
+ * - **FAQ** — as perguntas frequentes, no fim da home. Solto no topo a pedido
+ *   do organizador (28/12/2026).
  * - **Meu Caminho** — só para quem está logado.
  *
  * Cada item do menu traz uma LINHA DE EXPLICAÇÃO embaixo. "Conquistas" sozinho
@@ -163,7 +165,7 @@ const SiteHeader: React.FC<HeaderProps> = ({ title, showNavigation = true }) => 
         {
           label: t("nav.about") as string,
           href: `${anchorBase}#about`,
-          hint: "O que é o Caminho do Perdão",
+          hint: "O que é o Caminho do Perdão e a rota",
         },
         {
           label: t("nav.contact") as string,
@@ -214,6 +216,7 @@ const SiteHeader: React.FC<HeaderProps> = ({ title, showNavigation = true }) => 
         },
       ],
     },
+    { label: "FAQ", href: `${anchorBase}#faq` },
     // "Meu Caminho" no lugar de "Dashboard": a palavra descreve o que a pessoa
     // vai encontrar (a caminhada dela, ano a ano) em vez do tipo de tela.
     ...(isLoggedIn ? [{ label: "Meu Caminho", href: "/dashboard" }] : []),

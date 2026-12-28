@@ -31,7 +31,7 @@ import { emailFromUserToken, getUserToken } from "../../../utils/auth/userSessio
  * página única do QR, e todos os caminhos levam a ela: "Ver meu QR Code" no
  * menu da foto, o botão no Meu Caminho e o botão no Perfil.
  *
- * Feita para a fila do Mosteiro de Claraval, às 23h, com sinal fraco:
+ * Feita para a fila do Mosteiro de Claraval, às 21h, com sinal fraco:
  *
  * - **QR grande e com fundo branco**, para a câmera da equipe ler de primeira;
  *   nome, número da inscrição e caminhada logo abaixo, para conferir de olho.
@@ -200,11 +200,13 @@ const s: Record<string, React.CSSProperties> = {
 };
 
 /** Cartaz da caminhada, quando houver um. */
-const POSTERS: Partial<Record<WalkKey, { small: string; full: string; alt: string }>> = {
+const POSTERS: Partial<Record<WalkKey, { small: string; full: string; alt: string; note?: string }>> = {
   quaresma: {
     small: "/caminhadas/quaresma-2027-cartaz-384.jpg",
     full: "/caminhadas/quaresma-2027-cartaz.jpg",
     alt: "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: 6 de março de 2027, chegada ao Mosteiro de Claraval às 23 horas para credenciamento",
+    // Tirar quando o cartaz novo entrar em public/caminhadas.
+    note: "Horário atualizado: o credenciamento é às 21h, e não às 23h como está no cartaz.",
   },
 };
 
@@ -687,7 +689,15 @@ const MeuQr: React.FC = () => {
                   loading="lazy"
                 />
               </a>
-              <figcaption style={s.posterCaption}>Toque no cartaz para ver em tamanho maior.</figcaption>
+              <figcaption style={s.posterCaption}>
+                {poster.note && (
+                  <>
+                    <strong>{poster.note}</strong>
+                    <br />
+                  </>
+                )}
+                Toque no cartaz para ver em tamanho maior.
+              </figcaption>
             </figure>
           )}
 

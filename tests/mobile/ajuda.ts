@@ -63,20 +63,6 @@ export async function semRolagemLateral(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(larguras.tela + 1);
 }
 
-/** Fecha o aviso "Antes de começar", se ele aparecer. */
-export async function fecharAvisoInicial(page: Page): Promise<void> {
-  const aviso = page.getByRole("dialog", { name: "Antes de começar" });
-  // Espera o React desenhar o aviso (isVisible responde na hora, sem esperar).
-  const apareceu = await aviso
-    .waitFor({ state: "visible", timeout: 5_000 })
-    .then(() => true)
-    .catch(() => false);
-  if (apareceu) {
-    await aviso.getByRole("button", { name: "Entendi" }).click();
-    await expect(aviso).toBeHidden();
-  }
-}
-
 /** Variável ligada de propósito: "sim", "1" ou "true". */
 export function ligado(nome: string): boolean {
   return ["sim", "1", "true"].includes((process.env[nome] || "").trim().toLowerCase());

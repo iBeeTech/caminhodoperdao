@@ -1,4 +1,5 @@
 import React from "react";
+import { whatsappLink } from "../../../utils/whatsapp";
 import { Link, useNavigate } from "react-router-dom";
 import { Header } from "../../../components";
 import Medal from "../components/Medal";
@@ -19,7 +20,6 @@ import {
   SessionExpiredError,
   fetchAvailableYears,
   fetchMe,
-  fetchWhatsappUrl,
   messageForError,
   saveProfile,
   saveYears,
@@ -58,7 +58,7 @@ const PeregrinoDashboard: React.FC = () => {
 
   const [form, setForm] = React.useState<PilgrimProfile>(EMPTY_PROFILE);
   const [cpfInput, setCpfInput] = React.useState("");
-  const [whatsappUrl, setWhatsappUrl] = React.useState<string | null>(null);
+  const whatsappUrl = whatsappLink("Olá! Preciso de ajuda com o meu cadastro no site.");
   const [participants, setParticipants] = React.useState<Record<string, number>>({});
 
   React.useEffect(() => {
@@ -81,9 +81,6 @@ const PeregrinoDashboard: React.FC = () => {
       }
     };
     load();
-    fetchWhatsappUrl("Olá! Preciso de ajuda com o meu cadastro no site.").then(url => {
-      if (isActive) setWhatsappUrl(url);
-    });
     // Números por edição para o balão da estrada. Falha aqui não derruba nada:
     // o balão só deixa de mostrar a linha de peregrinos.
     fetch("/api/editions")

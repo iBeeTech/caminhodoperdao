@@ -25,7 +25,12 @@ export interface ServerWalk {
     description: string | null;
     motto: string | null;
   };
-  registration: { opensAt: string; closesAt: string; spots: number | null } | null;
+  registration: {
+    opensAt: string;
+    closesAt: string;
+    spots: number | null;
+    priceCents?: number | null;
+  } | null;
 }
 
 /** "2027-08-01" → "1º de agosto de 2027". */

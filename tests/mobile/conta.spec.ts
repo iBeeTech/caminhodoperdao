@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, fecharAvisoInicial, ligado, semRolagemLateral } from "./ajuda";
+import { test, expect, ligado, semRolagemLateral } from "./ajuda";
 
 /**
  * Com a SUA conta. Só roda se você passar PW_EMAIL e PW_SENHA.
@@ -40,7 +40,6 @@ async function entrar(page: Page): Promise<void> {
   }, SENHA);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe("/dashboard");
-  await fecharAvisoInicial(page);
 }
 
 test("entra e abre o Meu Caminho no celular", async ({ page }) => {

@@ -24,7 +24,6 @@ import { isEmailValid } from "../../../utils/validators/email";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import { useUserSession } from "../../../utils/auth/useUserSession";
 import EnrollmentClosedModal from "../../../components/molecules/EnrollmentClosedModal/EnrollmentClosedModal";
-import { getNextWhatsappUrl } from "../../../utils/whatsapp";
 
 
 const LandingController: React.FC = () => {
@@ -1007,7 +1006,6 @@ const LandingController: React.FC = () => {
       onCancelRegistration={handleCancelRegistration}
       registrationCpf={statusPollingCpf}
       sleepAtMonastery={sleepAtMonastery}
-      getNextWhatsappUrl={getNextWhatsappUrl}
       onCpfChange={clearCpfError}
       onPhoneChangeError={clearPhoneError}
       onTermsChange={clearTermsError}

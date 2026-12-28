@@ -1,6 +1,8 @@
 import React from "react";
 import { WalkInfo, registrationPhase, shortDate } from "../../../../../data/walks";
 import { useWalks } from "../../../../../hooks/useWalks";
+import { formatPrice } from "../../../../../components/molecules/Faq/faqItems";
+import WhatsappButton from "../../../../../components/molecules/WhatsappButton/WhatsappButton";
 import AgostoCronograma from "./AgostoCronograma";
 import {
   Badge,
@@ -9,11 +11,13 @@ import {
   Container,
   Facts,
   Grid,
+  Help,
   Intro,
   Motto,
   PosterHint,
   PosterImg,
   PosterLink,
+  PosterNote,
   Season,
   Tagline,
   Text,
@@ -61,6 +65,7 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
           <PosterHint aria-hidden="true">Ver o cartaz inteiro</PosterHint>
         </PosterLink>
       )}
+      {walk.poster?.note && <PosterNote>{walk.poster.note}</PosterNote>}
       <Season>{walk.season}</Season>
       <CardTitle id={`walk-${walk.key}`}>
         {walk.next?.editionLabel && walk.key === "quaresma" ? `${walk.next.editionLabel} ` : ""}
@@ -85,6 +90,11 @@ const WalkCard: React.FC<{ walk: WalkInfo }> = ({ walk }) => {
               <strong>Inscrições:</strong> de {shortDate(registration.opensAt)} a{" "}
               {shortDate(registration.closesAt)}
               {registration.spots ? `, ${registration.spots} vagas` : ""}
+            </li>
+          )}
+          {registration?.priceCents && (
+            <li>
+              <strong>Valor da inscrição:</strong> {formatPrice(registration.priceCents)}
             </li>
           )}
         </Facts>
@@ -116,6 +126,10 @@ const WalksSection: React.FC = () => {
             <WalkCard key={walk.key} walk={walk} />
           ))}
         </Grid>
+        <Help>
+          <p>Ficou com dúvida sobre alguma caminhada?</p>
+          <WhatsappButton origin="walks" />
+        </Help>
       </Container>
     </WalksSectionWrapper>
   );

@@ -7,9 +7,23 @@
         "secondaryButton": "Saiba Mais",
         "imageAlt": "Caminho do Perdão"
     },
-    "history": {
-        "title": "Nossa História",
-        "description": "O Caminho do Perdão nasceu do desejo de ajudar pessoas a encontrarem paz interior, reconciliação e propósito. Combinamos práticas de autoconhecimento, espiritualidade e relações saudáveis para guiar cada participante em uma jornada de cura e transformação."
+    "about": {
+        "title": "Sobre o Caminho do Perdão",
+        "description": "O Caminho do Perdão nasceu do desejo de ajudar pessoas a encontrarem paz interior, reconciliação e propósito. Combinamos práticas de autoconhecimento, espiritualidade e relações saudáveis para guiar cada participante em uma jornada de cura e transformação.",
+        "facts": [
+            {
+                "title": "Desde 2008",
+                "text": "O Caminho nasceu em 2008 e é feito todos os anos perto de 2 de agosto, dia do Perdão de Assis."
+            },
+            {
+                "title": "Três caminhadas por ano",
+                "text": "Além da caminhada de agosto, a rota passa a ter a Caminhada Quaresmal e a do Advento, cada uma com a sua intenção."
+            },
+            {
+                "title": "Uma peregrinação a pé",
+                "text": "Caminhamos por estradas rurais, com momentos de oração e de silêncio. Venha com roupa confortável e calçado próprio para caminhada longa."
+            }
+        ]
     },
     "schedule": {
         "toggle": "Ver o cronograma do Caminho",
