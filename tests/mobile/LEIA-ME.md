@@ -34,7 +34,7 @@ Vendo a tela: `npm run test:celular -- --headed`.
 
 | Arquivo | O que confere | Mexe em dado? |
 | --- | --- | --- |
-| `publico.spec.ts` | Home, aviso "Antes de começar", cartaz, login, loja, mapa, fotos, /meu-qr, termo; nenhuma página com rolagem para o lado | Não |
+| `publico.spec.ts` | Home, perguntas frequentes, cartaz, login, loja, mapa, fotos, /meu-qr, termo; nenhuma página com rolagem para o lado | Não |
 | `app.spec.ts` | Manifesto e ícones, ícone do iPhone, service worker, o Chrome dizendo que dá para instalar, página "sem conexão" | Não |
 | `modo-app.spec.ts` | App instalado: sem conta abre no login; com `PW_EMAIL` e `PW_SENHA`, abre em Meu Caminho com as abas, aba Informações, seta de voltar, abas somem com o teclado e no admin; no navegador comum nada muda. Pulado se o site no ar ainda não tiver o modo app | Não (só entra) |
 | `conta.spec.ts` | Só com `PW_EMAIL` e `PW_SENHA`: entra na sua conta, abre o Meu Caminho e o /meu-qr | Não (só entra) |

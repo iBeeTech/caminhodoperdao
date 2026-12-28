@@ -2,7 +2,7 @@
  *
  * Existe para três coisas: o site poder ser instalado (PWA e app Android via
  * TWA), abrir rápido na segunda visita, e mostrar uma página "sem conexão"
- * em vez da tela de erro do navegador — a Quaresma sai à meia-noite e o
+ * em vez da tela de erro do navegador — a Quaresma sai às 22h e o
  * credenciamento é no mosteiro, onde o sinal é fraco.
  *
  * O que NÃO entra no cache, de propósito:

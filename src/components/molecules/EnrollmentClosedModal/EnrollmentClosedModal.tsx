@@ -8,7 +8,7 @@ import {
   Overlay,
   PrimaryButton,
   Title,
-} from "../InfoModal/InfoModal.styles";
+} from "./EnrollmentClosedModal.styles";
 
 const SecondaryButton = styled(PrimaryButton)`
   color: ${({ theme }) => theme.colors.primary};
@@ -24,9 +24,6 @@ const SecondaryButton = styled(PrimaryButton)`
  * sempre quer se inscrever, e a inscrição está fechada. Desde 23/12/2026 criar
  * conta é livre o ano todo, então a janela avisa e oferece seguir para o
  * cadastro; a inscrição em si fica no Meu Caminho quando abrir.
- *
- * Reaproveita o vestuário do `InfoModal` de propósito: são a mesma janela para
- * quem olha, e duplicar os estilos faria as duas divergirem no primeiro ajuste.
  */
 
 interface EnrollmentClosedModalProps {

@@ -6,7 +6,7 @@ import "./i18n";
 import SkipLink from "./components/a11y/SkipLink";
 import AutoAnalyticsListener from "./components/analytics/AutoAnalyticsListener";
 import ConsentModal from "./components/molecules/ConsentModal";
-import InfoModal from "./components/molecules/InfoModal/InfoModal";
+import { FloatingWhatsapp } from "./components/molecules/WhatsappButton/WhatsappButton";
 import SeoManager from "./components/seo/SeoManager";
 import AppChrome, { AppGuard, AppTopo } from "./components/app/AppChrome";
 import ManifestDaRota from "./components/app/ManifestDaRota";
@@ -26,7 +26,7 @@ function App() {
         <AppGuard>
           <Routes />
         </AppGuard>
-        <InfoModal />
+        <FloatingWhatsapp />
         <ConsentModal />
         {/* Abas e ajustes do modo aplicativo; no navegador não desenha nada. */}
         <AppChrome />

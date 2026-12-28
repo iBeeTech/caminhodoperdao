@@ -1,4 +1,5 @@
 import React from "react";
+import { whatsappLink } from "../../../utils/whatsapp";
 import { useNavigate } from "react-router-dom";
 import { Header } from "../../../components";
 import YearPicker from "../components/YearPicker";
@@ -19,7 +20,6 @@ import {
   fetchAvailableYears,
   fetchMe,
   fetchMyHosting,
-  fetchWhatsappUrl,
   messageForError,
   saveHosting,
   saveProfile,
@@ -68,7 +68,7 @@ const PeregrinoPerfil: React.FC = () => {
   const [me, setMe] = React.useState<Me | null>(null);
   const [available, setAvailable] = React.useState<number[]>([]);
   const [error, setError] = React.useState<string | null>(null);
-  const [whatsappUrl, setWhatsappUrl] = React.useState<string | null>(null);
+  const whatsappUrl = whatsappLink(CPF_HELP_MESSAGE);
 
   const [isYearsOpen, setIsYearsOpen] = React.useState(false);
   const [selectedYears, setSelectedYears] = React.useState<number[]>([]);
@@ -112,9 +112,6 @@ const PeregrinoPerfil: React.FC = () => {
       }
     };
     load();
-    fetchWhatsappUrl(CPF_HELP_MESSAGE).then(url => {
-      if (isActive) setWhatsappUrl(url);
-    });
     return () => {
       isActive = false;
     };

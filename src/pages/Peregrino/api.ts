@@ -393,21 +393,6 @@ export function cancelRegistration(): Promise<{ canceled: boolean; refundRequest
   return request("/api/me/registration/cancel", { method: "POST", body: "{}" });
 }
 
-/**
- * Link de WhatsApp da organização, com rodízio entre os voluntários
- * (`/api/whatsapp/next`). Buscado ANTES do clique de propósito: resolver a URL
- * depois do clique faz o navegador tratar a janela como pop-up e bloquear.
- */
-export async function fetchWhatsappUrl(message: string): Promise<string | null> {
-  try {
-    const response = await fetch(`/api/whatsapp/next?message=${encodeURIComponent(message)}`);
-    if (!response.ok) return null;
-    return ((await response.json()) as { waUrl?: string }).waUrl ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** Mensagem para o humano a partir do código de erro da API. */
 export function messageForError(error: unknown): string {
   if (!(error instanceof Error)) return "Algo deu errado. Tente de novo.";

@@ -12,8 +12,8 @@ type Env = EventWalkEnv &
   CheckoutEnv & { PAYMENT_DEADLINE_HOURS?: string };
 
 /**
- * As regras da inscrição em andamento, para telas públicas (o aviso "Antes de
- * começar" da home). Já com a configuração do `/admin/caminhadas` aplicada pelo
+ * As regras da inscrição em andamento, para telas públicas (as perguntas
+ * frequentes). Já com a configuração do `/admin/caminhadas` aplicada pelo
  * middleware. Nada pessoal: é o que já sai no cartaz.
  */
 export const onRequestGet: PagesFunction<Env> = async context => {

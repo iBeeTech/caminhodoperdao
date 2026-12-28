@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useAnalytics } from "../../../../../hooks/useAnalytics";
+import { whatsappLink } from "../../../../../utils/whatsapp";
 import instagramIcon from "../../../../../assets/instagram.png";
 import facebookIcon from "../../../../../assets/communication.png";
 import whatsappIcon from "../../../../../assets/whatsapp.png";
@@ -20,26 +21,12 @@ import {
   SrOnly,
 } from "./FooterSection.styles";
 
-interface FooterSectionProps {
-  getNextWhatsappUrl: () => Promise<string>;
-}
-
-const FooterSection: React.FC<FooterSectionProps> = ({ getNextWhatsappUrl }) => {
+const FooterSection: React.FC = () => {
   const { t } = useTranslation("common");
   const { externalLinkClicked } = useAnalytics();
   const newTabNotice = (t("footer.newTabNotice") as string) || "Abre em nova aba";
   const socialLabel = (name: string) => `${name} (${newTabNotice})`;
 
-
-  const handleSocialClick = async (platform: string, url?: string) => {
-    externalLinkClicked(platform);
-    if (platform === "whatsapp") {
-      const nextUrl = await getNextWhatsappUrl();
-      window.open(nextUrl, "_blank");
-    } else if (url) {
-      window.open(url, "_blank");
-    }
-  };
 
   return (
     <FooterSectionWrapper id="contact">
@@ -68,7 +55,7 @@ const FooterSection: React.FC<FooterSectionProps> = ({ getNextWhatsappUrl }) => 
                   target="_blank"
                   rel="noreferrer noopener"
                   aria-label={socialLabel(t("social.instagram") as string)}
-                  onClick={() => handleSocialClick("instagram")}
+                  onClick={() => externalLinkClicked("instagram")}
                 >
                   <SocialImage src={instagramIcon} alt="" aria-hidden="true" loading="lazy" />
                   <SrOnly>{t("social.instagram")}</SrOnly>
@@ -81,7 +68,7 @@ const FooterSection: React.FC<FooterSectionProps> = ({ getNextWhatsappUrl }) => 
                   target="_blank"
                   rel="noreferrer noopener"
                   aria-label={socialLabel(t("social.facebook") as string)}
-                  onClick={() => handleSocialClick("facebook")}
+                  onClick={() => externalLinkClicked("facebook")}
                 >
                   <SocialImage src={facebookIcon} alt="" aria-hidden="true" loading="lazy" />
                   <SrOnly>{t("social.facebook")}</SrOnly>
@@ -90,14 +77,11 @@ const FooterSection: React.FC<FooterSectionProps> = ({ getNextWhatsappUrl }) => 
               </FooterSocialItem>
               <FooterSocialItem>
                 <SocialIcon
-                  href="#"
+                  href={whatsappLink()}
                   target="_blank"
                   rel="noreferrer noopener"
                   aria-label={socialLabel(t("social.whatsapp") as string)}
-                  onClick={e => {
-                    e.preventDefault();
-                    handleSocialClick("whatsapp");
-                  }}
+                  onClick={() => externalLinkClicked("whatsapp")}
                 >
                   <SocialImage src={whatsappIcon} alt="" aria-hidden="true" loading="lazy" />
                   <SrOnly>{t("social.whatsapp")}</SrOnly>

@@ -8,7 +8,7 @@ import { parseCheckinToken } from "../../../utils/checkin/qrToken";
 /**
  * Leitor de QR code do credenciamento (/admin/credenciamento/qr).
  *
- * Feito para a 1ª Caminhada Quaresmal (06/03/2027): credenciamento às 23h no
+ * Feito para a 1ª Caminhada Quaresmal (06/03/2027): credenciamento às 21h no
  * Mosteiro de Claraval, até 130 pessoas chegando juntas, sinal de celular fraco.
  * O desenho segue o Planning.md, bloco 4:
  *

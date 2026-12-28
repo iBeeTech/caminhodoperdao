@@ -1,5 +1,8 @@
 // Endpoint: /api/whatsapp/next
-
+//
+// Com ?redirect=1 responde 302 direto para o wa.me: é o que os botões do site
+// usam (src/utils/whatsapp.ts). Sem ele devolve o JSON de sempre, para as abas
+// abertas com a versão anterior do site.
 
 const WA_NUMBERS = [
   "5516982221415",
@@ -27,10 +30,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const idx = value % WA_NUMBERS.length;
     const phone = WA_NUMBERS[idx];
     const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-    return new Response(
-      JSON.stringify({ phone, index: idx, waUrl }),
-      { headers: { "Content-Type": "application/json" } }
-    );
+    return reply(url, { phone, index: idx, waUrl });
   } catch (err) {
     // Fallback: primeiro número
     const url = new URL(request.url);
@@ -38,12 +38,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const phone = WA_NUMBERS[0];
     const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
     console.error("WA round-robin error", err);
-    return new Response(
-      JSON.stringify({ phone, index: 0, waUrl, error: true }),
-      { headers: { "Content-Type": "application/json" }, status: 200 }
-    );
+    return reply(url, { phone, index: 0, waUrl, error: true });
   }
 };
+
+// Sem cache: resposta guardada repetiria o mesmo atendente.
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function reply(url: URL, body: { phone: string; index: number; waUrl: string; error?: boolean }): Response {
+  if (url.searchParams.get("redirect") === "1") {
+    return new Response(null, { status: 302, headers: { ...NO_STORE, Location: body.waUrl } });
+  }
+  return new Response(JSON.stringify(body), {
+    headers: { ...NO_STORE, "Content-Type": "application/json" },
+  });
+}
 
 async function getNextCounter(DB: D1Database): Promise<number> {
   await DB.prepare(

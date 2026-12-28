@@ -131,7 +131,6 @@ interface SignupSectionProps {
   registrationCpf: string | null;
   /** Modalidade atual da inscrição consultada: 1 = pernoite, 0 = geral. */
   sleepAtMonastery: number | null;
-  getNextWhatsappUrl: () => Promise<string>;
   /** Limpa o erro de CPF ao editar o campo (check e registro) */
   onCpfChange?: () => void;
   /** Limpa o erro de telefone principal ao editar */

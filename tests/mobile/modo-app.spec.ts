@@ -1,5 +1,5 @@
 import { Page } from "@playwright/test";
-import { test, expect, semRolagemLateral, fecharAvisoInicial } from "./ajuda";
+import { test, expect, semRolagemLateral } from "./ajuda";
 
 /**
  * Modo aplicativo: o visual de app quando o site é aberto pelo ícone
@@ -131,7 +131,6 @@ test.describe("app instalado, com conta", () => {
 
 test("no navegador comum o site continua com a página inicial e sem abas", async ({ page }) => {
   await page.goto("/");
-  await fecharAvisoInicial(page);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).not.toHaveAttribute("data-app-mode", "app");
   await expect(abas(page)).toHaveCount(0);

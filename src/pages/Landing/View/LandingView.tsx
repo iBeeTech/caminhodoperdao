@@ -5,11 +5,12 @@ import { AvailabilityState, LandingContent, LandingPhase, LandingTone } from "..
 import TrackSection from "../../../components/analytics/TrackSection";
 import { LANDING_SECTIONS } from "../../../utils/analytics/catalog/sections";
 import {
+  AboutSection,
   CtaSection,
+  FaqSection,
   FeaturesSection,
   FooterSection,
   HeroSection,
-  HistorySection,
   TestimonialsSection,
   WalksSection,
 } from "./components";
@@ -89,7 +90,6 @@ interface LandingViewProps {
   onCancelRegistration: (pixKey?: string) => Promise<void>;
   registrationCpf: string | null;
   sleepAtMonastery: number | null;
-  getNextWhatsappUrl: (opts?: { depoimento?: boolean }) => Promise<string>;
   onCpfChange?: () => void;
   onPhoneChangeError?: () => void;
   onTermsChange?: () => void;
@@ -105,7 +105,6 @@ const LandingView: React.FC<LandingViewProps> = ({
   onPrimaryAction,
   onSecondaryAction,
   onCallToAction,
-  getNextWhatsappUrl,
 }) => {
   // No app instalado o rodapé de site sai: contato e redes sociais ficam na
   // aba "Mais", e o fim da página encosta nas abas de baixo.
@@ -131,20 +130,20 @@ const LandingView: React.FC<LandingViewProps> = ({
 
         <TrackSection
           pageName="landing"
+          sectionId={LANDING_SECTIONS.ABOUT.id}
+          sectionName={LANDING_SECTIONS.ABOUT.name}
+          position={LANDING_SECTIONS.ABOUT.position}
+        >
+          <AboutSection />
+        </TrackSection>
+
+        <TrackSection
+          pageName="landing"
           sectionId={LANDING_SECTIONS.WALKS.id}
           sectionName={LANDING_SECTIONS.WALKS.name}
           position={LANDING_SECTIONS.WALKS.position}
         >
           <WalksSection />
-        </TrackSection>
-
-        <TrackSection
-          pageName="landing"
-          sectionId={LANDING_SECTIONS.HISTORY.id}
-          sectionName={LANDING_SECTIONS.HISTORY.name}
-          position={LANDING_SECTIONS.HISTORY.position}
-        >
-          <HistorySection />
         </TrackSection>
 
         <TrackSection
@@ -167,6 +166,15 @@ const LandingView: React.FC<LandingViewProps> = ({
 
         <TrackSection
           pageName="landing"
+          sectionId={LANDING_SECTIONS.FAQ.id}
+          sectionName={LANDING_SECTIONS.FAQ.name}
+          position={LANDING_SECTIONS.FAQ.position}
+        >
+          <FaqSection />
+        </TrackSection>
+
+        <TrackSection
+          pageName="landing"
           sectionId={LANDING_SECTIONS.CTA.id}
           sectionName={LANDING_SECTIONS.CTA.name}
           position={LANDING_SECTIONS.CTA.position}
@@ -183,7 +191,7 @@ const LandingView: React.FC<LandingViewProps> = ({
           position={LANDING_SECTIONS.FOOTER.position}
           as="footer"
         >
-          <FooterSection getNextWhatsappUrl={getNextWhatsappUrl} />
+          <FooterSection />
         </TrackSection>
       )}
     </LandingPage>

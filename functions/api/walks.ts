@@ -3,9 +3,10 @@ import { serverError } from "../_utils/responses";
 import { EventWalkEnv, getCurrentEdition } from "../_utils/eventYear";
 import { RegistrationWindowEnv, getRegistrationWindow } from "../_utils/registrationWindow";
 import { CapacityEnv, getCapacityLimits } from "../_utils/capacity";
+import { CheckoutEnv, registrationPriceCents } from "../_utils/checkout";
 import { WalkSettingsRow, readStoredSettings } from "../_utils/registrationSettings";
 
-type Env = { DB: D1Database } & EventWalkEnv & RegistrationWindowEnv & CapacityEnv;
+type Env = { DB: D1Database } & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & CheckoutEnv;
 
 /**
  * As caminhadas como o `/admin/caminhadas` deixou (migration 045): data do
@@ -38,18 +39,25 @@ export const onRequestGet: PagesFunction<Env> = async context => {
 
     const walks = rows.map(row => {
       const isCurrent = row.event_year === current.year && row.walk === current.walk;
-      let registration: { opensAt: string; closesAt: string; spots: number | null } | null = null;
+      let registration: {
+        opensAt: string;
+        closesAt: string;
+        spots: number | null;
+        priceCents: number | null;
+      } | null = null;
       if (isCurrent && window.closesAt !== null) {
         registration = {
           opensAt: new Date(window.opensAt).toISOString(),
           closesAt: new Date(window.closesAt).toISOString(),
           spots: limits.maxRegistrationsNonStaff,
+          priceCents: registrationPriceCents(context.env, false),
         };
       } else if (!isCurrent && row.registration_open_at && row.registration_close_at) {
         registration = {
           opensAt: row.registration_open_at,
           closesAt: row.registration_close_at,
           spots: row.max_registrations,
+          priceCents: row.registration_cost_cents,
         };
       }
       return {

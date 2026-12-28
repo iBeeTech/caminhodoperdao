@@ -90,52 +90,82 @@
         "refuse": "RECUSAR",
         "accept": "ACEITAR"
     },
-    "infoModal": {
-        "title": "Antes de começar",
-        "intro": "Informações importantes:",
+    "faq": {
+        "title": "Perguntas frequentes",
+        "stillInDoubt": "Não achou sua resposta? Fale com a gente.",
+        "whatsappMessage": "Olá! Vim pelo site do Caminho do Perdão e gostaria de tirar uma dúvida.",
+        "groups": {
+            "walk": "A caminhada",
+            "registration": "Inscrição",
+            "payment": "Pagamento e credenciamento",
+            "shop": "Loja"
+        },
         "items": {
+            "whatIs": {
+                "title": "O que é o Caminho do Perdão?",
+                "desc": "É uma peregrinação a pé, de fé e oração, que acontece desde 2008. Ela sai do Mosteiro de Claraval (MG) e chega à Capela São Francisco de Assis."
+            },
+            "schedule": {
+                "title": "Quando é a Caminhada Quaresmal e a que horas?",
+                "desc": "Dia {{date}}. {{details}}"
+            },
+            "route": {
+                "title": "Qual é a rota?",
+                "desc": "Do Mosteiro de Claraval até a Capela São Francisco de Assis, passando pela Capela Andrades."
+            },
+            "whatToBring": {
+                "title": "Como devo ir vestido?",
+                "desc": "Com roupa confortável e um calçado próprio para caminhada longa, de preferência já usado antes. O caminho passa por estradas de terra e pode haver frio, chuva ou sol: confira a previsão do tempo na véspera."
+            },
+            "health": {
+                "title": "Preciso de preparo físico?",
+                "desc": "Sim. É uma caminhada longa, em zona rural. Respeite os seus limites, conte na inscrição se você tem alergia ou usa remédio e, se tiver algum problema de saúde, converse com o seu médico antes. No dia, avise a equipe se passar mal."
+            },
             "accountNeeded": {
-                "title": "A inscrição é feita na sua conta",
+                "title": "Como faço a inscrição?",
                 "desc": "Crie sua conta (ou entre), confirme o e-mail e faça a inscrição em Meu Caminho."
             },
+            "registrationWindow": {
+                "title": "Quando abrem as inscrições?",
+                "desc": "Para a {{walk}}, de {{opens}} a {{closes}}. São {{spots}} vagas."
+            },
+            "price": {
+                "title": "Qual é o valor da inscrição?",
+                "desc": "{{walk}}: {{price}} por pessoa, pago por PIX."
+            },
             "onePerWalk": {
-                "title": "Uma inscrição por pessoa em cada caminhada",
+                "title": "Posso inscrever outra pessoa?",
                 "desc": "Cada CPF entra uma vez por caminhada. Pela sua conta, em Meu Caminho, você também inscreve outras pessoas (pais, avós), cada uma com o seu PIX."
             },
-            "registrationWindow": {
-                "title": "Inscrições de {{opens}} a {{closes}}",
-                "desc": "{{walk}}: {{spots}} vagas.",
-                "descNoSpots": "{{walk}}."
+            "transfer": {
+                "title": "Não vou poder ir. Posso passar minha vaga?",
+                "desc": "Sim. Em Meu Caminho, use a opção de transferir a inscrição. Depois de transferida, a inscrição passa a ser da outra pessoa. Quem já fez o credenciamento não pode mais transferir."
+            },
+            "registrationCancel": {
+                "title": "Como cancelo a inscrição?",
+                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\". Para quem você inscreveu, toque em \"Cancelar inscrição\" no nome da pessoa. Se já estava paga, o pedido de devolução vai para a organização, com a chave PIX do seu Perfil (sem ela, a devolução é combinada pelo WhatsApp)."
             },
             "paymentDeadline": {
-                "title": "Pague o PIX em até {{hours}}h",
-                "desc": "Depois desse prazo a inscrição é cancelada, mas dá para refazer em Meu Caminho."
+                "title": "Quanto tempo tenho para pagar o PIX?",
+                "desc": "Até {{hours}}h. Depois desse prazo a inscrição é cancelada, mas dá para refazer em Meu Caminho."
             },
             "paymentReceipt": {
-                "title": "Confirmação por e-mail",
+                "title": "Como sei que o pagamento deu certo?",
                 "desc": "Quando o PIX cai, você recebe um e-mail com o número da inscrição e o QR code do credenciamento. De quem você inscreveu pela sua conta, chega um e-mail por pessoa no seu e-mail. O comprovante do PIX fica no app do seu banco."
             },
             "checkinQr": {
-                "title": "QR code para o credenciamento",
+                "title": "Onde está o QR code do credenciamento?",
                 "desc": "Quem paga por PIX recebe ele no e-mail de confirmação, e ele também fica no site: toque na sua foto (ou inicial), no alto da tela, e em \"Ver meu QR Code\". Tire um print: no local o sinal de celular pode ser fraco."
             },
             "shop": {
-                "title": "Camiseta e outros itens são à parte",
-                "desc": "Compre na Loja do site (precisa de conta, não de inscrição) e retire no credenciamento, no dia da caminhada."
+                "title": "A camiseta está incluída na inscrição?",
+                "desc": "Não. A camiseta e os outros itens são à parte. Compre na Loja do site (precisa de conta, não de inscrição) e retire no credenciamento, no dia da caminhada."
             },
             "shopCancel": {
-                "title": "Cancelar pedido da Loja?",
+                "title": "Como cancelo um pedido da Loja?",
                 "desc": "Na Loja, em \"Meus pedidos\", toque em \"Cancelar pedido\" enquanto o PIX não foi pago."
-            },
-            "registrationCancel": {
-                "title": "Cancelar inscrição?",
-                "desc": "Em Meu Caminho, toque em \"Cancelar minha inscrição\". Para quem você inscreveu, toque em \"Cancelar inscrição\" no nome da pessoa. Se já estava paga, o pedido de devolução vai para a organização, com a chave PIX do seu Perfil (sem ela, a devolução é combinada pelo WhatsApp)."
             }
-        },
-        "whatsapp": "Conversar por WhatsApp",
-        "whatsappMessage": "Olá! Vim pelo site do Caminho do Perdão e gostaria de tirar uma dúvida.",
-        "understood": "Entendi",
-        "close": "Fechar aviso"
+        }
     },
     "skipLink": "Pular para o conteúdo",
     "addressCep": {

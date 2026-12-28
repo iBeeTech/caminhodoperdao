@@ -43,7 +43,13 @@ export interface WalkInfo {
     /** Detalhe prático (local, horário de chegada). */
     details: string[];
     /** Janela de inscrição, se já anunciada. ISO com fuso de Brasília. */
-    registration: { opensAt: string; closesAt: string; spots: number | null } | null;
+    registration: {
+      opensAt: string;
+      closesAt: string;
+      spots: number | null;
+      /** Valor da inscrição em centavos, quando já definido. */
+      priceCents?: number | null;
+    } | null;
     /**
      * Cronograma vindo do `/admin/caminhadas` (hoje só o de agosto usa). Sem
      * ele, o cronograma segue com o texto de `landing.json`.
@@ -63,7 +69,7 @@ export interface WalkInfo {
   /** true = texto provisório, a revisar com a organização. */
   draft: boolean;
   /** Cartaz oficial da próxima edição, quando houver. */
-  poster: { src: string; alt: string } | null;
+  poster: { src: string; alt: string; note?: string } | null;
 }
 
 export const WALKS: WalkInfo[] = [
@@ -80,17 +86,18 @@ export const WALKS: WalkInfo[] = [
       year: 2027,
       dateLabel: "6 de março de 2027",
       isoDate: "2027-03-06",
-      // Confirmado pelo organizador em 17/12/2026: caminhada noturna, sem
-      // pernoite no mosteiro, com saída à meia-noite.
+      // Horários informados pelo organizador em 28/12/2026 (antes eram 23h e
+      // meia-noite). Caminhada noturna, sem pernoite no mosteiro.
       details: [
-        "Credenciamento no Mosteiro de Claraval às 23h.",
-        "Saída à meia-noite: a caminhada é feita durante a noite.",
+        "Credenciamento no Mosteiro de Claraval às 21h.",
+        "Saída às 22h: a caminhada é feita durante a noite.",
         "Não há pernoite no mosteiro nesta caminhada.",
       ],
       registration: {
         opensAt: "2027-01-05T00:00:00-03:00",
         closesAt: "2027-02-05T23:59:59-03:00",
         spots: 130,
+        priceCents: 15000,
       },
     },
     motto: "Caminhar na fé é renovar o nosso encontro com Deus!",
@@ -103,6 +110,8 @@ export const WALKS: WalkInfo[] = [
         "chegada ao Mosteiro de Claraval às 23 horas para credenciamento. Peregrinos caminham ao " +
         "amanhecer diante de uma cruz com manto roxo e coroa de espinhos, com o mosteiro ao fundo. " +
         "Lema: Caminhar na fé é renovar o nosso encontro com Deus!",
+      // Tirar quando o cartaz novo entrar em src/assets.
+      note: "Horário atualizado: o credenciamento é às 21h, e não às 23h como está no cartaz.",
     },
   },
   {

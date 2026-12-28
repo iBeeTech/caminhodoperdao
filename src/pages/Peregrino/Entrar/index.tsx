@@ -1,4 +1,5 @@
 import React from "react";
+import { whatsappLink } from "../../../utils/whatsapp";
 import { useNavigate } from "react-router-dom";
 import { setUserToken } from "../../../utils/auth/userSession";
 import { destinoDepoisDoLogin } from "../../../utils/auth/voltar";
@@ -612,6 +613,17 @@ const PeregrinoEntrar: React.FC = () => {
             )}
           </>
         )}
+        <p style={{ ...s.help, margin: "18px 0 0", textAlign: "center" }}>
+          Não conseguiu entrar?{" "}
+          <a
+            href={whatsappLink("Olá! Preciso de ajuda para entrar na minha conta no site.")}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            style={{ color: "inherit", fontWeight: 700, textDecoration: "underline" }}
+          >
+            Fale no WhatsApp
+          </a>
+        </p>
       </form>
     </div>
   );

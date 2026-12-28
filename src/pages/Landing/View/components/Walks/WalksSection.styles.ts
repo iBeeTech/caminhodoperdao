@@ -133,3 +133,26 @@ export const PosterHint = styled.span`
   color: #fff;
   background: rgba(29, 20, 60, 0.75);
 `;
+
+/** Correção do que está impresso no cartaz (ex.: horário que mudou). */
+export const PosterNote = styled.p`
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: ${({ theme }) => theme.colors.primary};
+  background: ${({ theme }) => theme.colors.goldSoft};
+`;
+
+export const Help = styled.div`
+  margin-top: 36px;
+  text-align: center;
+
+  p {
+    margin: 0 0 12px;
+    font-weight: 600;
+    color: ${({ theme }) => theme.colors.text};
+  }
+`;

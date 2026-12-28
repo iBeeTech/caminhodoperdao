@@ -1,7 +1,8 @@
 import React from "react";
 import TrackedButton from "../../../../../components/analytics/TrackedButton";
+import WhatsappButton from "../../../../../components/molecules/WhatsappButton/WhatsappButton";
 import { CallToActionSection } from "../../../Model";
-import { Container, CtaContent, CtaDescription, CtaSectionWrapper, CtaTitle } from "./CtaSection.styles";
+import { Container, CtaContent, CtaDescription, CtaHelp, CtaSectionWrapper, CtaTitle } from "./CtaSection.styles";
 import { LANDING_CTAS } from "../../../../../utils/analytics/catalog/ctas";
 import { LANDING_SECTIONS } from "../../../../../utils/analytics/catalog/sections";
 
@@ -29,6 +30,9 @@ const CtaSection: React.FC<CtaSectionProps> = ({ callToAction, onCallToAction })
           >
             {callToAction.buttonText}
           </TrackedButton>
+          <CtaHelp>
+            <WhatsappButton origin="cta">Tirar uma dúvida antes</WhatsappButton>
+          </CtaHelp>
         </CtaContent>
       </Container>
     </CtaSectionWrapper>
