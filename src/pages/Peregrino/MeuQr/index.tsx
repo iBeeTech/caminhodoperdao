@@ -200,13 +200,11 @@ const s: Record<string, React.CSSProperties> = {
 };
 
 /** Cartaz da caminhada, quando houver um. */
-const POSTERS: Partial<Record<WalkKey, { small: string; full: string; alt: string; note?: string }>> = {
+const POSTERS: Partial<Record<WalkKey, { small: string; full: string; alt: string }>> = {
   quaresma: {
-    small: "/caminhadas/quaresma-2027-cartaz-384.jpg",
-    full: "/caminhadas/quaresma-2027-cartaz.jpg",
-    alt: "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: 6 de março de 2027, chegada ao Mosteiro de Claraval às 23 horas para credenciamento",
-    // Tirar quando o cartaz novo entrar em public/caminhadas.
-    note: "Horário atualizado: o credenciamento é às 21h, e não às 23h como está no cartaz.",
+    small: "/caminhadas/quaresma-2027-cartaz-21h-384.jpg",
+    full: "/caminhadas/quaresma-2027-cartaz-21h.jpg",
+    alt: "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: 6 de março de 2027, chegada ao Mosteiro de Claraval às 21 horas para credenciamento",
   },
 };
 
@@ -690,12 +688,6 @@ const MeuQr: React.FC = () => {
                 />
               </a>
               <figcaption style={s.posterCaption}>
-                {poster.note && (
-                  <>
-                    <strong>{poster.note}</strong>
-                    <br />
-                  </>
-                )}
                 Toque no cartaz para ver em tamanho maior.
               </figcaption>
             </figure>

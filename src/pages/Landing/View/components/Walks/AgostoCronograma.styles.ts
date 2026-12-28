@@ -98,3 +98,17 @@ export const ScheduleList = styled.ul`
   color: ${({ theme }) => theme.colors.muted};
   line-height: 1.5;
 `;
+
+/** Cronograma que ainda não existe: mesma linha dos outros cartões, apagada. */
+export const DisabledSummary = styled.div`
+  border-top: 1px solid ${({ theme }) => theme.colors.border};
+  padding-top: 12px;
+  font-weight: 700;
+  color: #6b7280;
+  cursor: not-allowed;
+
+  &::before {
+    content: "▸";
+    margin-right: 8px;
+  }
+`;

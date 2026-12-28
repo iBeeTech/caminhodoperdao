@@ -5,7 +5,7 @@ import { ROUTE_MAP_URL, ROUTE_STOPS } from "../../data/route";
 /** As três paradas da rota, em linha, com o link do mapa. */
 const RouteStops: React.FC = () => (
   <Card>
-    <h3>A rota que seguimos</h3>
+    <h3>A rota que seguimos: 25 km</h3>
     <ol>
       {ROUTE_STOPS.map(stop => (
         <li key={stop.name}>

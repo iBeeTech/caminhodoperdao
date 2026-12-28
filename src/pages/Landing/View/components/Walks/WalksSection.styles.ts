@@ -134,18 +134,6 @@ export const PosterHint = styled.span`
   background: rgba(29, 20, 60, 0.75);
 `;
 
-/** Correção do que está impresso no cartaz (ex.: horário que mudou). */
-export const PosterNote = styled.p`
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: ${({ theme }) => theme.radius.sm};
-  font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: ${({ theme }) => theme.colors.primary};
-  background: ${({ theme }) => theme.colors.goldSoft};
-`;
-
 export const Help = styled.div`
   margin-top: 36px;
   text-align: center;
@@ -155,4 +143,66 @@ export const Help = styled.div`
     font-weight: 600;
     color: ${({ theme }) => theme.colors.text};
   }
+`;
+
+/** A próxima caminhada: cartão largo, com o cartaz inteiro ao lado do texto. */
+export const FeaturedCard = styled.article<{ $hasPoster: boolean }>`
+  display: grid;
+  grid-template-columns: ${({ $hasPoster }) =>
+    $hasPoster ? "minmax(0, 2fr) minmax(0, 3fr)" : "minmax(0, 1fr)"};
+  margin-bottom: 32px;
+  border: 2px solid ${({ theme }) => theme.colors.gold};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  overflow: hidden;
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: 0 16px 40px rgba(29, 44, 94, 0.16);
+
+  @media (max-width: 800px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`;
+
+export const FeaturedPoster = styled.a`
+  display: block;
+  position: relative;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  &:focus-visible {
+    outline: 3px solid ${({ theme }) => theme.colors.secondary};
+    outline-offset: -3px;
+  }
+`;
+
+export const FeaturedBody = styled.div`
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px;
+  font-size: 1.1rem;
+
+  h3 {
+    font-size: clamp(1.8rem, 1.2rem + 2vw, 2.6rem);
+    line-height: 1.15;
+  }
+
+  @media (max-width: 800px) {
+    padding: 28px 22px;
+    font-size: 1rem;
+  }
+`;
+
+export const NextLabel = styled.span`
+  align-self: flex-start;
+  padding: 6px 16px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.primary};
+  background: ${({ theme }) => theme.colors.gold};
 `;

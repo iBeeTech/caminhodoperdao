@@ -130,3 +130,21 @@ export function mergeServerWalks(
     };
   });
 }
+
+/**
+ * A caminhada que vem primeiro no calendário (hoje ou depois), para a home dar
+ * destaque a ela. `undefined` se nenhuma tem data por vir.
+ */
+export function nextWalk(walks: WalkInfo[], now: number = Date.now()): WalkInfo | undefined {
+  const today = todayInBrasilia(now);
+  const dateOf = (walk: WalkInfo) => walk.next?.isoDate ?? "";
+  return walks
+    .filter(walk => dateOf(walk) >= today)
+    .sort((a, b) => dateOf(a).localeCompare(dateOf(b)))[0];
+}
+
+/** "Abertura das inscrições prevista para...", enquanto não há data marcada. */
+export function registrationForecast(walk: WalkInfo): string | null {
+  if (!walk.next || walk.next.registration) return null;
+  return walk.registrationForecast?.year === walk.next.year ? walk.registrationForecast.label : null;
+}
