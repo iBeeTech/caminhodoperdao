@@ -1,5 +1,5 @@
 import type { WalkInfo } from "../../../../src/data/walks";
-import { ServerWalk, longDate, mergeServerWalks, scheduleDate } from "../../../../src/data/walksMerge";
+import { ServerWalk, longDate, mergeServerWalks, nextWalk, registrationForecast, scheduleDate } from "../../../../src/data/walksMerge";
 
 const base = (key: WalkInfo["key"], next: WalkInfo["next"]): WalkInfo => ({
   key,
@@ -126,4 +126,29 @@ describe("datas do admin por cima do texto do código", () => {
     expect(merged.name).toBe("Nome escrito");
     expect(merged.motto).toBeNull();
   });
+});
+
+describe("nextWalk", () => {
+  const walk = (key: string, isoDate: string | null) =>
+    ({ key, next: isoDate ? { isoDate } : null }) as unknown as WalkInfo;
+  const walks = [walk("agosto", "2027-08-01"), walk("advento", null), walk("quaresma", "2027-03-06")];
+
+  it("escolhe a data mais próxima, inclusive no próprio dia", () => {
+    expect(nextWalk(walks, Date.parse("2026-12-28T12:00:00-03:00"))?.key).toBe("quaresma");
+    expect(nextWalk(walks, Date.parse("2027-03-06T23:30:00-03:00"))?.key).toBe("quaresma");
+  });
+
+  it("depois da Quaresma o destaque passa para agosto, e some sem data por vir", () => {
+    expect(nextWalk(walks, Date.parse("2027-03-07T08:00:00-03:00"))?.key).toBe("agosto");
+    expect(nextWalk(walks, Date.parse("2027-08-02T08:00:00-03:00"))).toBeUndefined();
+  });
+});
+
+it("a previsão de abertura some com a data marcada e não vale para outro ano", () => {
+  const label = "Abertura das inscrições prevista para Maio/27";
+  const agosto = (year: number, registration: unknown) =>
+    ({ next: { year, registration }, registrationForecast: { year: 2027, label } }) as unknown as WalkInfo;
+  expect(registrationForecast(agosto(2027, null))).toBe(label);
+  expect(registrationForecast(agosto(2027, { opensAt: "x" }))).toBeNull();
+  expect(registrationForecast(agosto(2028, null))).toBeNull();
 });

@@ -6,7 +6,9 @@ import { TELA_CHEIA } from "../../components/app/AppChrome";
 import { IconSeta } from "../../components/app/AppIcons";
 import { WalkInfo, shortDate } from "../../data/walks";
 import { useWalks } from "../../hooks/useWalks";
-import AgostoCronograma, { CRONOGRAMA_ID } from "../Landing/View/components/Walks/AgostoCronograma";
+import { registrationForecast } from "../../data/walksMerge";
+import { CRONOGRAMA_ID } from "../Landing/View/components/Walks/AgostoCronograma";
+import WalkCronograma from "../Landing/View/components/Walks/WalkCronograma";
 import { statusBadge } from "../Landing/View/components/Walks/WalksSection";
 import FaqList from "../../components/molecules/Faq/FaqList";
 import RouteStops from "../../components/molecules/RouteStops";
@@ -130,6 +132,7 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
 }) => {
   const badge = statusBadge(walk);
   const registration = walk.next?.registration;
+  const forecast = registrationForecast(walk);
   const titulo = `${walk.next?.editionLabel && walk.key === "quaresma" ? `${walk.next.editionLabel} ` : ""}${walk.name}`;
 
   return (
@@ -146,8 +149,9 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
       <Corpo>
         {walk.tagline && <strong>{walk.tagline}</strong>}
         <p>{walk.description}</p>
-        {walk.next && (walk.next.details.length > 0 || registration) && (
+        {walk.next && (walk.next.details.length > 0 || registration || forecast) && (
           <Fatos>
+            {forecast && <li>{forecast}</li>}
             {walk.next.details.map(detail => (
               <li key={detail}>{detail}</li>
             ))}
@@ -161,13 +165,12 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
           </Fatos>
         )}
         {walk.motto && <Lema>“{walk.motto}”</Lema>}
-        {walk.poster?.note && <strong>{walk.poster.note}</strong>}
         {walk.poster && (
           <a href={walk.poster.src} target="_blank" rel="noopener noreferrer">
             Ver o cartaz
           </a>
         )}
-        {walk.key === "agosto" && <AgostoCronograma schedule={walk.next?.schedule} />}
+        <WalkCronograma walk={walk} />
       </Corpo>
     </Dobra>
   );

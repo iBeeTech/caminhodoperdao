@@ -64,12 +64,17 @@ export interface WalkInfo {
       closingLines?: string[];
     };
   } | null;
+  /**
+   * Previsão de abertura das inscrições de uma edição. Some sozinha quando o
+   * admin grava as datas de verdade, e não vale para a edição de outro ano.
+   */
+  registrationForecast?: { year: number; label: string };
   /** Lema, quando houver. */
   motto: string | null;
   /** true = texto provisório, a revisar com a organização. */
   draft: boolean;
   /** Cartaz oficial da próxima edição, quando houver. */
-  poster: { src: string; alt: string; note?: string } | null;
+  poster: { src: string; alt: string } | null;
 }
 
 export const WALKS: WalkInfo[] = [
@@ -102,23 +107,22 @@ export const WALKS: WalkInfo[] = [
     },
     motto: "Caminhar na fé é renovar o nosso encontro com Deus!",
     draft: true,
-    // Cartaz enviado pelo organizador em 17/12/2026 (WebP, 768 px de largura).
+    // Cartaz enviado pelo organizador em 17/12/2026 (WebP, 768 px de largura),
+    // com o horário trocado de 23 para 21 horas em 28/12/2026, a pedido dele.
     poster: {
       src: cartazQuaresma2027,
       alt:
         "Cartaz da 1ª Caminhada Quaresmal pela Rota do Caminho do Perdão: dia 6 de março de 2027, " +
-        "chegada ao Mosteiro de Claraval às 23 horas para credenciamento. Peregrinos caminham ao " +
+        "chegada ao Mosteiro de Claraval às 21 horas para credenciamento. Peregrinos caminham ao " +
         "amanhecer diante de uma cruz com manto roxo e coroa de espinhos, com o mosteiro ao fundo. " +
         "Lema: Caminhar na fé é renovar o nosso encontro com Deus!",
-      // Tirar quando o cartaz novo entrar em src/assets.
-      note: "Horário atualizado: o credenciamento é às 21h, e não às 23h como está no cartaz.",
     },
   },
   {
     key: "agosto",
     name: "Caminho do Perdão",
     shortName: "Agosto",
-    season: "Festa do Perdão de Assis",
+    season: "Caminhada Oficial",
     tagline: "O Caminho de sempre, perto de 2 de agosto, dia do Perdão de Assis.",
     description:
       "O Caminho que deu origem a tudo, feito todos os anos desde 2008.",
@@ -131,6 +135,8 @@ export const WALKS: WalkInfo[] = [
       details: [],
       registration: null,
     },
+    // Informado pelo organizador em 28/12/2026.
+    registrationForecast: { year: 2027, label: "Abertura das inscrições prevista para Maio/27" },
     motto: null,
     draft: false,
     poster: null,
