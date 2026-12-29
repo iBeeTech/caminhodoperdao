@@ -5,7 +5,7 @@ import { theme } from "../../styles/theme";
 import { useAppMode } from "../../utils/pwa/appMode";
 import { useUserSession } from "../../utils/auth/useUserSession";
 import { destinoDepoisDoLogin, voltarPermitido } from "../../utils/auth/voltar";
-import { IconCaminho, IconFotos, IconInfo, IconMais, IconQr } from "./AppIcons";
+import { IconCaminho, IconFotos, IconInfo, IconMais, IconMemorias, IconPeregrinos, IconQr } from "./AppIcons";
 import AppTopBar, { TOPBAR_HEIGHT } from "./AppTopBar";
 
 /**
@@ -22,8 +22,8 @@ import AppTopBar, { TOPBAR_HEIGHT } from "./AppTopBar";
  * - Barra do app em cima (título da tela e voltar; ver AppTopBar), em toda
  *   tela que tem abas, inclusive as que no site não têm cabeçalho (/entrar,
  *   álbuns de fotos).
- * - Barra de abas fixa embaixo (Meu Caminho, Informações, QR, Fotos, Mais), onde o
- *   polegar alcança, no lugar do menu hambúrguer do site.
+ * - Barra de abas fixa embaixo (Meu Caminho, Informações, Peregrinos, QR,
+ *   Memórias, Fotos, Mais), onde o polegar alcança, no lugar do menu hambúrguer do site.
  * - Navega sem recarregar a página: no app instalado, cada recarga pisca a
  *   tela em branco, o que entrega "isto é um site". Links internos passam pelo
  *   roteador do React.
@@ -55,7 +55,7 @@ export function semAbas(pathname: string): boolean {
 interface Aba {
   to: string;
   label: string;
-  /** Nome para tela estreita (iPhone SE, 320px), onde o inteiro não cabe. */
+  /** Nome para celular: com sete abas, o inteiro só cabe em tela larga. */
   curto?: string;
   icon: React.FC<{ size?: number; filled?: boolean }>;
   /** Telas que acendem esta aba além da própria. */
@@ -63,6 +63,7 @@ interface Aba {
   destaque?: boolean;
 }
 
+// Sete abas (29/12/2026), com o QR bem no meio.
 const ABAS: Aba[] = [
   {
     to: "/dashboard",
@@ -76,15 +77,22 @@ const ABAS: Aba[] = [
     label: "Informações",
     curto: "Infos",
     icon: IconInfo,
-    ativaEm: /^\/(informacoes|depoimentos|testemunhos|medalhas|responsabilityTerms)(\/|$)/,
+    ativaEm: /^\/(informacoes|perguntas)(\/|$)/,
   },
+  { to: "/peregrinos", label: "Peregrinos", icon: IconPeregrinos, ativaEm: /^\/(peregrinos|loja)(\/|$)/ },
   { to: "/meu-qr", label: "Meu QR", icon: IconQr, ativaEm: /^\/meu-qr(\/|$)/, destaque: true },
+  {
+    to: "/memorias",
+    label: "Memórias",
+    icon: IconMemorias,
+    ativaEm: /^\/(memorias|depoimentos|testemunhos|medalhas)(\/|$)/,
+  },
   { to: "/gallery", label: "Fotos", icon: IconFotos, ativaEm: /^\/gallery(\/|$)/ },
   {
     to: "/mais",
     label: "Mais",
     icon: IconMais,
-    ativaEm: /^\/(mais|loja|peregrinos|instalar|convite)(\/|$)/,
+    ativaEm: /^\/(mais|termos|privacidade|responsabilityTerms|instalar|convite)(\/|$)/,
   },
 ];
 
@@ -123,7 +131,7 @@ const LIVRES_SEM_CONTA = [
   // O QR guardado no celular vale mesmo com a sessão vencida e sem sinal (fila
   // do mosteiro); sem QR guardado, a própria tela manda para o login.
   /^\/meu-qr(\/|$)/,
-  /^\/responsabilityTerms(\/|$)/,
+  /^\/(responsabilityTerms|termos|privacidade)(\/|$)/,
   /^\/convite(\/|$)/,
   /^\/instalar(\/|$)/,
   /^\/error(\/|$)/,
@@ -379,7 +387,7 @@ const TabBar = styled.nav`
   bottom: 0;
   z-index: 1200;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: stretch;
   height: calc(${TABBAR_HEIGHT}px + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -430,10 +438,23 @@ const TabLabel = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+
+  @media (max-width: 419px) {
+    font-size: 0.6rem;
+    letter-spacing: -0.02em;
+    /* "Peregrinos" em negrito passa 1 ou 2px da aba: melhor que cortar com "…". */
+    overflow: visible;
+  }
+
+  /* iPhone SE antigo: "Peregrinos" inteiro nos 46px de cada aba. */
+  @media (max-width: 349px) {
+    font-size: 0.54rem;
+    letter-spacing: -0.03em;
+  }
 `;
 
 const NomeLongo = styled.span`
-  @media (max-width: 359px) {
+  @media (max-width: 639px) {
     display: none;
   }
 `;
@@ -441,7 +462,7 @@ const NomeLongo = styled.span`
 const NomeCurto = styled.span`
   display: none;
 
-  @media (max-width: 359px) {
+  @media (max-width: 639px) {
     display: inline;
   }
 `;

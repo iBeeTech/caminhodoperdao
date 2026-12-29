@@ -5,6 +5,8 @@ import { hashPassword } from "../../_utils/passwordHash";
 import { EmailEnv, sendEmail } from "../../_utils/email";
 import { UserAuthEnv, getUserByEmail, getUserJwtSecret } from "../../_utils/userAuth";
 import { generateOtpCode, hmacHex } from "../../_utils/passwordOtp";
+import { recordTermsAcceptance } from "../../_utils/termsAcceptance";
+import { TERMS_VERSION } from "../../../src/data/termos";
 
 type Env = UserAuthEnv & EmailEnv;
 
@@ -33,7 +35,7 @@ const RESEND_COOLDOWN_MS = 60 * 1000;
  * Quem já tem conta recebe um e-mail avisando, em vez de um erro na tela.
  */
 export const onRequestPost: PagesFunction<Env> = async context => {
-  let body: { email?: string; password?: string } = {};
+  let body: { email?: string; password?: string; termsVersion?: string } = {};
   try {
     body = await context.request.json();
   } catch {
@@ -105,6 +107,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
     const code = generateOtpCode();
     const codeHash = await hmacHex(code, secret);
+    const userId = crypto.randomUUID();
 
     await context.env.DB.prepare(
       `INSERT INTO users
@@ -113,7 +116,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
        VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)`
     )
       .bind(
-        crypto.randomUUID(),
+        userId,
         email,
         await hashPassword(password),
         codeHash,
@@ -121,6 +124,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         now
       )
       .run();
+
+    // Aceite marcado no próprio cadastro. Se não gravar, a conta continua
+    // valendo: a tela de aceite pede de novo no primeiro acesso.
+    if (body.termsVersion === TERMS_VERSION) {
+      await recordTermsAcceptance(context.env.DB, userId, now).catch(error =>
+        console.error("signup: aceite dos termos não gravado:", error)
+      );
+    }
 
     // waitUntil: responder antes de enviar faz o tempo de resposta ser igual
     // para conta nova e conta existente. Sem isso, o relógio denunciaria qual é

@@ -5,6 +5,7 @@ import Routes from "./routes";
 import "./i18n";
 import SkipLink from "./components/a11y/SkipLink";
 import AutoAnalyticsListener from "./components/analytics/AutoAnalyticsListener";
+import AceiteDosTermos from "./components/legal/AceiteDosTermos";
 import ConsentModal from "./components/molecules/ConsentModal";
 import { FloatingWhatsapp } from "./components/molecules/WhatsappButton/WhatsappButton";
 import SeoManager from "./components/seo/SeoManager";
@@ -28,6 +29,8 @@ function App() {
         </AppGuard>
         <FloatingWhatsapp />
         <ConsentModal />
+        {/* Quem entrou e ainda não aceitou os termos em vigor. */}
+        <AceiteDosTermos />
         {/* Abas e ajustes do modo aplicativo; no navegador não desenha nada. */}
         <AppChrome />
       </AppShell>

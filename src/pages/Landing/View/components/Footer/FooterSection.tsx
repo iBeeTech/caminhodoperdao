@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useAnalytics } from "../../../../../hooks/useAnalytics";
+import { identificacao } from "../../../../../data/organizacao";
 import { whatsappLink } from "../../../../../utils/whatsapp";
 import instagramIcon from "../../../../../assets/instagram.png";
 import facebookIcon from "../../../../../assets/communication.png";
@@ -93,6 +94,20 @@ const FooterSection: React.FC = () => {
         </FooterContent>
         <FooterBottom>
           <p>{t("footer.copyright", { year: new Date().getFullYear() })}</p>
+          {identificacao() && <p>{identificacao()}</p>}
+          <p>
+            <FooterLink href="/termos" style={{ textDecoration: "underline" }}>
+              Termos de Uso
+            </FooterLink>
+            {" · "}
+            <FooterLink href="/privacidade" style={{ textDecoration: "underline" }}>
+              Política de Privacidade
+            </FooterLink>
+            {" · "}
+            <FooterLink href="/privacidade#cookies" style={{ textDecoration: "underline" }}>
+              Cookies
+            </FooterLink>
+          </p>
         </FooterBottom>
       </Container>
     </FooterSectionWrapper>

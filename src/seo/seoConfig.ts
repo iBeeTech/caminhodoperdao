@@ -137,6 +137,34 @@ const ROUTE_SEO: SeoRouteConfig[] = [
     robots: "noindex, nofollow",
   },
   {
+    path: "/termos",
+    title: "Termos de Uso | Caminho do Perdao",
+    description: "As regras para usar o site e o app do Caminho do Perdao.",
+    keywords: "termos de uso, caminho do perdao",
+  },
+  {
+    path: "/privacidade",
+    title: "Politica de Privacidade | Caminho do Perdao",
+    description: "Como o Caminho do Perdao cuida dos seus dados, conforme a LGPD.",
+    keywords: "politica de privacidade, lgpd, caminho do perdao",
+  },
+  {
+    // Aba "Memórias" do app instalado.
+    path: "/memorias",
+    title: "Memorias | Caminho do Perdao",
+    description: "Depoimentos, testemunhos e medalhas do Caminho do Perdao.",
+    keywords: "caminho do perdao",
+    robots: "noindex, nofollow",
+  },
+  {
+    // Tela do app: as mesmas perguntas da home.
+    path: "/perguntas",
+    title: "Perguntas frequentes | Caminho do Perdao",
+    description: "Perguntas frequentes sobre o Caminho do Perdao.",
+    keywords: "caminho do perdao",
+    robots: "noindex, nofollow",
+  },
+  {
     path: "/admin",
     title: "Area Administrativa | Caminho do Perdao",
     description: "Area administrativa do Caminho do Perdao.",

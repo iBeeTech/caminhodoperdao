@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { Header } from "../../components";
 import { TELA_CHEIA } from "../../components/app/AppChrome";
 import { IconSeta } from "../../components/app/AppIcons";
+import { identificacao } from "../../data/organizacao";
 import { theme } from "../../styles/theme";
 import { useUserSession } from "../../utils/auth/useUserSession";
 import { getAdminToken } from "../../utils/auth/adminSession";
@@ -11,9 +12,8 @@ import { whatsappLink } from "../../utils/whatsapp";
 import { useAppMode } from "../../utils/pwa/appMode";
 
 /**
- * Aba "Mais" do app: conta, mapa e loja, contato e ações, em lista, como a
- * tela de ajustes de um app. As caminhadas e as memórias ficam na aba
- * Informações; a inscrição, em Meu Caminho.
+ * Aba "Mais" do app: conta, contato, documentos e ações, em lista, como a
+ * tela de ajustes de um app. O resto tem aba própria.
  *
  * Só leva para telas que já existem; não edita nada. Também abre no navegador
  * (/mais), mas ninguém chega aqui por lá: o menu do site não aponta para ela.
@@ -37,33 +37,36 @@ const Mais: React.FC = () => {
   const appMode = useAppMode();
 
   const grupos: GrupoDeItens[] = [
-    // No navegador não há abas: a tela de informações entra como item.
+    // No navegador não há abas: as telas delas entram como itens.
     ...(appMode
       ? []
       : [
           {
             titulo: "A caminhada",
             itens: [
-              { label: "Informações", hint: "As caminhadas do ano, perguntas frequentes e memórias", href: "/informacoes" },
+              { label: "Informações", hint: "As caminhadas do ano", href: "/informacoes" },
+              { label: "Peregrinos", hint: "Mapa dos peregrinos e loja", href: "/peregrinos" },
+              { label: "Memórias", hint: "Depoimentos, testemunhos e medalhas", href: "/memorias" },
             ],
           },
         ]),
     {
-      titulo: "Peregrinos",
-      itens: [
-        { label: "Mapa dos peregrinos", hint: "De quais cidades vêm os peregrinos", href: "/peregrinos" },
-        { label: "Loja", hint: "Produtos com retirada no dia da caminhada", href: "/loja" },
-      ],
-    },
-    {
       titulo: "Fale com a organização",
       itens: [
-        { label: "Perguntas frequentes", hint: "Inscrição, pagamento, credenciamento e loja", href: "/informacoes#faq" },
+        { label: "Perguntas frequentes", hint: "Inscrição, pagamento, credenciamento e loja", href: "/perguntas" },
         { label: "WhatsApp", hint: "Atendimento da organização", href: whatsappLink(), externo: true },
         { label: "E-mail", hint: "caminhadadoperdaoassis@gmail.com", href: "mailto:caminhadadoperdaoassis@gmail.com", externo: true },
         { label: "Telefone", hint: "(16) 3017-0571", href: "tel:+551630170571", externo: true },
         { label: "Instagram", href: "https://www.instagram.com/caminhadadoperdaodeassis/", externo: true },
         { label: "Facebook", hint: "Mosteiro de Claraval", href: "https://www.facebook.com/MosteirodeClaraval", externo: true },
+      ],
+    },
+    {
+      titulo: "Documentos",
+      itens: [
+        { label: "Termos de Uso", href: "/termos" },
+        { label: "Política de Privacidade", hint: "Seus dados, seus direitos e cookies", href: "/privacidade" },
+        { label: "Termo de responsabilidade", hint: "Riscos e cuidados na caminhada", href: "/responsabilityTerms" },
       ],
     },
   ];
@@ -145,7 +148,15 @@ const Mais: React.FC = () => {
           </Lista>
         </Bloco>
 
-        <Rodape>Caminho do Perdão · Mosteiro de Claraval</Rodape>
+        <Rodape>
+          Caminho do Perdão · Mosteiro de Claraval
+          {identificacao() && (
+            <>
+              <br />
+              {identificacao()}
+            </>
+          )}
+        </Rodape>
       </Conteudo>
     </Tela>
   );

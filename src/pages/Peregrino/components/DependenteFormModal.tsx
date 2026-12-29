@@ -1,4 +1,5 @@
 import React from "react";
+import AvisoSaude from "../../../components/legal/AvisoSaude";
 import { theme } from "../../../styles/theme";
 import { useAddressByCep } from "../../../hooks/useAddressByCep";
 import { DependentForm } from "../dependentesApi";
@@ -356,6 +357,7 @@ const DependenteFormModal: React.FC<Props> = ({
         </div>
 
         <p style={styles.section}>Saúde e alimentação</p>
+        <AvisoSaude deOutraPessoa />
         <label style={{ ...styles.checkRow, marginTop: 8 }}>
           <input
             type="checkbox"
