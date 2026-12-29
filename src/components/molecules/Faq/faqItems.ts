@@ -1,3 +1,4 @@
+import { openingLabel } from "../../../data/walksMerge";
 import type { TFunction } from "i18next";
 import { shortDate, WalkInfo } from "../../../data/walks";
 import type { RegistrationInfo } from "../../../hooks/useRegistrationInfo";
@@ -61,7 +62,7 @@ export function buildFaq(
         if (!info || info.closesAt === null || info.isClosed || !info.spots) return null;
         return {
           walk: info.walkLabel,
-          opens: shortDate(new Date(info.opensAt).toISOString()),
+          opens: openingLabel(info.opensAt),
           closes: shortDate(new Date(info.closesAt).toISOString()),
           spots: info.spots,
         };

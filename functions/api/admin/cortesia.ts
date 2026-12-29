@@ -37,8 +37,8 @@ function json(body: unknown, status = 200): Response {
  * e-mail com o QR que quem paga por PIX; sem e-mail, o admin baixa o QR na tela
  * e manda como quiser.
  *
- * GET devolve as cortesias e a equipe da caminhada em andamento (inclusive as
- * do link /staff), com o token do QR, para a tela mostrar e baixar de novo.
+ * GET devolve as cortesias e a equipe da caminhada em andamento (inclusive a
+ * que se inscreveu pelo login), com o token do QR, para a tela mostrar e baixar de novo.
  */
 
 interface CortesiaRow {

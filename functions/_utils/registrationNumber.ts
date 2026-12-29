@@ -76,12 +76,12 @@ export async function nextRegistrationNumber(
   return nextSequenceNumber(DB, prefix, year, walk);
 }
 
-function isNumberConflict(error: unknown): boolean {
+export function isNumberConflict(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes("UNIQUE") && message.includes("registration_number");
 }
 
-const MAX_NUMBER_ATTEMPTS = 5;
+export const MAX_NUMBER_ATTEMPTS = 5;
 
 /**
  * Confirma a inscrição como paga e dá a ela um número, só se ainda não tiver.

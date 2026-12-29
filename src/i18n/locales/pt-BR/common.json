@@ -127,7 +127,7 @@
             },
             "registrationWindow": {
                 "title": "Quando abrem as inscrições?",
-                "desc": "Para a {{walk}}, de {{opens}} a {{closes}}. São {{spots}} vagas."
+                "desc": "Para a {{walk}}, de {{opens}} até {{closes}}. São {{spots}} vagas."
             },
             "price": {
                 "title": "Qual é o valor da inscrição?",

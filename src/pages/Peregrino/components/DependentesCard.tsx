@@ -1,4 +1,5 @@
 import React from "react";
+import { openingLabel } from "../../../data/walksMerge";
 import { theme } from "../../../styles/theme";
 import CredencialQr from "./CredencialQr";
 import { keepOnlyDependents } from "../../../utils/checkin/myQrCache";
@@ -736,7 +737,7 @@ const DependentesCard: React.FC<Props> = ({ onSessionExpired }) => {
             <div style={styles.soon}>As inscrições desta caminhada já foram encerradas.</div>
           ) : !data.isOpen ? (
             <div style={styles.soon}>
-              As inscrições abrem em {formatDate(data.opensAt)}. Deixe as pessoas cadastradas desde já:
+              As inscrições abrem em {openingLabel(data.opensAt)}. Deixe as pessoas cadastradas desde já:
               no dia, é só marcar e inscrever.
             </div>
           ) : (

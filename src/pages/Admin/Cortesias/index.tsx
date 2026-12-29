@@ -3,7 +3,6 @@ import AuthNotice from "../AuthNotice";
 import { getAdminToken } from "../../../utils/auth/adminSession";
 import { isSuperAdmin } from "../../../utils/auth/superAdmin";
 import { checkinQrUrl } from "../../../utils/checkin/qrToken";
-import StaffLinkCard from "./StaffLinkCard";
 
 /**
  * Cortesias com QR (pedido de 18/12/2026), só para o admin geral.
@@ -274,7 +273,10 @@ const AdminCortesias: React.FC = () => {
         <strong>ocupa vaga de peregrino</strong>; equipe fica no limite da equipe.
       </p>
 
-      <StaffLinkCard token={token} />
+      <p style={s.subtitle}>
+        Quem é da equipe e tem login não precisa de cortesia: marque a conta como staff em{" "}
+        <a href="/admin/contas">Contas e papéis</a> e a pessoa se inscreve de graça.
+      </p>
 
       {created && (
         <div style={s.success} role="status">

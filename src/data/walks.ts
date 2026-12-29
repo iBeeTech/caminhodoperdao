@@ -99,7 +99,8 @@ export const WALKS: WalkInfo[] = [
         "Não há pernoite no mosteiro nesta caminhada.",
       ],
       registration: {
-        opensAt: "2027-01-05T00:00:00-03:00",
+        // 9h: pedido do organizador em 28/12/2026 (antes era meia-noite).
+        opensAt: "2027-01-05T09:00:00-03:00",
         closesAt: "2027-02-05T23:59:59-03:00",
         spots: 130,
         priceCents: 15000,

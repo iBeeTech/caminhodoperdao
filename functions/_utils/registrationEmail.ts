@@ -113,8 +113,7 @@ export interface ConfirmationData {
   /** Por que a vaga ficou confirmada agora. Muda só a frase de abertura. */
   motivo?: MotivoDaConfirmacao;
   /**
-   * Inscrição sem conta no site (equipe pelo /staff, cortesia criada no
-   * admin): o e-mail não manda procurar o QR em Meu Caminho, que ela não tem.
+   * Inscrição sem conta no site (cortesia criada no admin): o e-mail não manda procurar o QR em Meu Caminho, que ela não tem.
    */
   semConta?: boolean;
 }

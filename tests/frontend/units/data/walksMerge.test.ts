@@ -1,5 +1,5 @@
 import type { WalkInfo } from "../../../../src/data/walks";
-import { ServerWalk, longDate, mergeServerWalks, nextWalk, registrationForecast, scheduleDate } from "../../../../src/data/walksMerge";
+import { ServerWalk, longDate, mergeServerWalks, nextWalk, openingLabel, registrationForecast, scheduleDate } from "../../../../src/data/walksMerge";
 
 const base = (key: WalkInfo["key"], next: WalkInfo["next"]): WalkInfo => ({
   key,
@@ -151,4 +151,10 @@ it("a previsão de abertura some com a data marcada e não vale para outro ano",
   expect(registrationForecast(agosto(2027, null))).toBe(label);
   expect(registrationForecast(agosto(2027, { opensAt: "x" }))).toBeNull();
   expect(registrationForecast(agosto(2028, null))).toBeNull();
+});
+
+it("openingLabel diz a hora da abertura, menos à meia-noite", () => {
+  expect(openingLabel("2027-01-05T09:00:00-03:00")).toBe("05/01 às 09h");
+  expect(openingLabel(Date.parse("2027-01-05T09:30:00-03:00"))).toBe("05/01 às 09h30");
+  expect(openingLabel("2027-01-05T00:00:00-03:00")).toBe("05/01");
 });

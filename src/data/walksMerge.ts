@@ -148,3 +148,12 @@ export function registrationForecast(walk: WalkInfo): string | null {
   if (!walk.next || walk.next.registration) return null;
   return walk.registrationForecast?.year === walk.next.year ? walk.registrationForecast.label : null;
 }
+
+/** "05/01 às 09h" (ou "às 09h30"); à meia-noite fica só o dia. Horário de Brasília. */
+export function openingLabel(when: string | number): string {
+  const brasilia = new Date(new Date(when).getTime() - 3 * 60 * 60 * 1000).toISOString();
+  const day = `${brasilia.slice(8, 10)}/${brasilia.slice(5, 7)}`;
+  const [hour, minute] = [brasilia.slice(11, 13), brasilia.slice(14, 16)];
+  if (hour === "00" && minute === "00") return day;
+  return `${day} às ${hour}h${minute === "00" ? "" : minute}`;
+}

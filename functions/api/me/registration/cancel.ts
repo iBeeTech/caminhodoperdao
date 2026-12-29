@@ -108,7 +108,11 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       .bind(registration.id)
       .run();
 
-    if (registration.status === "PAID") {
+    // Gratuita (equipe ou cortesia): não há dinheiro para devolver.
+    const hasRefund =
+      registration.status === "PAID" && registration.payment_provider !== "cortesia";
+
+    if (hasRefund) {
       const profile = await context.env.DB.prepare(
         `SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?1`
       )
@@ -146,7 +150,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       canceled: true,
       // A tela precisa dizer a verdade sobre o dinheiro, e ela depende de a
       // inscrição ter sido paga e de haver chave PIX no cadastro.
-      refundRequested: registration.status === "PAID",
+      refundRequested: hasRefund,
     });
   } catch (error) {
     console.error("POST /api/me/registration/cancel falhou:", error);

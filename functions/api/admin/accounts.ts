@@ -7,9 +7,20 @@ import {
   getAdminByEmail,
   hashPassword,
 } from "../../_utils/adminAuth";
+import { CheckoutEnv } from "../../_utils/checkout";
+import { EventWalkEnv, getCurrentEdition, walkLabel } from "../../_utils/eventYear";
+import {
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../../_utils/registrationEmail";
+import {
+  StaffRegistrationChange,
+  applyStaffRole,
+  removeStaffRole,
+} from "../../_utils/staffAccount";
 import { badRequest, json, notFound, serverError } from "../../_utils/responses";
 
-type Env = AdminAuthEnv & { DB: D1Database };
+type Env = AdminAuthEnv & EventWalkEnv & CheckoutEnv & RegistrationEmailEnv & { DB: D1Database };
 
 /**
  * Contas de peregrino e seus papéis (migration 031).
@@ -18,6 +29,11 @@ type Env = AdminAuthEnv & { DB: D1Database };
  * admin do evento; quem abre `/admin` continua sendo `admin_users` + JWT de
  * admin. Se um dia os dois logins forem unificados (Planning.md, bloco 1), é
  * esta coluna que vira a claim de papel — e aí a conta passa a abrir porta.
+ *
+ * STAFF muda a inscrição (28/12/2026): quem é staff se inscreve de graça pelo
+ * login normal, fora das vagas de peregrino. Ligar ou desligar o papel ajusta
+ * também a inscrição que a pessoa já tem na edição em andamento. Ver
+ * `_utils/staffAccount.ts`.
  *
  * Conceder papel é restrito ao ADMIN GERAL (`ADMIN_DEFAULT_EMAIL`). Não é
  * excesso de zelo: quem pode se promover a admin pode tudo, e o painel tem 11
@@ -35,6 +51,10 @@ interface AccountRow {
   role_updated_at: number | null;
   role_updated_by: string | null;
   created_at: number;
+  /** Inscrição ativa na edição em andamento, se houver. */
+  registration_status: string | null;
+  registration_is_staff: number | null;
+  registration_provider: string | null;
 }
 
 export const onRequestGet: PagesFunction<Env> = async context => {
@@ -42,14 +62,26 @@ export const onRequestGet: PagesFunction<Env> = async context => {
   if (auth instanceof Response) return auth;
 
   try {
+    const edition = getCurrentEdition(context.env);
     const { results } = await context.env.DB.prepare(
-      `SELECT id, email, name, phone, is_staff, is_admin, email_confirmed_at,
-              role_updated_at, role_updated_by, created_at
-         FROM users
-        ORDER BY is_admin DESC, is_staff DESC, email COLLATE NOCASE`
-    ).all<AccountRow>();
+      `SELECT u.id, u.email, u.name, u.phone, u.is_staff, u.is_admin, u.email_confirmed_at,
+              u.role_updated_at, u.role_updated_by, u.created_at,
+              r.status AS registration_status, r.is_staff AS registration_is_staff,
+              r.payment_provider AS registration_provider
+         FROM users u
+         LEFT JOIN registrations r
+           ON r.user_id = u.id AND r.event_year = ?1 AND r.walk = ?2
+              AND r.status IN ('PAID','PENDING')
+        GROUP BY u.id
+        ORDER BY u.is_admin DESC, u.is_staff DESC, u.email COLLATE NOCASE`
+    )
+      .bind(edition.year, edition.walk)
+      .all<AccountRow>();
 
-    return json(200, { accounts: results ?? [] });
+    return json(200, {
+      accounts: results ?? [],
+      editionLabel: `${walkLabel(edition.walk)} ${edition.year}`,
+    });
   } catch (error) {
     console.error("GET /api/admin/accounts falhou:", error);
     return serverError();
@@ -97,6 +129,28 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       .run();
 
     if (!result.meta.changes) return notFound("account_not_found");
+
+    // O papel já está salvo: um erro aqui não o desfaz, e a tela avisa.
+    let registrationChange: StaffRegistrationChange = "none";
+    try {
+      const edition = getCurrentEdition(context.env);
+      if (isStaff) {
+        const applied = await applyStaffRole(context.env, userId, edition);
+        registrationChange = applied.change;
+        if (applied.change === "confirmed_free" && applied.registrationId) {
+          await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(
+            context,
+            context.env,
+            applied.registrationId
+          );
+        }
+      } else {
+        registrationChange = await removeStaffRole(context.env.DB, userId, edition);
+      }
+    } catch (error) {
+      console.error(`ajuste da inscrição de ${userId} (staff=${isStaff}) falhou:`, error);
+      registrationChange = "failed";
+    }
 
     // Marcar "admin" aqui passa a CRIAR a conta do painel, se ela ainda não
     // existir. Antes eram dois passos em telas diferentes — marcar o papel e
@@ -146,6 +200,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       roleUpdatedAt: now,
       roleUpdatedBy: auth.sub,
       panelAccount,
+      registrationChange,
     });
   } catch (error) {
     console.error("POST /api/admin/accounts falhou:", error);

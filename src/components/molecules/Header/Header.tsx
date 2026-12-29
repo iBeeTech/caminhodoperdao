@@ -11,6 +11,12 @@ import {
   NavList,
   NavItem,
   NavLink,
+  NavLinkCta,
+  NavTrigger,
+  NavChevron,
+  SubMenu,
+  SubMenuLink,
+  SubMenuHint,
   HeaderActions,
   MenuToggle,
 } from "./Header.styles";
@@ -39,6 +45,10 @@ import { useAppMode } from "../../../utils/pwa/appMode";
  * aqui não sabia. Por isso o item virou "Medalhas e temas", dentro de Memórias,
  * com a explicação embaixo.
  *
+ * Três aparências, uma para cada comportamento (pedido de 28/12/2026): grupo que
+ * abre submenu tem fundo e setinha; FAQ é link simples; Meu Caminho é botão
+ * cheio. Assim dá para ver o que abre e o que leva direto para outro lugar.
+ *
  * O grupo abre no PASSAR DO MOUSE e só FIXA no clique. Quem está de passagem vê
  * o conteúdo sem clicar; quem quer ler com calma clica e o menu para de sumir
  * quando o mouse escapa. No celular, onde não existe "passar o mouse", o toque
@@ -64,54 +74,25 @@ interface NavLeaf {
 interface NavGroup {
   label: string;
   href?: string;
+  /** Botão cheio, para o que é da pessoa (Meu Caminho). */
+  isHighlighted?: boolean;
   items?: NavLeaf[];
 }
 
-const menuStyle: React.CSSProperties = {
-  position: "absolute",
-  top: "100%",
-  left: 0,
-  background: "#fff",
-  border: "1px solid #e5e7eb",
-  borderRadius: 10,
-  boxShadow: "0 10px 24px rgba(0,0,0,0.14)",
-  zIndex: 1050,
-  minWidth: 200,
-  overflow: "hidden",
-  padding: 0,
-  margin: 0,
-  listStyle: "none",
-};
-
-const menuItemStyle: React.CSSProperties = {
-  display: "block",
-  padding: "0.6rem 1rem",
-  color: "#374151",
-  textDecoration: "none",
-  fontWeight: 600,
-  fontSize: "0.9rem",
-  whiteSpace: "nowrap",
-};
-
-const menuHintStyle: React.CSSProperties = {
-  display: "block",
-  fontWeight: 400,
-  fontSize: "0.76rem",
-  color: "#6b7280",
-  marginTop: 2,
-  whiteSpace: "normal",
-  maxWidth: 230,
-};
-
-const triggerStyle: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  cursor: "pointer",
-  fontFamily: "inherit",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 4,
-};
+/** Setinha do submenu. Gira quando o menu abre. */
+const Chevron: React.FC<{ $open: boolean }> = ({ $open }) => (
+  <NavChevron $open={$open} aria-hidden="true">
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <path
+        d="M2.5 4.5 6 8l3.5-3.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  </NavChevron>
+);
 
 /**
  * No app instalado o cabeçalho do site não aparece: no lugar dele fica a barra
@@ -219,7 +200,7 @@ const SiteHeader: React.FC<HeaderProps> = ({ title, showNavigation = true }) => 
     { label: "FAQ", href: `${anchorBase}#faq` },
     // "Meu Caminho" no lugar de "Dashboard": a palavra descreve o que a pessoa
     // vai encontrar (a caminhada dela, ano a ano) em vez do tipo de tela.
-    ...(isLoggedIn ? [{ label: "Meu Caminho", href: "/dashboard" }] : []),
+    ...(isLoggedIn ? [{ label: "Meu Caminho", href: "/dashboard", isHighlighted: true }] : []),
   ];
 
   const handleNavClick = (
@@ -291,51 +272,48 @@ const SiteHeader: React.FC<HeaderProps> = ({ title, showNavigation = true }) => 
                   group.items ? (
                     <NavItem
                       key={group.label}
-                      style={{ position: "relative" }}
                       onMouseEnter={() => openOnHover(group.label)}
                       onMouseLeave={() => closeOnLeave(group.label)}
                     >
-                      <NavLink
-                        as="button"
+                      <NavTrigger
                         type="button"
+                        $open={openGroup === group.label}
                         aria-haspopup="true"
                         aria-expanded={openGroup === group.label}
                         onClick={() => togglePin(group.label)}
-                        style={triggerStyle}
                       >
-                        {group.label} <span style={{ fontSize: "0.7rem" }}>▾</span>
-                      </NavLink>
+                        {group.label}
+                        <Chevron $open={openGroup === group.label} />
+                      </NavTrigger>
 
                       {openGroup === group.label && (
-                        <ul style={menuStyle} role="menu">
-                          {group.items.map((item, index) => (
+                        <SubMenu role="menu">
+                          {group.items.map(item => (
                             <li key={item.href} role="none">
-                              <a
+                              <SubMenuLink
                                 href={item.href}
                                 role="menuitem"
-                                style={
-                                  index === 0
-                                    ? menuItemStyle
-                                    : { ...menuItemStyle, borderTop: "1px solid #f3f4f6" }
-                                }
                                 onClick={event => handleNavClick(event, item.href, item.label)}
                               >
                                 {item.label}
-                                {item.hint && <span style={menuHintStyle}>{item.hint}</span>}
-                              </a>
+                                {item.hint && <SubMenuHint>{item.hint}</SubMenuHint>}
+                              </SubMenuLink>
                             </li>
                           ))}
-                        </ul>
+                        </SubMenu>
                       )}
                     </NavItem>
                   ) : (
                     <NavItem key={group.label}>
-                      <NavLink
-                        href={group.href}
-                        onClick={event => handleNavClick(event, group.href as string, group.label)}
-                      >
-                        {group.label}
-                      </NavLink>
+                      {React.createElement(
+                        group.isHighlighted ? NavLinkCta : NavLink,
+                        {
+                          href: group.href,
+                          onClick: (event: React.MouseEvent<HTMLAnchorElement>) =>
+                            handleNavClick(event, group.href as string, group.label),
+                        },
+                        group.label
+                      )}
                     </NavItem>
                   )
                 )}

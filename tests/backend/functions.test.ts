@@ -33,7 +33,6 @@ vi.mock("../../functions/_utils/wooviWebhookAuth", () => ({
 import { handleRegister } from "../../functions/api/register";
 import { handleStatus } from "../../functions/api/status";
 import { onRequestPost as webhookPost } from "../../functions/api/webhooks";
-import { createStaffRegistration } from "../../functions/_utils/staffRegistration";
 import { enforceCapacity } from "../../functions/_utils/enforceCapacity";
 import { handleUpgradeMonastery } from "../../functions/api/upgrade-monastery";
 import { handleCancelRegistration } from "../../functions/api/registration/cancel";
@@ -611,73 +610,6 @@ describe("register flow", () => {
       validBody({ cpf: CPF_B, email: "bruno@example.com", sleepAtMonastery: true })
     );
     expect(second.status).toBe(200);
-  });
-});
-
-function staffBody(overrides: Record<string, any> = {}) {
-  return {
-    name: "Carla Staff",
-    email: "carla@example.com",
-    phone: "11977777777",
-    cpf: CPF_B,
-    dateOfBirth: "1985-05-05",
-    gender: "FEMININO",
-    termsAccepted: true,
-    emergencyContactName: "Joana",
-    emergencyContactPhone: "11866666666",
-    hasAllergyMedication: false,
-    hasDietaryRestriction: false,
-    sleepAtMonastery: false,
-    cep: "12345678",
-    address: "Rua Staff",
-    number: "10",
-    city: "São Paulo",
-    state: "SP",
-    ...overrides,
-  };
-}
-
-describe("staff capacity (balde independente dos peregrinos)", () => {
-  it("staff dormindo NÃO consome o pool de camas dos peregrinos", async () => {
-    // Apenas 1 cama no pool de peregrinos.
-    const env = makeEnv({ MAX_REGISTRATIONS_SLEEP: "1" });
-
-    // Um staff dorme no mosteiro (à parte).
-    const staff = await createStaffRegistration(env as any, staffBody({ sleepAtMonastery: true }));
-    expect(staff.ok).toBe(true);
-
-    // O peregrino ainda consegue ocupar a única cama do pool: o staff não a consumiu.
-    const peregrino = await handleRegister(
-      env as any,
-      validBody({ sleepAtMonastery: true })
-    );
-    expect(peregrino.status).toBe(200);
-  });
-
-  it("staff NÃO ocupa vaga dos peregrinos (teto de peregrinos é próprio)", async () => {
-    // Teto de peregrinos = 1; no modelo antigo o staff (40) zerava esse teto.
-    const env = makeEnv({ MAX_REGISTRATIONS: "1" });
-
-    const staff = await createStaffRegistration(env as any, staffBody());
-    expect(staff.ok).toBe(true);
-
-    // Mesmo com staff presente, ainda há 1 vaga de peregrino disponível.
-    const peregrino = await handleRegister(env as any, validBody());
-    expect(peregrino.status).toBe(200);
-  });
-
-  it("bloqueia com staff_full quando o balde de staff esgota", async () => {
-    const env = makeEnv({ MAX_REGISTRATIONS_STAFF: "1" });
-
-    const first = await createStaffRegistration(env as any, staffBody());
-    expect(first.ok).toBe(true);
-
-    const second = await createStaffRegistration(
-      env as any,
-      staffBody({ cpf: CPF_A, email: "diego@example.com" })
-    );
-    expect(second.ok).toBe(false);
-    if (!second.ok) expect(second.error).toBe("staff_full");
   });
 });
 
