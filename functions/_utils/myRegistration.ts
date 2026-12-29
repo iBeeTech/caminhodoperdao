@@ -30,6 +30,8 @@ export interface RegistrationRow {
   paid_at: string | null;
   /** Número da inscrição (ex.: "001-2027-Q"), dado quando o pagamento confirma. */
   registration_number: string | null;
+  /** 1 = inscrição da equipe: fora das vagas de peregrino. */
+  is_staff: number;
 }
 
 export async function loadMyRegistration(
@@ -41,7 +43,7 @@ export async function loadMyRegistration(
     (await env.DB.prepare(
       `SELECT id, status, payment_provider, payment_ref, sleep_at_monastery,
               companion_name, invite_code, event_year, created_at, paid_at,
-              registration_number
+              registration_number, is_staff
          FROM registrations
         WHERE user_id = ?1 AND event_year = ?2 AND walk = ?3
         ORDER BY created_at DESC
@@ -100,7 +102,7 @@ async function bindCharge(
 }
 
 /** Tira a marca de teste de uma inscrição pendente. Sem a 048, nada a fazer. */
-async function clearTestMark(DB: D1Database, registrationId: string): Promise<void> {
+export async function clearTestMark(DB: D1Database, registrationId: string): Promise<void> {
   try {
     await DB.prepare("UPDATE registrations SET test_payment = 0 WHERE id = ?1 AND status = 'PENDING'")
       .bind(registrationId)

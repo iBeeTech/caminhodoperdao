@@ -18,7 +18,7 @@ jest.mock("../../../../../src/assets/whatsapp.png", () => "whatsapp.png", { virt
 
 const info = {
   walkLabel: "Caminhada Quaresmal",
-  opensAt: Date.UTC(2027, 0, 5, 3),
+  opensAt: Date.UTC(2027, 0, 5, 12),
   closesAt: Date.UTC(2027, 1, 6, 2, 59),
   isClosed: false,
   priceCents: 15000,
@@ -35,7 +35,7 @@ const entries = (...args: [typeof info | null, WalkInfo | undefined]) =>
 
 it("mostra datas, vagas, valor, prazo e horários da configuração", () => {
   const answer = (key: string) => entries(info, quaresma).find(e => e.key === key)?.answer;
-  expect(answer("registrationWindow")).toContain("de 05/01 a 05/02. São 130 vagas");
+  expect(answer("registrationWindow")).toContain("de 05/01 às 09h até 05/02. São 130 vagas");
   expect(answer("price")).toContain("R$ 150,00");
   expect(answer("paymentDeadline")).toContain("Até 48h");
   expect(answer("schedule")).toBe("Dia 6 de março de 2027. Credenciamento às 21h. Saída às 22h.");

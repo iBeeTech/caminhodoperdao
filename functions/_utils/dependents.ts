@@ -555,7 +555,10 @@ export async function reserveDependentRegistration(
          dependent_id = ?19, email = ?20, sleep_at_monastery = ?21,
          companion_name = NULL, terms_accepted_at = ?22, paid_at = NULL,
          payment_provider = '', payment_ref = '', checkin_token = NULL,
-         created_at = datetime('now'), is_staff = 0,
+         created_at = datetime('now'),
+         -- Número "S-" é da equipe: quem deixa de ser staff ganha outro ao pagar.
+         registration_number = CASE WHEN registration_number LIKE 'S-%' THEN NULL ELSE registration_number END,
+         is_staff = 0,
          group_invited_at = NULL, monastery_info_sent_at = NULL,
          monastery_upgrade_ref = NULL,
          checked_in_at = NULL, checked_in_by = NULL

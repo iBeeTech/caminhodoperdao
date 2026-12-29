@@ -32,13 +32,15 @@ export function isPastWalkDay(
  */
 export async function blockedRegistration(DB: D1Database, registrationId: string) {
   const row = await DB.prepare(
-    `SELECT status, checked_in_at FROM registrations WHERE id = ?1`
+    `SELECT status, checked_in_at, is_staff FROM registrations WHERE id = ?1`
   )
     .bind(registrationId)
-    .first<{ status: string; checked_in_at: string | null }>();
+    .first<{ status: string; checked_in_at: string | null; is_staff: number }>();
   if (!row || (row.status !== "PAID" && row.status !== "PENDING")) {
     return "transfer_registration_inactive";
   }
   if (row.checked_in_at) return "registration_checked_in";
+  // Vaga da equipe é da pessoa, não do lugar: quem recebesse entraria de graça.
+  if (row.is_staff === 1) return "staff_registration";
   return null;
 }

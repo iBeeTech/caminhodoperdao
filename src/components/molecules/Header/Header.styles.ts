@@ -114,7 +114,10 @@ export const Navigation = styled.nav<{ $open: boolean }>`
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.1);
     padding: 12px 14px;
     display: ${({ $open }) => ($open ? "block" : "none")};
-    min-width: 200px;
+    width: min(300px, calc(100vw - 24px));
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    box-sizing: border-box;
 
     @media (max-width: 480px) {
       top: 56px;
@@ -129,13 +132,13 @@ export const NavList = styled.ul`
   list-style: none;
   margin: 0;
   padding: 0;
-  gap: 1.1rem;
+  gap: 0.5rem;
   white-space: nowrap;
 
   @media (max-width: 1200px) {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.75rem;
+    gap: 0.4rem;
   }
 `;
 
@@ -143,6 +146,12 @@ export const NavItem = styled.li`
   position: relative;
   display: flex;
   align-items: center;
+
+  /* No celular o submenu abre embaixo do botão, empurrando o resto. */
+  @media (max-width: 1200px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
 `;
 
 /* Item da galeria que só aparece dentro do menu dropdown no tablet/mobile.
@@ -191,7 +200,7 @@ export const NavLink = styled.a`
   color: ${({ theme }) => theme.colors.text};
   font-weight: 500;
   font-size: 0.94rem;
-  padding: 0.5rem 0;
+  padding: 0.5rem 0.6rem;
   transition: color 0.3s ease;
   position: relative;
 
@@ -203,7 +212,7 @@ export const NavLink = styled.a`
     content: "";
     position: absolute;
     bottom: -2px;
-    left: 0;
+    left: 0.6rem;
     width: 0;
     height: 2px;
     background: linear-gradient(135deg, ${({ theme }) => theme.colors.gradientStart} 0%, ${({ theme }) => theme.colors.gradientEnd} 100%);
@@ -211,18 +220,28 @@ export const NavLink = styled.a`
   }
 
   &:hover::after {
-    width: 100%;
+    width: calc(100% - 1.2rem);
+  }
+
+  /* No menu do celular, alinha com o texto dos botões de cima. */
+  @media (max-width: 1200px) {
+    padding: 0.7rem 0.95rem;
+
+    &::after {
+      display: none;
+    }
   }
 `;
 
 export const NavLinkCta = styled(NavLink)`
   background: linear-gradient(135deg, ${({ theme }) => theme.colors.gradientStart} 0%, ${({ theme }) => theme.colors.gradientEnd} 100%);
   color: #fff;
-  padding: 0.45rem 0.95rem;
+  padding: 0.5rem 1.05rem;
+  text-align: center;
   border-radius: 999px;
   font-weight: 700;
   white-space: nowrap;
-  box-shadow: 0 10px 24px rgba(102, 126, 234, 0.25);
+  box-shadow: 0 4px 12px rgba(29, 44, 94, 0.25);
   overflow: hidden;
 
   &::after {
@@ -232,8 +251,120 @@ export const NavLinkCta = styled(NavLink)`
   &:hover {
     color: #fff;
     transform: translateY(-1px);
-    box-shadow: 0 14px 30px rgba(102, 126, 234, 0.32);
+    box-shadow: 0 8px 18px rgba(29, 44, 94, 0.32);
   }
+`;
+
+/* Botão que abre submenu: fundo claro e setinha, para se ver que tem mais
+   coisa dentro. Diferente do link simples (FAQ) e do botão cheio (Meu Caminho). */
+export const NavTrigger = styled.button<{ $open: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+  border: 1px solid ${({ theme, $open }) => ($open ? theme.colors.primary : theme.colors.border)};
+  border-radius: 999px;
+  background: ${({ $open }) => ($open ? "#eef1fa" : "#f7f8fc")};
+  color: ${({ theme }) => theme.colors.primary};
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+
+  &:hover {
+    background: #eef1fa;
+    border-color: ${({ theme }) => theme.colors.primary};
+  }
+
+  &:focus-visible {
+    outline: 3px solid ${({ theme }) => theme.colors.gold};
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 1200px) {
+    min-height: 44px;
+  }
+`;
+
+export const NavChevron = styled.span<{ $open: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: ${({ theme, $open }) => ($open ? theme.colors.primary : theme.colors.goldSoft)};
+  color: ${({ theme, $open }) => ($open ? "#fff" : theme.colors.primary)};
+  transform: rotate(${({ $open }) => ($open ? "180deg" : "0deg")});
+  transition: transform 0.2s ease, background 0.2s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+`;
+
+export const SubMenu = styled.ul`
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1050;
+  min-width: 260px;
+  margin: 0;
+  /* O respiro é transparente e por dentro: o mouse passa do botão para o menu
+     sem sair do item, senão ele fecharia no caminho. */
+  padding: 10px 0 0;
+  list-style: none;
+  filter: drop-shadow(0 10px 18px rgba(29, 44, 94, 0.18));
+
+  li {
+    background: #fff;
+    padding: 0 6px;
+  }
+
+  li:first-child {
+    border-radius: 14px 14px 0 0;
+    padding-top: 6px;
+  }
+
+  li:last-child {
+    border-radius: 0 0 14px 14px;
+    padding-bottom: 6px;
+  }
+
+  @media (max-width: 1200px) {
+    position: static;
+    min-width: 0;
+    padding: 4px 0 4px 10px;
+    filter: none;
+  }
+`;
+
+export const SubMenuLink = styled.a`
+  display: block;
+  padding: 0.6rem 0.8rem;
+  border-radius: 9px;
+  color: ${({ theme }) => theme.colors.text};
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+
+  &:hover,
+  &:focus-visible {
+    background: #eef1fa;
+    color: ${({ theme }) => theme.colors.primary};
+  }
+`;
+
+export const SubMenuHint = styled.span`
+  display: block;
+  margin-top: 2px;
+  max-width: 250px;
+  color: ${({ theme }) => theme.colors.muted};
+  font-weight: 400;
+  font-size: 0.78rem;
+  white-space: normal;
 `;
 
 export const MenuToggle = styled.button<{ $open: boolean }>`

@@ -1,5 +1,6 @@
 import React from "react";
 import { theme } from "../../../styles/theme";
+import { openingLabel } from "../../../data/walksMerge";
 import ProfileForm from "./ProfileForm";
 import PagamentoInscricao from "./PagamentoInscricao";
 import CredencialQr from "./CredencialQr";
@@ -101,6 +102,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   statusPending: { background: "#fffbeb", color: "#92400e", border: "1px solid #fde68a" },
   statusPaid: { background: "#f0fdf4", color: "#14532d", border: "1px solid #bbf7d0" },
+  statusStaff: { background: "#dbeafe", color: "#1e3a8a", border: "1px solid #bfdbfe" },
   statusCanceled: { background: "#fef2f2", color: "#7f1d1d", border: "1px solid #fecaca" },
   primaryButton: {
     marginTop: 18,
@@ -434,6 +436,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
               ? "Este código foi cancelado pela organização."
               : result.reason === "transfer_closed" ||
                   result.reason === "registration_checked_in" ||
+                  result.reason === "staff_registration" ||
                   result.reason === "transfer_registration_inactive"
                 ? messageForError(new Error(result.reason))
                 : "Código não encontrado. Confira as letras com quem enviou."
@@ -584,6 +587,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
 
   const registration = data.registration;
   const isActiveRegistration = registration && registration.status !== "CANCELED";
+  const isStaff = isActiveRegistration ? registration.isStaff === true : data.isStaff === true;
 
   return (
     <div style={styles.card}>
@@ -591,7 +595,12 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
         <h2 style={styles.title}>
           Inscrição — {data.walkLabel} {data.eventYear}
         </h2>
-        {registration && <span style={statusStyle(registration.status)}>{STATUS_LABEL[registration.status]}</span>}
+        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {isStaff && <span style={{ ...styles.status, ...styles.statusStaff }}>Staff</span>}
+          {registration && (
+            <span style={statusStyle(registration.status)}>{STATUS_LABEL[registration.status]}</span>
+          )}
+        </span>
       </div>
 
       {isActiveRegistration ? (
@@ -672,14 +681,17 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             </div>
           ) : (
             <div style={styles.actionsRow}>
-              <button
-                type="button"
-                style={styles.ghostButton}
-                onClick={() => setIsTransferOpen(true)}
-                disabled={isBusy}
-              >
-                Transferir minha inscrição
-              </button>
+              {/* A vaga da equipe é da pessoa: não passa para outra. */}
+              {!isStaff && (
+                <button
+                  type="button"
+                  style={styles.ghostButton}
+                  onClick={() => setIsTransferOpen(true)}
+                  disabled={isBusy}
+                >
+                  Transferir minha inscrição
+                </button>
+              )}
               <button
                 type="button"
                 style={styles.dangerButton}
@@ -696,7 +708,9 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
       ) : (
         <>
           <p style={styles.help}>
-            {data.isClosed
+            {data.isStaff && data.isOpen
+              ? "Sua conta é da equipe: a inscrição é gratuita e já sai confirmada. Confira seus dados e aceite o termo."
+              : data.isClosed
               ? `As inscrições desta caminhada foram encerradas${
                   data.closesAt ? ` em ${new Date(data.closesAt).toLocaleDateString("pt-BR")}` : ""
                 }.`
@@ -706,7 +720,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
                       ? ` até ${new Date(data.closesAt).toLocaleDateString("pt-BR")}`
                       : ""
                   }. Confira seus dados e garanta sua vaga.`
-                : `As inscrições abrem em ${new Date(data.opensAt).toLocaleDateString("pt-BR")}.`}
+                : `As inscrições abrem em ${openingLabel(data.opensAt)}.`}
           </p>
 
           {!data.isOpen && !data.isClosed && (
@@ -893,9 +907,14 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
             </div>
 
             <p style={styles.help}>
-              Sua vaga volta para a fila na hora e <strong>não dá para desfazer</strong>. Se
-              você só não pode mais ir, considere <strong>transferir</strong> a vaga em vez
-              de cancelar — assim ela não fica vazia.
+              Sua vaga volta para a fila na hora e <strong>não dá para desfazer</strong>.
+              {!isStaff && (
+                <>
+                  {" "}
+                  Se você só não pode mais ir, considere <strong>transferir</strong> a vaga em
+                  vez de cancelar — assim ela não fica vazia.
+                </>
+              )}
             </p>
 
             <div style={styles.warn}>
@@ -1053,7 +1072,7 @@ const InscricaoCard: React.FC<InscricaoCardProps> = ({
                   </>
                 )}
 
-                {!transferCode && (
+                {!transferCode && !data.isStaff && (
                 <div style={styles.field}>
                   <label style={styles.label} htmlFor="ins-invite">
                     Código de convite {data.needsInviteCode ? "(obrigatório)" : "(se você tiver)"}

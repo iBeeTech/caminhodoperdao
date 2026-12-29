@@ -220,6 +220,8 @@ export interface MyRegistration {
   isForced: boolean;
   /** Conta liberada para o PIX de teste de R$ 1,00 (migration 048). */
   testPayment?: boolean;
+  /** Conta da equipe: inscrição gratuita, sem data de abertura nem convite. */
+  isStaff?: boolean;
   capacity: { taken: number; limit: number };
   /** Pernoite no mosteiro nesta caminhada. `offered: false` esconde a opção. */
   monastery: { offered: boolean; taken: number; limit: number };
@@ -235,6 +237,8 @@ export interface MyRegistration {
   registration: {
     id: string;
     status: "PENDING" | "PAID" | "CANCELED";
+    /** Inscrição da equipe: não pode ser transferida. */
+    isStaff?: boolean;
     sleepAtMonastery: boolean;
     companionName: string | null;
     usedInviteCode: boolean;
@@ -418,6 +422,8 @@ export function messageForError(error: unknown): string {
     transfer_closed: "A caminhada desta vaga já passou, então ela não pode mais ser transferida.",
     registration_checked_in: "Esta vaga já passou pelo credenciamento e não pode mais ser transferida.",
     transfer_registration_inactive: "Esta inscrição foi cancelada e não pode mais ser transferida.",
+    staff_registration: "Inscrição da equipe não pode ser transferida. Fale com a organização.",
+    staff_full: "As vagas da equipe acabaram. Fale com a organização.",
     monastery_not_offered: "Esta caminhada não tem pernoite no mosteiro.",
     monastery_full: "As vagas de pernoite no mosteiro acabaram.",
     price_not_configured:

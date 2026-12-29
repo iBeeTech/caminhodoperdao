@@ -6,7 +6,7 @@ import { TELA_CHEIA } from "../../components/app/AppChrome";
 import { IconSeta } from "../../components/app/AppIcons";
 import { WalkInfo, shortDate } from "../../data/walks";
 import { useWalks } from "../../hooks/useWalks";
-import { registrationForecast } from "../../data/walksMerge";
+import { openingLabel, registrationForecast } from "../../data/walksMerge";
 import { CRONOGRAMA_ID } from "../Landing/View/components/Walks/AgostoCronograma";
 import WalkCronograma from "../Landing/View/components/Walks/WalkCronograma";
 import { statusBadge } from "../Landing/View/components/Walks/WalksSection";
@@ -157,7 +157,8 @@ const CaminhadaItem: React.FC<{ walk: WalkInfo; abertoAoChegar: boolean }> = ({
             ))}
             {registration && (
               <li>
-                Inscrições de {shortDate(registration.opensAt)} a {shortDate(registration.closesAt)}
+                Inscrições: de {openingLabel(registration.opensAt)} até{" "}
+                {shortDate(registration.closesAt)}
                 {registration.spots ? `, ${registration.spots} vagas` : ""}
               </li>
             )}

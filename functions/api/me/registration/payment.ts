@@ -4,8 +4,17 @@ import { UserAuthEnv, authorizeUserRequest } from "../../../_utils/userAuth";
 import { EventWalkEnv, getCurrentEdition } from "../../../_utils/eventYear";
 import { CheckoutEnv } from "../../../_utils/checkout";
 import { chargeRegistration, chargeToReuse, chargeView, loadMyRegistration } from "../../../_utils/myRegistration";
+import {
+  confirmStaffRegistration,
+  isStaffAccount,
+  retireOpenCharge,
+} from "../../../_utils/staffAccount";
+import {
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../../../_utils/registrationEmail";
 
-type Env = UserAuthEnv & EventWalkEnv & CheckoutEnv;
+type Env = UserAuthEnv & EventWalkEnv & CheckoutEnv & RegistrationEmailEnv;
 
 /**
  * POST /api/me/registration/payment — gera (ou devolve) a cobrança da
@@ -29,6 +38,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (!registration) return conflict("no_registration");
     if (registration.status === "PAID") return conflict("already_paid");
     if (registration.status !== "PENDING") return conflict("registration_not_pending");
+
+    // Conta de staff não paga: tira o PIX do ar e confirma a inscrição.
+    if (await isStaffAccount(context.env.DB, auth.sub)) {
+      if (!(await retireOpenCharge(context.env, registration))) return conflict("payment_already_made");
+      const number = await confirmStaffRegistration(context.env.DB, registration.id, edition);
+      if (number) await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, registration.id);
+      return conflict("already_paid");
+    }
 
     // Cobrança ainda válida volta; a de outro valor (a chave do PIX de teste
     // mudou) é apagada na Woovi e outra é gerada.

@@ -27,6 +27,44 @@ interface Account {
   role_updated_at: number | null;
   role_updated_by: string | null;
   created_at: number;
+  registration_status?: string | null;
+  registration_is_staff?: number | null;
+  registration_provider?: string | null;
+}
+
+/** O que o servidor fez com a inscrição ao mudar o papel (staffAccount.ts). */
+const CHANGE_MESSAGE: Record<string, string> = {
+  confirmed_free:
+    "A inscrição estava esperando pagamento: agora é de staff, gratuita e confirmada. O PIX antigo foi apagado e o e-mail com o QR está a caminho.",
+  converted_paid:
+    "A inscrição já estava paga e agora conta como staff, liberando uma vaga de peregrino. O dinheiro NÃO foi devolvido: se quiser devolver, combine o PIX com a pessoa.",
+  canceled_free:
+    "A inscrição gratuita de staff foi cancelada. Para caminhar, a pessoa precisa se inscrever de novo e pagar.",
+  restored_paid: "A inscrição paga voltou a contar nas vagas de peregrino.",
+};
+
+const CHANGE_WARNING: Record<string, string> = {
+  payment_in_progress:
+    "O papel foi salvo, mas a inscrição não mudou: o PIX não pôde ser apagado (talvez tenha acabado de ser pago). Espere uns minutos e use “Ajustar inscrição”.",
+  transfer_in_progress:
+    "O papel foi salvo, mas a inscrição não mudou: há uma transferência em andamento. Quando a pessoa desistir dela, use “Ajustar inscrição”.",
+  checked_in:
+    "O papel foi salvo, mas a inscrição continua de staff: a pessoa já passou pelo credenciamento.",
+  failed: "O papel foi salvo, mas deu erro ao ajustar a inscrição. Use “Ajustar inscrição” para tentar de novo.",
+};
+
+function registrationLabel(account: Account): string {
+  if (!account.registration_status) return "sem inscrição";
+  const kind = account.registration_is_staff === 1 ? "inscrição de staff" : "inscrição de peregrino";
+  return `${kind}, ${account.registration_status === "PAID" ? "confirmada" : "aguardando pagamento"}`;
+}
+
+/** Papel e inscrição não batem: um ajuste anterior não foi até o fim. */
+function needsAdjust(account: Account): boolean {
+  return (
+    Boolean(account.registration_status) &&
+    account.is_staff !== (account.registration_is_staff ?? 0)
+  );
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -236,18 +274,20 @@ const ContasPage: React.FC = () => {
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [editionLabel, setEditionLabel] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
   const [panelCreated, setPanelCreated] = React.useState<{
     email: string;
     tempPassword: string;
   } | null>(null);
 
-  React.useEffect(() => {
+  const load = React.useCallback(() => {
     if (!token) {
       window.location.href = "/admin";
-      return;
+      return Promise.resolve();
     }
-    fetch("/api/admin/accounts", { headers: { Authorization: `Bearer ${token}` } })
+    return fetch("/api/admin/accounts", { headers: { Authorization: `Bearer ${token}` } })
       .then(async response => {
         if (response.status === 401 || response.status === 403) {
           window.location.href = "/admin";
@@ -257,19 +297,39 @@ const ContasPage: React.FC = () => {
           setError("Não foi possível carregar as contas.");
           return;
         }
-        setAccounts(((await response.json()) as { accounts: Account[] }).accounts);
+        const data = (await response.json()) as { accounts: Account[]; editionLabel?: string };
+        setAccounts(data.accounts);
+        setEditionLabel(data.editionLabel ?? "");
       })
       .catch(() => setError("Falha de conexão."))
       .finally(() => setIsLoading(false));
   }, [token]);
+
+  React.useEffect(() => {
+    load();
+  }, [load]);
 
   /**
    * Manda o estado DESEJADO, não um "alternar". Dois cliques rápidos, ou duas
    * abas abertas, fariam um toggle terminar no oposto do que a tela mostra.
    */
   const setRole = async (account: Account, next: { isStaff: boolean; isAdmin: boolean }) => {
+    // Tirar o papel cancela a inscrição gratuita: isso não pode ser um clique sem querer.
+    const losesFreeSpot =
+      !next.isStaff &&
+      account.registration_is_staff === 1 &&
+      account.registration_provider === "cortesia";
+    if (
+      losesFreeSpot &&
+      !window.confirm(
+        `${account.name || account.email} tem inscrição gratuita de staff. Tirar o papel CANCELA essa inscrição. Continuar?`
+      )
+    ) {
+      return;
+    }
     setBusyId(account.id);
     setError(null);
+    setNotice(null);
     try {
       const response = await fetch("/api/admin/accounts", {
         method: "POST",
@@ -290,6 +350,7 @@ const ContasPage: React.FC = () => {
         isAdmin: boolean;
         roleUpdatedAt: number;
         roleUpdatedBy: string;
+        registrationChange?: string;
         panelAccount: { created: boolean; tempPassword?: string; reason?: string } | null;
       };
 
@@ -314,6 +375,11 @@ const ContasPage: React.FC = () => {
             : item
         )
       );
+      const change = saved.registrationChange ?? "none";
+      const who = account.name || account.email;
+      if (CHANGE_MESSAGE[change]) setNotice(`${who}: ${CHANGE_MESSAGE[change]}`);
+      if (CHANGE_WARNING[change]) setError(`${who}: ${CHANGE_WARNING[change]}`);
+      if (change !== "none") await load();
     } catch {
       setError("Falha de conexão.");
     } finally {
@@ -334,14 +400,15 @@ const ContasPage: React.FC = () => {
     <div style={s.page}>
       <h1 style={s.title}>Contas e papéis</h1>
       <p style={s.help}>
-        Todo mundo que criou login no site. Aqui você marca quem é servo (staff) e quem é
-        admin do evento. Todo admin é servo — marcar admin marca servo junto.
+        Todo mundo que criou login no site. Aqui você marca quem é staff (a equipe) e quem é
+        admin do evento. Todo admin é staff — marcar admin marca staff junto.
         <strong> Marcar "Admin" também cria a conta de acesso ao painel</strong>, com uma
         senha temporária mostrada na hora.
       </p>
 
       <div style={s.warn}>
-        <strong>Servo</strong> só identifica a pessoa e libera o selo na área dela.
+        <strong>Staff</strong> se inscreve de graça pelo login normal, em qualquer data, sem
+        ocupar vaga de peregrino. Se a pessoa já tem inscrição, ela muda junto com o papel.
         <strong> Admin</strong> vai além: cria a conta de acesso ao painel, se ainda não
         existir, e mostra a senha temporária uma única vez.
       </div>
@@ -351,7 +418,8 @@ const ContasPage: React.FC = () => {
           Esta tela é do admin geral. Você consegue ver a lista, mas não alterar papéis.
         </div>
       )}
-      {error && <div style={s.error}>{error}</div>}
+      {error && <div style={s.error} role="alert">{error}</div>}
+      {notice && <div style={s.created} role="status">{notice}</div>}
 
       {panelCreated && (
         <div style={s.created}>
@@ -388,19 +456,38 @@ const ContasPage: React.FC = () => {
               {account.name || "(sem nome no cadastro)"}
               {account.is_admin === 1 && <span style={{ ...s.tag, ...s.tagAdmin }}>admin</span>}
               {account.is_admin === 0 && account.is_staff === 1 && (
-                <span style={{ ...s.tag, ...s.tagStaff }}>servo</span>
+                <span style={{ ...s.tag, ...s.tagStaff }}>staff</span>
               )}
               {!account.email_confirmed_at && (
                 <span style={{ ...s.tag, ...s.tagPending }}>e-mail não confirmado</span>
               )}
             </p>
             <p style={s.email}>{account.email}</p>
+            <p style={s.meta}>
+              {editionLabel && `${editionLabel}: `}
+              {registrationLabel(account)}
+            </p>
             {account.role_updated_by && (
               <p style={s.meta}>papel definido por {account.role_updated_by}</p>
             )}
           </div>
 
           <div style={s.toggles}>
+            {superAdmin && needsAdjust(account) && (
+              <button
+                type="button"
+                style={s.addButton}
+                disabled={busyId === account.id}
+                onClick={() =>
+                  setRole(account, {
+                    isStaff: account.is_staff === 1,
+                    isAdmin: account.is_admin === 1,
+                  })
+                }
+              >
+                Ajustar inscrição
+              </button>
+            )}
             <label style={s.toggle}>
               <input
                 type="checkbox"
@@ -410,7 +497,7 @@ const ContasPage: React.FC = () => {
                   setRole(account, { isStaff: e.target.checked, isAdmin: account.is_admin === 1 })
                 }
               />
-              Servo
+              Staff
             </label>
             <label style={s.toggle}>
               <input

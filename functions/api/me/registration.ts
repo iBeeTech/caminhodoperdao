@@ -9,7 +9,7 @@ import {
 import { blockWhenEnrollmentClosed } from "../../_utils/enrollmentGate";
 import { CapacityEnv, getCapacityLimits } from "../../_utils/capacity";
 import { bindInviteCode, evaluateInvite, normalizeInviteCode } from "../../_utils/inviteCodes";
-import { insertRegistration } from "../../_utils/registrations";
+import { countActiveStaff, insertRegistration } from "../../_utils/registrations";
 import { USER_PROFILE_COLUMNS, UserProfileRow } from "../../_utils/userProfile";
 import {
   HostingOfferInput,
@@ -26,6 +26,15 @@ import {
   registrationPriceCents,
 } from "../../_utils/checkout";
 import { chargeRegistration, chargeToReuse, chargeView, loadMyRegistration } from "../../_utils/myRegistration";
+import {
+  confirmStaffRegistration,
+  isStaffAccount,
+} from "../../_utils/staffAccount";
+import { isPastWalkDay } from "../../_utils/transferRules";
+import {
+  RegistrationEmailEnv,
+  enviarEmailDeInscricaoConfirmadaEmSegundoPlano,
+} from "../../_utils/registrationEmail";
 import { ensureCheckinToken } from "../../_utils/checkin";
 import { displayedPrice, isTestPayer, windowForTester } from "../../_utils/testPayment";
 
@@ -34,7 +43,7 @@ interface CpfEnv {
   CPF_ENCRYPTION_IV?: string;
 }
 
-type Env = UserAuthEnv & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & CpfEnv & CheckoutEnv;
+type Env = UserAuthEnv & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & CpfEnv & CheckoutEnv & RegistrationEmailEnv;
 
 /**
  * A inscrição do peregrino logado, dentro da conta.
@@ -66,6 +75,12 @@ type Env = UserAuthEnv & EventWalkEnv & RegistrationWindowEnv & CapacityEnv & Cp
  * cancelou e quer voltar não pode ganhar uma linha nova: a inscrição antiga é
  * REATIVADA. Sem isso, o INSERT esbarraria no índice e a pessoa veria um erro
  * genérico sem entender que o problema era a própria inscrição cancelada.
+ *
+ * ## Staff
+ *
+ * Conta marcada como staff (/admin/contas) se inscreve por aqui, de graça: a
+ * inscrição já nasce confirmada, não ocupa vaga de peregrino e não depende da
+ * data de abertura nem do convite. Ver `_utils/staffAccount.ts`.
  *
  * ## Vaga e convite
  *
@@ -110,16 +125,24 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     const eventYear = edition.year;
     // Testador do PIX de R$ 1,00 (migration 048) vê a inscrição aberta fora das
     // datas e o valor de teste.
-    const tester = await isTestPayer(context.env.DB, auth.email);
+    const [tester, staff] = await Promise.all([
+      isTestPayer(context.env.DB, auth.email),
+      isStaffAccount(context.env.DB, auth.sub),
+    ]);
     const rawWindow = getRegistrationWindow(context.env);
-    const window = tester ? windowForTester(rawWindow) : rawWindow;
+    const isPast = isPastWalkDay(edition.year, edition.walk, edition, Date.now());
+    const window = staff
+      ? { ...rawWindow, isOpen: !isPast, isClosed: isPast, isForced: false, closesAt: null }
+      : tester
+        ? windowForTester(rawWindow)
+        : rawWindow;
     const limits = getCapacityLimits(context.env);
     // A chave de inscrições (/admin/sistema) conta como "encerrado" para a
     // tela: com o login aberto o ano todo, quem entra com a chave fechada não
     // pode ver o formulário aberto e só descobrir no envio. Sem data de fim,
     // porque o fechamento pela chave não tem data.
     const closedByFlag =
-      (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) !== null;
+      !staff && (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) !== null;
     const [registration, taken, sleepTaken, hostingOffer] = await Promise.all([
       loadMyRegistration(context.env, auth.sub, edition),
       countTaken(context.env, edition),
@@ -189,9 +212,11 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         priceCents: displayedPrice(registrationPriceCents(context.env, false), tester),
         monasteryPriceCents: displayedPrice(registrationPriceCents(context.env, true), tester),
       },
-      testPayment: tester,
+      testPayment: tester && !staff,
+      // Conta da equipe: inscrição gratuita (ver staffAccount.ts).
+      isStaff: staff,
       // Passando do teto, só entra com convite — mesma regra de 2026.
-      needsInviteCode: taken >= limits.maxRegistrationsNonStaff,
+      needsInviteCode: !staff && taken >= limits.maxRegistrationsNonStaff,
       missingProfileFields: missing,
       hosting: {
         eligible: hostingCity !== null,
@@ -209,6 +234,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         ? {
             id: registration.id,
             status: registration.status,
+            isStaff: registration.is_staff === 1,
             sleepAtMonastery: registration.sleep_at_monastery === 1,
             companionName: registration.companion_name,
             usedInviteCode: registration.invite_code !== null,
@@ -246,11 +272,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   const edition = getCurrentEdition(context.env);
   const eventYear = edition.year;
   // Testador do PIX de R$ 1,00 (migration 048) se inscreve fora das datas.
-  const tester = await isTestPayer(context.env.DB, auth.email);
-  const rawWindow = getRegistrationWindow(context.env);
-  const window = tester ? windowForTester(rawWindow) : rawWindow;
-  if (window.isClosed) return conflict("registration_closed");
-  if (!window.isOpen) return conflict("registration_not_open");
+  const [tester, staff] = await Promise.all([
+    isTestPayer(context.env.DB, auth.email),
+    isStaffAccount(context.env.DB, auth.sub),
+  ]);
+  if (staff) {
+    // A equipe se inscreve em qualquer data, até o dia da caminhada.
+    if (isPastWalkDay(eventYear, edition.walk, edition, Date.now())) {
+      return conflict("registration_closed");
+    }
+  } else {
+    const rawWindow = getRegistrationWindow(context.env);
+    const window = tester ? windowForTester(rawWindow) : rawWindow;
+    if (window.isClosed) return conflict("registration_closed");
+    if (!window.isOpen) return conflict("registration_not_open");
+  }
 
   // A chave de inscrições (/admin/sistema) barra inscrição NOVA. Antes quem
   // barrava era o login; com o login sempre aberto (17/12/2026), a guarda
@@ -258,7 +294,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
   //
   // 409 (como registration_closed), e NÃO o 403 da guarda: a tela trata 401
   // e 403 como sessão vencida e desloga a pessoa.
-  if (await blockWhenEnrollmentClosed(context.env.DB, auth.email)) {
+  if (!staff && (await blockWhenEnrollmentClosed(context.env.DB, auth.email))) {
     return conflict("enrollment_closed");
   }
 
@@ -350,6 +386,20 @@ export const onRequestPost: PagesFunction<Env> = async context => {
       }
     };
 
+    /** Fecha a inscrição da equipe: confirmada na hora, sem cobrança. */
+    const finishAsStaff = async (registrationId: string, status: number): Promise<Response> => {
+      const number = await confirmStaffRegistration(context.env.DB, registrationId, edition);
+      if (!number) return serverError("staff_registration_failed");
+      await enviarEmailDeInscricaoConfirmadaEmSegundoPlano(context, context.env, registrationId);
+      return json(status, {
+        id: registrationId,
+        status: "PAID",
+        paymentPending: false,
+        payment: null,
+        paymentError: null,
+      });
+    };
+
     // CPF cancelado que pertence a OUTRA conta não pode ser reaproveitado por
     // aqui: seria uma pessoa assumindo a linha da outra. Caso raro (só acontece
     // se o CPF trocou de dono), e que precisa de gente olhando.
@@ -366,13 +416,18 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     if (wantsSleep) {
       if (limits.maxRegistrationsSleep <= 0) return conflict("monastery_not_offered");
       const sleepTaken = await countSleepTaken(context.env, edition);
-      if (sleepTaken >= limits.maxRegistrationsSleep) return conflict("monastery_full");
+      // A equipe dorme à parte: não disputa as camas dos peregrinos.
+      if (!staff && sleepTaken >= limits.maxRegistrationsSleep) return conflict("monastery_full");
     }
+    // A equipe não gasta convite: a vaga dela não depende de lotação.
     const code = normalizeInviteCode(
-      typeof body.inviteCode === "string" ? body.inviteCode : ""
+      !staff && typeof body.inviteCode === "string" ? body.inviteCode : ""
     );
 
-    if (taken >= limits.maxRegistrationsNonStaff) {
+    if (staff) {
+      const staffTaken = await countActiveStaff(context.env.DB, edition);
+      if (staffTaken >= limits.maxRegistrationsStaff) return conflict("staff_full");
+    } else if (taken >= limits.maxRegistrationsNonStaff) {
       if (!code) return conflict("sold_out");
       const invite = await evaluateInvite(context.env.DB, code);
       if (!invite.openable) return conflict(`invite_${invite.reason}`);
@@ -392,6 +447,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
            sleep_at_monastery = ?5, companion_name = ?6,
            terms_accepted_at = ?7, invite_code = COALESCE(?8, invite_code),
            paid_at = NULL,
+           -- Quem foi staff e voltou a ser peregrino ganha número novo ao pagar.
+           registration_number = CASE WHEN registration_number LIKE 'S-%' THEN NULL ELSE registration_number END,
+           is_staff = 0,
            -- Linha que já foi de um dependente (migration 046): agora é da
            -- própria pessoa e sai da lista de quem a tinha inscrito.
            registered_by_user_id = NULL, dependent_id = NULL,
@@ -427,6 +485,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
       if (code) await bindInviteCode(context.env.DB, code, sameCpf.id);
       await applyHosting();
+      if (staff) return finishAsStaff(sameCpf.id, 200);
       const reactivatedCharge = await chargeRegistration(context.env, {
         registrationId: sameCpf.id,
         name: profile.name,
@@ -497,6 +556,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
     }
 
     await applyHosting();
+    if (staff) return finishAsStaff(id, 201);
 
     const created = await chargeRegistration(context.env, {
       registrationId: id,

@@ -3,7 +3,6 @@ import { initReactI18next } from "react-i18next";
 import common from "./locales/pt-BR/common.json";
 import landing from "./locales/pt-BR/landing.json";
 import gallery from "./locales/pt-BR/gallery.json";
-import staff from "./locales/pt-BR/staff.json";
 import admin from "./locales/pt-BR/admin.json";
 
 i18n.use(initReactI18next).init({
@@ -12,7 +11,6 @@ i18n.use(initReactI18next).init({
       common,
       landing,
       gallery,
-      staff,
       admin,
     },
   },
@@ -22,7 +20,7 @@ i18n.use(initReactI18next).init({
     escapeValue: false,
   },
   defaultNS: "common",
-  ns: ["common", "landing", "gallery", "staff", "admin"],
+  ns: ["common", "landing", "gallery", "admin"],
 });
 
 export default i18n;
