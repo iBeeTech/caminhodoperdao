@@ -94,7 +94,7 @@ test.describe("app instalado, com conta", () => {
   test("abre em Meu Caminho, com as cinco abas e a inscrição", async ({ page }) => {
     await entrarNoApp(page);
     await expect(abas(page)).toBeVisible();
-    for (const nome of ["Meu Caminho", "Informações", "Meu QR", "Fotos", "Mais"]) {
+    for (const nome of ["Meu Caminho", "Informações", "Peregrinos", "Meu QR", "Memórias", "Fotos", "Mais"]) {
       await expect(abas(page).getByRole("link", { name: nome })).toBeVisible();
     }
     await expect(abas(page).getByRole("link", { name: "Meu Caminho" })).toHaveAttribute("aria-current", "page");
@@ -111,8 +111,8 @@ test.describe("app instalado, com conta", () => {
     await expect(page.getByText("As caminhadas do ano")).toBeVisible();
     await semRolagemLateral(page);
 
-    await page.getByRole("link", { name: /Depoimentos/ }).click();
-    await expect(page).toHaveURL(/\/depoimentos$/);
+    await page.getByRole("link", { name: /Perguntas frequentes/ }).click();
+    await expect(page).toHaveURL(/\/perguntas$/);
     await page.getByRole("button", { name: "Voltar" }).click();
     await expect(page).toHaveURL(/\/informacoes$/);
   });

@@ -29,20 +29,24 @@ const TITULOS: Array<[RegExp, string]> = [
   [/^\/gallery/, "Fotos"],
   [/^\/mais/, "Mais"],
   [/^\/informacoes/, "Informações"],
+  [/^\/perguntas/, "Perguntas frequentes"],
   [/^\/perfil/, "Perfil"],
+  [/^\/memorias/, "Memórias"],
   [/^\/medalhas/, "Medalhas e temas"],
   [/^\/loja/, "Loja"],
-  [/^\/peregrinos/, "Mapa dos peregrinos"],
+  [/^\/peregrinos/, "Peregrinos"],
   [/^\/depoimentos/, "Depoimentos"],
   [/^\/testemunhos/, "Testemunhos"],
   [/^\/responsabilityTerms/, "Termo de responsabilidade"],
+  [/^\/termos/, "Termos de Uso"],
+  [/^\/privacidade/, "Privacidade"],
   [/^\/instalar/, "Instalar o app"],
   [/^\/entrar/, "Entrar"],
   [/^\/convite/, "Convite"],
 ];
 
 /** Telas das abas: são "a raiz" do app, então não têm seta de voltar. */
-const RAIZES = /^\/(dashboard|informacoes|meu-qr|gallery|mais)?\/?$/;
+const RAIZES = /^\/(dashboard|informacoes|peregrinos|meu-qr|memorias|gallery|mais)?\/?$/;
 
 export function tituloDaTela(pathname: string): string {
   return TITULOS.find(([re]) => re.test(pathname))?.[1] ?? "Caminho do Perdão";

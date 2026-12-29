@@ -63,6 +63,24 @@ export const IconFotos: React.FC<IconProps> = ({ size = 24, filled }) => (
   </svg>
 );
 
+/** Duas pessoas: aba Peregrinos. */
+export const IconPeregrinos: React.FC<IconProps> = ({ size = 24, filled }) => (
+  <svg {...base(size)}>
+    <circle cx="9" cy="8" r="3.5" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.15 : 0} />
+    <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+    <path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.2 14.6c2 .8 3.3 2.7 3.3 5.4" />
+  </svg>
+);
+
+/** Medalha: aba Memórias. */
+export const IconMemorias: React.FC<IconProps> = ({ size = 24, filled }) => (
+  <svg {...base(size)}>
+    <path d="M8 3l4 6 4-6" />
+    <circle cx="12" cy="15" r="6" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.15 : 0} />
+    <path d="M12 12.6v4.8M9.6 15h4.8" />
+  </svg>
+);
+
 export const IconMais: React.FC<IconProps> = ({ size = 24, filled }) => (
   <svg {...base(size)}>
     <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.15 : 0} />

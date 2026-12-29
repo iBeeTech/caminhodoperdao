@@ -5,6 +5,7 @@ import { theme } from "../../styles/theme";
 import { useUserSession } from "../../utils/auth/useUserSession";
 import { MapPerson, MapPoint, PilgrimMap, fetchPilgrimMap, pointKey } from "./api";
 import { demoPilgrimMap, isDemoRequested } from "./demo";
+import CidadesPorEstado from "./CidadesPorEstado";
 import MapProfileConsent from "./MapProfileConsent";
 import PersonCard, { Avatar, initials } from "./PersonCard";
 
@@ -66,6 +67,29 @@ function loadLeaflet(): Promise<LeafletGlobal> {
 const s: Record<string, React.CSSProperties> = {
   page: { maxWidth: 1080, margin: "0 auto", padding: "24px 16px 64px", color: c.text },
   title: { margin: "8px 0 4px", fontSize: 28, color: c.primary },
+  loja: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    margin: "0 0 20px",
+    padding: "12px 16px",
+    borderRadius: theme.radius.lg,
+    border: `1px solid ${c.border}`,
+    background: c.surface,
+    color: c.text,
+    fontSize: 14,
+    lineHeight: 1.45,
+    textDecoration: "none",
+  },
+  lojaBotao: {
+    flexShrink: 0,
+    padding: "12px 16px",
+    borderRadius: theme.radius.pill,
+    background: c.gold,
+    color: c.primary,
+    fontWeight: 700,
+  },
   lead: { margin: "0 0 16px", color: c.muted, lineHeight: 1.6 },
   stats: { display: "flex", gap: 12, flexWrap: "wrap", margin: "0 0 16px" },
   stat: {
@@ -80,6 +104,8 @@ const s: Record<string, React.CSSProperties> = {
   map: {
     width: "100%",
     height: 480,
+    // O Leaflet usa z-index até 1000: sem isto, a legenda passa por cima da barra do app.
+    isolation: "isolate",
     borderRadius: theme.radius.lg,
     border: `1px solid ${c.border}`,
     background: c.background,
@@ -93,8 +119,6 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 14,
     lineHeight: 1.6,
   },
-  list: { marginTop: 24, columns: "260px 3", columnGap: 24, padding: 0, listStyle: "none" },
-  item: { breakInside: "avoid", padding: "6px 0", borderBottom: `1px solid ${c.border}`, fontSize: 14 },
   error: { color: c.error },
   demo: {
     margin: "0 0 16px",
@@ -129,15 +153,6 @@ const s: Record<string, React.CSSProperties> = {
     textAlign: "center",
   },
   more: { margin: "10px 0 0", fontSize: 13, color: c.muted },
-  linkButton: {
-    background: "transparent",
-    border: "none",
-    padding: 0,
-    color: c.secondary,
-    textDecoration: "underline",
-    cursor: "pointer",
-    fontSize: 14,
-  },
 };
 
 function plural(n: number, um: string, varios: string): string {
@@ -303,6 +318,14 @@ const Peregrinos: React.FC = () => {
     <>
       <Header />
       <main style={s.page}>
+        <a href="/loja" style={s.loja}>
+          <span>
+            <strong>Loja do Caminho</strong>
+            <br />
+            Camisetas e outros itens, com retirada no dia da caminhada
+          </span>
+          <span style={s.lojaBotao}>Ir para a loja</span>
+        </a>
         <h1 style={s.title}>De onde vêm os peregrinos</h1>
         <p style={s.lead}>
           O Caminho do Perdão reúne gente de muitas cidades. Cada ponto é uma cidade. Toque numa foto para
@@ -373,25 +396,11 @@ const Peregrinos: React.FC = () => {
                   )}
                 </div>
 
-                <ul style={s.list} aria-label="Peregrinos por cidade">
-                  {data.points.map(p => {
-                    const chave = pointKey(p);
-                    const comFoto = pessoasPorCidade.get(chave)?.length ?? 0;
-                    return (
-                      <li key={chave} style={s.item}>
-                        <strong>{placeName(p)}</strong>: {plural(p.count, "peregrino", "peregrinos")}
-                        {comFoto > 0 && (
-                          <>
-                            {" "}
-                            <button type="button" style={s.linkButton} onClick={() => abrirCidade(chave)}>
-                              ver quem
-                            </button>
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <CidadesPorEstado
+                  pontos={data.points}
+                  temFoto={chave => pessoasPorCidade.has(chave)}
+                  onAbrir={abrirCidade}
+                />
               </>
             )}
           </>

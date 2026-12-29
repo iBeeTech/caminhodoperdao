@@ -1,4 +1,5 @@
 import React from "react";
+import AvisoSaude from "../../../components/legal/AvisoSaude";
 import { theme } from "../../../styles/theme";
 import { useAddressByCep } from "../../../hooks/useAddressByCep";
 import { applyPhoneInput, formatPhoneBR, stripCountryCode } from "../../../utils/formatters/phone";
@@ -457,6 +458,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({
       </div>
 
       <div style={{ ...styles.field, ...styles.wide }}>
+        <AvisoSaude />
         <div style={styles.checkRow}>
           <input
             id="pf-allergy"

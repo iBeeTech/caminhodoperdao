@@ -42,3 +42,7 @@ export { default as AdminLoja } from "./Admin/Loja";
 export { default as Instalar } from "./Instalar";
 export { default as Mais } from "./Mais";
 export { default as Informacoes } from "./Informacoes";
+export { default as Perguntas } from "./Perguntas";
+export { default as Memorias } from "./Memorias";
+export { default as Termos } from "./Termos";
+export { default as Privacidade } from "./Privacidade";

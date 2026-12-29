@@ -72,6 +72,7 @@ test("criar conta com as inscrições encerradas chama o cadastro e vai para a c
   fill("E-mail", "joao@exemplo.com");
   fill("Senha", "senha-do-joao");
   fill("Confirmar senha", "senha-do-joao");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Termos de Uso/ }));
   fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
   await screen.findByText("Confirme seu e-mail");
   expect(signupCalls()).toHaveLength(1);
@@ -82,6 +83,7 @@ test("senhas diferentes: avisa e não manda o cadastro", async () => {
   fill("E-mail", "joao@exemplo.com");
   fill("Senha", "senha-do-joao");
   fill("Confirmar senha", "senha-do-jaao");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Termos de Uso/ }));
   expect(screen.getByText("As senhas não são iguais.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
   await waitFor(() =>
@@ -90,13 +92,15 @@ test("senhas diferentes: avisa e não manda o cadastro", async () => {
   expect(signupCalls()).toHaveLength(0);
 });
 
-test("o botão só libera com a confirmação preenchida", async () => {
+test("o botão só libera com a confirmação preenchida e os termos aceitos", async () => {
   await renderEntrar();
   fill("E-mail", "joao@exemplo.com");
   fill("Senha", "senha-do-joao");
   const botao = screen.getByRole("button", { name: "Criar conta" }) as HTMLButtonElement;
   expect(botao.disabled).toBe(true);
   fill("Confirmar senha", "senha-do-joao");
+  expect(botao.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Termos de Uso/ }));
   expect(botao.disabled).toBe(false);
 });
 

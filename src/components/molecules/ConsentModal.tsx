@@ -1,41 +1,51 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import styled from "styled-components";
-import { hasStoredConsent, saveConsent } from "../../utils/consent";
+import { CONSENT_CHANGE_EVENT, hasStoredConsent, saveConsent } from "../../utils/consent";
+import { useAppMode } from "../../utils/pwa/appMode";
 
+/**
+ * Aviso de cookies do site. Os necessários não dependem de permissão; os de
+ * estatística, sim, e recusar precisa ser tão fácil quanto aceitar (LGPD e guia
+ * de cookies da ANPD). Por isso ninguém é obrigado a aceitar para usar o site.
+ *
+ * No app instalado ele não aparece: sem escolha, a estatística fica desligada.
+ * Quem quiser liga na tela de aceite dos termos ou em /privacidade.
+ */
 const ConsentModal: React.FC = () => {
+  const appMode = useAppMode();
   const { t } = useTranslation("common");
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
-    setOpen(!hasStoredConsent());
+    // A escolha também pode ser feita na tela de aceite e em /privacidade.
+    const reler = () => setOpen(!hasStoredConsent());
+    reler();
+    window.addEventListener(CONSENT_CHANGE_EVENT, reler);
+    return () => window.removeEventListener(CONSENT_CHANGE_EVENT, reler);
   }, []);
 
   const handleChoice = (analytics: boolean) => {
     saveConsent(analytics);
     setOpen(false);
-
-    if (analytics) {
-      import("../../services/analytics/amplitude").then(({ initAmplitude }) => {
-        initAmplitude();
-      });
-    }
   };
 
-  if (!open) return null;
+  if (!open || appMode) return null;
 
   return (
     <BannerContainer>
       <Dialog role="dialog" aria-live="polite" aria-labelledby="consent-title">
         <Title id="consent-title">{t("consent.title")}</Title>
-        <Description>{t("consent.description")}</Description>
+        <Description>
+          {t("consent.description")} <a href="/privacidade#cookies">{t("consent.more")}</a>
+        </Description>
         <Actions>
-          <SecondaryButton type="button" onClick={() => handleChoice(false)}>
+          <ChoiceButton type="button" onClick={() => handleChoice(false)}>
             {t("consent.refuse")}
-          </SecondaryButton>
-          <PrimaryButton type="button" onClick={() => handleChoice(true)}>
+          </ChoiceButton>
+          <ChoiceButton type="button" onClick={() => handleChoice(true)}>
             {t("consent.accept")}
-          </PrimaryButton>
+          </ChoiceButton>
         </Actions>
       </Dialog>
     </BannerContainer>
@@ -77,6 +87,11 @@ const Description = styled.p`
   color: #374151;
   line-height: 1.35;
   font-size: 0.88rem;
+
+  a {
+    font-weight: 700;
+    text-decoration: underline;
+  }
 `;
 
 const Actions = styled.div`
@@ -99,14 +114,11 @@ const Button = styled.button`
   cursor: pointer;
 `;
 
-const PrimaryButton = styled(Button)`
+/** Os dois botões são iguais de propósito: nenhuma opção é empurrada. */
+const ChoiceButton = styled(Button)`
+  min-height: 44px;
   background: ${({ theme }) => theme.colors.primary};
   color: #ffffff;
-`;
-
-const SecondaryButton = styled(Button)`
-  background: #e5e7eb;
-  color: #111827;
 `;
 
 export default ConsentModal;

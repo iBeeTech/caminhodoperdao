@@ -86,9 +86,10 @@
     },
     "consent": {
         "title": "Privacidade e cookies",
-        "description": "Nós utilizamos cookies para garantir que você tenha a melhor experiência em nosso site. Se você continua a usar este site, assumimos que você está satisfeito.",
-        "refuse": "RECUSAR",
-        "accept": "ACEITAR"
+        "description": "Usamos o que é necessário para o site funcionar, como manter você conectado. Se você permitir, usamos também cookies de estatística, para saber quais páginas são mais vistas.",
+        "more": "Saiba mais",
+        "refuse": "Só os necessários",
+        "accept": "Aceitar todos"
     },
     "faq": {
         "title": "Perguntas frequentes",

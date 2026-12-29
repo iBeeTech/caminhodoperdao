@@ -8,6 +8,7 @@ import { peregrinoStyles } from "../peregrino.styles";
 import { useFeatureFlags } from "../../../hooks/useFeatureFlags";
 import logo from "../../../assets/logo.png";
 import PasswordField from "./PasswordField";
+import { TERMS_VERSION } from "../../../data/termos";
 
 /**
  * Entrada do peregrino: entrar, criar conta e confirmar o e-mail.
@@ -57,6 +58,16 @@ const infoBox: React.CSSProperties = {
   marginBottom: 16,
   lineHeight: 1.5,
 };
+const termsRow: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 10,
+  margin: "4px 0 16px",
+  fontSize: 14,
+  lineHeight: 1.5,
+  cursor: "pointer",
+};
+const termsLink: React.CSSProperties = { fontWeight: 700, textDecoration: "underline" };
 const OTP_LENGTH = 6;
 
 const s = peregrinoStyles;
@@ -79,6 +90,7 @@ const PeregrinoEntrar: React.FC = () => {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [passwordRepeat, setPasswordRepeat] = React.useState("");
+  const [acceptsTerms, setAcceptsTerms] = React.useState(false);
   const [code, setCode] = React.useState("");
   const [challengeId, setChallengeId] = React.useState("");
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -148,7 +160,11 @@ const PeregrinoEntrar: React.FC = () => {
       const response = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+          termsVersion: TERMS_VERSION,
+        }),
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -312,7 +328,10 @@ const PeregrinoEntrar: React.FC = () => {
   const emailOk = email.includes("@") && email.includes(".");
   const canLogin = emailOk && password.length > 0;
   const canSignup =
-    emailOk && password.length >= MIN_PASSWORD_LENGTH && passwordRepeat.length > 0;
+    emailOk &&
+    password.length >= MIN_PASSWORD_LENGTH &&
+    passwordRepeat.length > 0 &&
+    acceptsTerms;
   // A dica "não são iguais" só aparece quando a pessoa já digitou o bastante
   // para comparar: avisar a cada letra do segundo campo seria barulho.
   const showMismatch =
@@ -567,6 +586,28 @@ const PeregrinoEntrar: React.FC = () => {
                   </p>
                 )}
               </div>
+            )}
+
+            {step === "signup" && (
+              <label style={termsRow}>
+                <input
+                  type="checkbox"
+                  style={{ width: 20, height: 20, flexShrink: 0, margin: "1px 0 0" }}
+                  checked={acceptsTerms}
+                  onChange={e => setAcceptsTerms(e.target.checked)}
+                />
+                <span>
+                  Li e aceito os{" "}
+                  <a href="/termos" target="_blank" rel="noopener noreferrer" style={termsLink}>
+                    Termos de Uso
+                  </a>{" "}
+                  e li a{" "}
+                  <a href="/privacidade" target="_blank" rel="noopener noreferrer" style={termsLink}>
+                    Política de Privacidade
+                  </a>
+                  .
+                </span>
+              </label>
             )}
 
             <button
